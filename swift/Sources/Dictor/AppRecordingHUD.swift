@@ -114,6 +114,7 @@ extension DictorApp {
     }
 
     func stopRecordingLevelMeter(resetImage: Bool = true, hideHUD: Bool = true) {
+        stopCaptureKeeper()
         // Черновик кончается вместе с записью: дальше капсула говорит
         // «Распознаю…», а вставляет чистовик.
         stopLiveText()

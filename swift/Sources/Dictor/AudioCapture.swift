@@ -488,6 +488,22 @@ final class AudioCapture: @unchecked Sendable {
         return all.count > limit ? Array(all.suffix(limit)) : all
     }
 
+    /// Сколько отсчётов набрала текущая запись; 0 вне записи.
+    var capturedSampleCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return _isRunning ? samples.sampleCount : 0
+    }
+
+    /// Глушит движок посреди записи, которая так и не получила звука, и
+    /// отдаёт файл её журнала: вызвавший его удаляет и заводит новый.
+    func stopEngineForCaptureRestart() -> URL? {
+        lock.lock()
+        let journalURL = recoveryJournal?.url
+        lock.unlock()
+        stopEngine()
+        return journalURL
+    }
+
     func latestRecordingLevelSnapshot() -> (level: Float, sequence: UInt64) {
         lock.lock(); defer { lock.unlock() }
         return _isRunning

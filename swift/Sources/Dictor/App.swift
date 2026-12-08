@@ -60,6 +60,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     let floatingCapsule = FloatingCapsuleController()
     let edgeGlow = EdgeGlowController()
     var liveTextTask: Task<Void, Never>?
+    var captureKeeperTask: Task<Void, Never>?
     var isDictationPaused = false
     var menuBarGlyphPhase: CGFloat = 0
     var lastMenuBarGlyphUpdateAt: TimeInterval = 0

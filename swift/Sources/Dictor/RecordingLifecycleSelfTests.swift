@@ -78,6 +78,7 @@ extension DictorSelfTest {
             equals: false,
             "configuration changes at the suppression deadline should be handled normally"
         )
+        try testCaptureKeeperDecision()
     }
 
     static func testRecordingLifecycle() throws {

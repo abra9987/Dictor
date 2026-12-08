@@ -48,10 +48,12 @@ extension DictorApp {
             if availableAudioInputDevices().isEmpty {
                 log("recording start failed: no input devices on this Mac")
                 signalDictationFailure(message: noMicrophoneDictationMessage(language: settings.interfaceLanguage))
-            } else {
-                signalDictationFailure()
+                return
             }
-            return
+            // Вход есть, но CoreAudio ещё не пришёл в себя после смены
+            // наушников. Запись остаётся открытой, вход поднимет страж
+            // (AppCaptureKeeper); не поднимет — отпускание покажет ошибку.
+            log("recording start failed: keeping the recording open while the input is retried")
         }
         isRecording = true
         if setupChecklistWindow?.isVisible == true {
@@ -64,6 +66,7 @@ extension DictorApp {
         }
         muteIfNeededForRecording()
         log("press: recording")
+        startCaptureKeeper()
 
         scheduleMaxDurationAutoRelease()
         rebuildMenu()
