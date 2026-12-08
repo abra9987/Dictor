@@ -350,10 +350,13 @@ extension DictorApp {
                             styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered,
                             defer: false)
-        let view = RecordingHUDView(frame: NSRect(origin: .zero, size: size))
+        // Капсула и её стекло: размытие того, что под окном (CapsuleGlass.swift).
+        let host = GlassCapsuleHost(frame: NSRect(origin: .zero, size: size),
+                                    blending: .behindWindow)
+        let view = host.hud
         configureRecordingHUDView(view)
-        view.autoresizingMask = [.width, .height]
-        panel.contentView = view
+        host.autoresizingMask = [.width, .height]
+        panel.contentView = host
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false

@@ -139,12 +139,8 @@ final class DictorQuickPanel: NSPanel {
     // MARK: - Сборка контента
 
     func rebuildContent() {
-        let container = PaperBackgroundView()
-        container.fill = SD.C.popoverPaper
-        container.cornerRadius = 12
-        container.wantsLayer = true
-        container.layer?.cornerRadius = 12
-        container.layer?.masksToBounds = true
+        // Стекло: размытие под окном + бумага с прозрачностью (CapsuleGlass.swift).
+        let container = GlassPanelBackground()
 
         contentStack.subviews.forEach { $0.removeFromSuperview() }
         let stack = NSStackView()
@@ -204,6 +200,9 @@ final class DictorQuickPanel: NSPanel {
         contentView = container
         let height = stack.fittingSize.height
         setContentSize(NSSize(width: Self.panelWidth, height: height))
+        // Тень окна строится по непрозрачным пикселям: после смены высоты и
+        // скругления её надо пересчитать, иначе под углами висит старая.
+        invalidateShadow()
     }
 
     private func hairline(inset: CGFloat = 16) -> NSView {

@@ -258,7 +258,10 @@ final class SDSegmented: NSView {
 /// человек выбирал розовый и видел коралловый. Превью, которое врёт про
 /// то, что настраивают прямо под ним, хуже отсутствующего.
 final class SDCapsulePreview: NSView {
-    private let hud = RecordingHUDView(frame: .zero)
+    /// Та же капсула со стеклом, что и в окне записи. Размывает она здесь
+    /// фон окна настроек — за окно превью заглядывать незачем.
+    private let host = GlassCapsuleHost(frame: .zero, blending: .withinWindow)
+    private var hud: RecordingHUDView { host.hud }
     private var hudWidth: NSLayoutConstraint!
     private var hudHeight: NSLayoutConstraint!
     private var motionTimer: Timer?
@@ -271,7 +274,7 @@ final class SDCapsulePreview: NSView {
          language: InterfaceLanguage) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        hud.translatesAutoresizingMaskIntoConstraints = false
+        host.translatesAutoresizingMaskIntoConstraints = false
         hud.mode = .recording
         hud.revealProgress = 1
         hud.recordingElapsed = 7
@@ -279,16 +282,16 @@ final class SDCapsulePreview: NSView {
         hud.recordingColor = color
         hud.transcribingColor = transcribingColor
         hud.backgroundStyle = backgroundStyle
-        addSubview(hud)
+        addSubview(host)
 
-        hudWidth = hud.widthAnchor.constraint(equalToConstant: size.expandedSize.width)
-        hudHeight = hud.heightAnchor.constraint(equalToConstant: size.expandedSize.height)
+        hudWidth = host.widthAnchor.constraint(equalToConstant: size.expandedSize.width)
+        hudHeight = host.heightAnchor.constraint(equalToConstant: size.expandedSize.height)
         NSLayoutConstraint.activate([
             // Высота держится по самой большой капсуле: иначе карточка
             // прыгала бы на 24 pt при каждом переключении S/M/L.
             heightAnchor.constraint(equalToConstant: RecordingHUDSize.large.expandedSize.height),
-            hud.centerXAnchor.constraint(equalTo: centerXAnchor),
-            hud.centerYAnchor.constraint(equalTo: centerYAnchor),
+            host.centerXAnchor.constraint(equalTo: centerXAnchor),
+            host.centerYAnchor.constraint(equalTo: centerYAnchor),
             hudWidth,
             hudHeight,
         ])

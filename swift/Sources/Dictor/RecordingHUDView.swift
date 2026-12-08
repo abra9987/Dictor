@@ -23,6 +23,9 @@ final class RecordingHUDView: NSView {
         didSet { if oldValue != backgroundStyle { needsDisplay = true } }
     }
 
+    /// Подложка-размытие (CapsuleGlass.swift): капсула двигает её маску.
+    weak var glassBackdrop: CapsuleGlassBackdrop?
+
     var showsCapsuleStroke = true {
         didSet { if oldValue != showsCapsuleStroke { needsDisplay = true } }
     }
@@ -172,19 +175,19 @@ final class RecordingHUDView: NSView {
         // окон под ней, но капсула висит поверх всего экрана и отделена уже
         // тем, что непрозрачна: 24 pt размытия читались не как глубина, а как
         // грязь под объектом. Отделение держит обводка ниже.
-        capsuleFill().withAlphaComponent(capsuleFillAlpha() * capsuleAlpha).setFill()
+        let light = shouldUseLightBackground()
+        glassBackdrop?.apply(rect: capsuleRect, cornerRadius: height / 2,
+                             alpha: capsuleAlpha, light: light)
+        let fillAlpha = CapsuleGlass.fillAlpha(solidAlpha: capsuleFillAlpha(), light: light,
+                                               hasBackdrop: glassBackdrop != nil)
+        capsuleFill().withAlphaComponent(fillAlpha * capsuleAlpha).setFill()
         capsule.fill()
 
         if showsCapsuleStroke {
-            // Обводка идёт по стилю капсулы, а не всегда белая: у светлой
-            // капсулы белая линия на светлом фоне — это отсутствие линии, и
-            // без тени её край растворялся бы вовсе.
-            let stroke = shouldUseLightBackground()
-                ? NSColor.black.withAlphaComponent(0.12 * capsuleAlpha)
-                : NSColor.white.withAlphaComponent(0.08 * capsuleAlpha)
-            stroke.setStroke()
-            capsule.lineWidth = 1
-            capsule.stroke()
+            // Кромка по стилю капсулы, а не всегда белая: у светлой капсулы
+            // белая линия на светлом фоне — это отсутствие линии.
+            CapsuleGlass.drawRim(capsule, in: capsuleRect, light: light,
+                                 alpha: capsuleAlpha, flipped: isFlipped)
         }
 
         guard contentAlpha > 0.001 else { return }
@@ -224,12 +227,12 @@ final class RecordingHUDView: NSView {
             width += waveSize.width + gap
             layout.primaryText = attributed(timerText(),
                                             font: SD.timerFont(size: timerFontSize),
-                                            color: SD.C.capsuleText)
+                                            color: CapsuleGlass.primaryText(light: shouldUseLightBackground()))
             width += ceil(measuredSize(layout.primaryText).width)
             if showsEscHint {
                 layout.secondaryText = attributed(t("Esc — отменить", "Esc to cancel"),
                                                   font: SD.captionFont(size: captionFontSize),
-                                                  color: SD.C.capsuleSecondaryText)
+                                                  color: CapsuleGlass.secondaryText(light: shouldUseLightBackground()))
                 width += gap + 1 + gap + ceil(measuredSize(layout.secondaryText).width)
             }
         case .transcribing:
@@ -237,7 +240,7 @@ final class RecordingHUDView: NSView {
             width += waveSize.width + gap
             layout.primaryText = attributed(t("Распознаю…", "Transcribing…"),
                                             font: SD.labelFont(size: labelFontSize),
-                                            color: SD.C.capsuleText)
+                                            color: CapsuleGlass.primaryText(light: shouldUseLightBackground()))
             width += ceil(measuredSize(layout.primaryText).width)
         case .inserted:
             layout.check = true
@@ -245,7 +248,7 @@ final class RecordingHUDView: NSView {
             let words = dictatedWordsLabel(insertedWordCount, language: interfaceLanguage)
             layout.primaryText = attributed(t("Вставлено · \(words)", "Inserted · \(words)"),
                                             font: SD.labelFont(size: labelFontSize),
-                                            color: SD.C.capsuleText)
+                                            color: CapsuleGlass.primaryText(light: shouldUseLightBackground()))
             width += ceil(measuredSize(layout.primaryText).width)
         case .error:
             layout.wave = true
@@ -298,7 +301,7 @@ final class RecordingHUDView: NSView {
                                  y: capsuleRect.midY - 7,
                                  width: 1,
                                  height: 14)
-            SD.C.capsuleDivider.setFill()
+            CapsuleGlass.divider(light: shouldUseLightBackground()).setFill()
             divider.fill()
             x += 1 + gap
             let size = measuredSize(secondary)
