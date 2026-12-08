@@ -49,8 +49,23 @@ extension DictorControlPanelApp {
             style: .card
         )
 
+        let ghostToggle = SDToggle()
+        ghostToggle.isOn = settings.ghostTextEnabled
+        ghostToggle.onToggle = { [weak self] enabled in
+            self?.settings.ghostTextEnabled = enabled
+        }
+        let ghostRow = SDRowView(
+            title: t("Текст у курсора", "Text at the cursor"),
+            subtitle: t("Пока вы говорите, черновик курсивом виден прямо в поле, куда "
+                        + "встанет текст. В само поле ничего не печатается, Esc убирает всё",
+                        "While you speak, an italic draft shows right in the field where the "
+                        + "text will go. Nothing is typed into the field; Esc clears it all"),
+            control: ghostToggle,
+            style: .card
+        )
+
         root.addArrangedSubview(settingsGroup(t("Свет по краям", "Edge glow"),
-                                              rows: [showRow, paletteRow, counterRow]))
+                                              rows: [showRow, paletteRow, ghostRow, counterRow]))
     }
 
     func localizedEdgeGlowPaletteName(_ palette: EdgeGlowPalette) -> String {

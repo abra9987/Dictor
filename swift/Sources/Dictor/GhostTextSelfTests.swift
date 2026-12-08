@@ -1,0 +1,183 @@
+import AppKit
+
+#if DEBUG
+extension DictorSelfTest {
+    /// Текст у курсора и счётчик в углу. Главное обещание обоих — окна не
+    /// отнимают фокус у поля, куда человек диктует; второе — черновик
+    /// встаёт туда, где начнётся текст, и не расползается по экрану.
+    static func testGhostText() throws {
+        // Моноширинная мерка: 8 pt на символ — раскладка считается без шрифтов.
+        let measure: (String, CGFloat) -> CGFloat = { string, _ in CGFloat(string.count) * 8 }
+
+        // Точный курсор в поле: первая строка начинается сразу за курсором
+        // и стоит на его высоте.
+        let caret = NSRect(x: 300, y: 500, width: 2, height: 18)
+        let field = NSRect(x: 200, y: 480, width: 400, height: 60)
+        guard let atCaret = GhostTextLayout.make(text: "перенесём созвон на четверг",
+                                                 anchor: .caret(caret, field: field),
+                                                 measure: measure) else {
+            throw NSError(domain: "ghost-text", code: 1)
+        }
+        try expect(atCaret.lines, equals: ["перенесём созвон на четверг"],
+                   "a short draft should stay on one line")
+        try expect(atCaret.frame.minX + GhostTextLayout.padding, equals: caret.maxX + 1,
+                   "the draft should start right after the caret")
+        try expect(abs((atCaret.frame.maxY - GhostTextLayout.padding - atCaret.lineHeight / 2)
+                       - caret.midY) < 1, equals: true,
+                   "the first line should sit on the caret's line")
+
+        // Длинная диктовка: перенос по ширине поля, видны три последние
+        // строки, начало уходит за «…».
+        let long = Array(repeating: "слово", count: 60).joined(separator: " ")
+        guard let wrapped = GhostTextLayout.make(text: long, anchor: .caret(caret, field: field),
+                                                 measure: measure) else {
+            throw NSError(domain: "ghost-text", code: 2)
+        }
+        try expect(wrapped.lines.count, equals: GhostTextLayout.maxLines,
+                   "a long draft should show only its last lines")
+        try expect(wrapped.lines[0].hasPrefix("… "), equals: true,
+                   "a cut-off draft should start with an ellipsis")
+        try expect(wrapped.frame.width <= max(GhostTextLayout.minimumWidth,
+                                              field.maxX - GhostTextLayout.fieldInset - caret.maxX - 1)
+                       + GhostTextLayout.padding * 2 + 1, equals: true,
+                   "wrapped lines should stay within the field's width")
+
+        // Только рамка однострочного поля: строка по центру поля, слева
+        // с отступом, как у текста в поле.
+        let chat = NSRect(x: 100, y: 100, width: 600, height: 44)
+        guard let inField = GhostTextLayout.make(text: "привет", anchor: .field(chat),
+                                                 measure: measure) else {
+            throw NSError(domain: "ghost-text", code: 3)
+        }
+        try expect(inField.frame.minX + GhostTextLayout.padding, equals: chat.minX + GhostTextLayout.fieldInset,
+                   "without a caret the draft should start at the field's text inset")
+        try expect(abs(inField.frame.midY - chat.midY) < 1, equals: true,
+                   "in a one-line field the draft should be centred vertically")
+        try expect(GhostTextLayout.make(text: "  ", anchor: .field(chat), measure: measure) == nil,
+                   equals: true, "an empty draft should show nothing")
+
+        // Якорь из цели вставки: «caret» в способе — курсор, иначе поле.
+        let identity = FocusedInsertionTargetIdentity(applicationPID: 1, windowToken: 1, elementToken: 1)
+        let caretTarget = FocusedInsertionTargetFrame(frame: caret, visualFrame: field,
+                                                      resolutionKind: "focused caret range",
+                                                      identity: identity)
+        try expect(GhostTextAnchor(target: caretTarget), equals: .caret(caret, field: field),
+                   "a caret target should anchor at the caret")
+        let fieldTarget = FocusedInsertionTargetFrame(frame: chat, visualFrame: chat,
+                                                      resolutionKind: "focused text element",
+                                                      identity: identity)
+        try expect(GhostTextAnchor(target: fieldTarget), equals: .field(chat),
+                   "a text element target should anchor at the field")
+
+        // Угол счётчика: Dock справа — левый угол, иначе правый.
+        let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        try expect(CornerCounterPlacement.side(screenFrame: screen,
+                                               visibleFrame: NSRect(x: 0, y: 0, width: 1380, height: 875)),
+                   equals: .left, "with the Dock on the right the counter should go left")
+        try expect(CornerCounterPlacement.side(screenFrame: screen,
+                                               visibleFrame: NSRect(x: 0, y: 70, width: 1440, height: 805)),
+                   equals: .right, "with the Dock at the bottom the counter should stay right")
+        for style in [CornerCounterStyle.tab, .pill, .ring] {
+            let frame = CornerCounterPlacement.frame(style: style, screenFrame: screen,
+                                                     visibleFrame: screen)
+            try expect(screen.contains(frame), equals: true,
+                       "the \(style) counter should stay on the screen")
+        }
+
+        try MainActor.assumeIsolated {
+            for panel in [GhostTextPanel(frame: field), CornerCounterPanel(frame: field)] as [NSPanel] {
+                try expect(panel.canBecomeKey, equals: false,
+                           "an indicator window must never become key")
+                try expect(panel.styleMask.contains(.nonactivatingPanel), equals: true,
+                           "an indicator window must not activate Dictor")
+                try expect(panel.ignoresMouseEvents, equals: true,
+                           "clicks must pass through to the field underneath")
+            }
+
+            // Жизнь черновика: окно появляется только с якорем и текстом,
+            // уходит при вставке, ошибка без якоря не рисуется нигде.
+            let ghost = GhostTextController()
+            ghost.begin()
+            ghost.update(text: "привет")
+            try expect(ghost.panel == nil, equals: true,
+                       "the draft must wait for an anchor before showing")
+            ghost.setAnchor(.field(chat))
+            try expect(ghost.panel != nil, equals: true,
+                       "with an anchor and text the draft should show")
+            try expect(NSApp?.keyWindow === ghost.panel, equals: false,
+                       "showing the draft must not make it the key window")
+            ghost.showTranscribing()
+            try expect(ghost.phase, equals: .transcribing,
+                       "after release the draft should stay until the text lands")
+            ghost.update(text: "другое")
+            try expect(ghost.text, equals: "привет",
+                       "a late draft must not change the text after release")
+            ghost.vanishForInsertion()
+            try expect(ghost.panel == nil, equals: true,
+                       "the draft must be gone before the final text is pasted")
+            ghost.begin()
+            try expect(ghost.fail(message: "Не получилось"), equals: false,
+                       "without an anchor the failure belongs to the counter")
+            ghost.begin()
+            ghost.setAnchor(.field(chat))
+            try expect(ghost.fail(message: "Не получилось"), equals: true,
+                       "with an anchor the failure shows where the text would go")
+            ghost.tearDown()
+            try expect(ghost.panel == nil, equals: true,
+                       "after tear-down no draft window should remain")
+
+            let counter = CornerCounterController()
+            counter.showRecording(style: .tab, screen: NSScreen.screens[0], light: false,
+                                  voiceColor: SD.C.voiceDark, language: .russian)
+            try expect(counter.phase, equals: .recording, "the counter should start recording")
+            counter.hide()
+            counter.tearDown()
+            try expect(counter.panel == nil, equals: true,
+                       "after tear-down no counter window should remain")
+
+            try renderIndicatorPreviews()
+        }
+    }
+
+    /// Картинки для глаз: DICTOR_GHOST_PNG=<папка> сохраняет черновик и все
+    /// виды счётчика в светлой и тёмной теме.
+    @MainActor
+    private static func renderIndicatorPreviews() throws {
+        guard let dir = ProcessInfo.processInfo.environment["DICTOR_GHOST_PNG"] else { return }
+        func save(_ view: NSView, _ name: String) throws {
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+        }
+        for (appearance, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            let field = NSRect(x: 0, y: 0, width: 520, height: 44)
+            if let layout = GhostTextLayout.make(
+                text: "Давай перенесём созвон на четверг, после обеда мне удобнее. Захвати свежие замеры",
+                anchor: .field(field),
+                measure: { GhostTextLayout.measure($0, size: $1) }) {
+                let view = GhostTextView(frame: NSRect(origin: .zero, size: layout.frame.size))
+                view.appearance = NSAppearance(named: appearance)
+                view.layout = layout
+                try save(view, "ghost-\(name)")
+            }
+            for style in [CornerCounterStyle.tab, .pill, .ring] {
+                let contents: [(CornerCounterView.Content, String)] = [
+                    (.recording, "rec"), (.inserted(words: 14), "done"), (.failed, "fail"),
+                ]
+                for (content, state) in contents {
+                    let view = CornerCounterView(frame: NSRect(origin: .zero,
+                                                               size: CornerCounterMetrics.size(for: style)))
+                    view.style = style
+                    view.light = name == "light"
+                    view.content = content
+                    view.level = 0.6
+                    view.elapsedSeconds = 74
+                    view.levels = (0..<13).map { CGFloat(abs(sin(Double($0) * 0.9))) }
+                    try save(view, "counter-\(style.rawValue)-\(state)-\(name)")
+                }
+            }
+        }
+    }
+}
+#endif

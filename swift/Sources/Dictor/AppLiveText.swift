@@ -30,9 +30,11 @@ extension DictorApp {
         // Черновик показывает только капсула записи. Выключена она («только
         // свет») или на экране постоянная капсула — модель зря не гоняем:
         // каждый проход ещё и задерживает отпускание клавиши.
-        guard settings.liveTextEnabled,
-              settings.showRecordingWaveform,
-              !floatingCapsule.isVisible else { return }
+        // Текст у курсора — второй, кому нужен черновик.
+        let capsuleShowsDraft = settings.liveTextEnabled
+            && settings.showRecordingWaveform
+            && !floatingCapsule.isVisible
+        guard capsuleShowsDraft || settings.ghostTextEnabled else { return }
         liveTextTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(LiveTextTiming.hiddenLeadSeconds * 1e9))
             var pause = LiveTextTiming.minimumInterval
@@ -67,5 +69,6 @@ extension DictorApp {
         // переделывает вторым проходом. Черновик его просто не показывает.
         guard !text.isEmpty, !ForeignLanguageGuard.needsCyrillicRetry(text) else { return }
         recordingHUDView?.liveText = text
+        ghostText.update(text: text)
     }
 }

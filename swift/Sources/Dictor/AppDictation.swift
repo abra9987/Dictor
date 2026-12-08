@@ -262,6 +262,8 @@ extension DictorApp {
                         }
 
                         let insertionStartedAt = ProcessInfo.processInfo.systemUptime
+                        // Черновик у курсора уходит за миг до чистовика.
+                        ghostText.vanishForInsertion()
                         let inserted = TextInserter.insert(
                             pastedText(from: cleaned,
                                        suffix: settings.pasteSuffix,

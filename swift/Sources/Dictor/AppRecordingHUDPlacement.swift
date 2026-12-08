@@ -189,6 +189,7 @@ extension DictorApp {
 
         if isInitial {
             recordingHUDWaitingForInitialTarget = false
+            recordingAnchorResolved(observedTarget.map(GhostTextAnchor.init(target:)))
             if let liveTarget {
                 log("text insertion target captured at recording start: \(liveTarget.resolutionKind), frontmost: \(result.applicationName) (\(result.bundleIdentifier)); \(result.diagnostic)")
             } else if observedTarget != nil {
@@ -213,6 +214,7 @@ extension DictorApp {
             ?? recordingHUDInsertionTargetFrame
         recordingHUDInsertionTargetFrame = target.frame
         recordingHUDInsertionTargetVisualFrame = target.visualFrame
+        ghostText.setAnchor(GhostTextAnchor(target: target))
         if updateCache {
             insertionTargetCache[target.identity.applicationPID] = CachedInsertionTarget(
                 target: target,
@@ -481,7 +483,7 @@ extension DictorApp {
         // after and hides the error capsule prematurely.
         recordingHUDTranscribingStartedAt = nil
         setMenuBarState(.error)
-        finishEdgeGlow(success: false)
+        finishEdgeGlow(success: false, message: message)
         if settings.showRecordingWaveform {
             showRecordingHUD(mode: .error, level: 0)
             // После показа: до него view может ещё не существовать. nil

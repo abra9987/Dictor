@@ -107,6 +107,7 @@ extension DictorApp {
         } else {
             recordingHUDWaitingForInitialTarget = false
             log("text insertion target unavailable at recording start: frontmost application unavailable")
+            recordingAnchorResolved(nil)
             if settings.showRecordingWaveform {
                 showRecordingHUD(mode: .recording, level: 0)
             }
