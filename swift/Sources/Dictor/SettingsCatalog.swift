@@ -201,6 +201,9 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "edgeGlowPalette",
           exposure: .settingsRow(tab: "look", title: "Цвет света", toggleTest: false),
           why: "Цвет света — соседняя строка к его тумблеру, в той же группе."),
+    .init(property: "cornerCounterStyle",
+          exposure: .settingsRow(tab: "look", title: "Счётчик в углу", toggleTest: false),
+          why: "Счётчик живёт только вместе со светом — строка в группе света."),
     .init(property: "floatingCapsuleEnabled",
           exposure: .settingsRow(tab: "look", title: "Постоянная капсула", toggleTest: true),
           why: "Своя группа, а не соседняя строка: из настроек капсулы записи на "

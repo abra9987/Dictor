@@ -59,6 +59,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// Плавающая капсула (макет 6c). Живёт, только пока включена в настройках.
     let floatingCapsule = FloatingCapsuleController()
     let edgeGlow = EdgeGlowController()
+    let cornerCounter = CornerCounterController()
     var liveTextTask: Task<Void, Never>?
     var captureKeeperTask: Task<Void, Never>?
     /// Запуск микрофона при нажатии не удался, и звука в записи ещё нет.
@@ -311,6 +312,9 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
             log("ASR: reset unsupported saved speech model selection to \(settings.speechModelProfile.shortName)")
         }
 
+        if settings.applyFreshInstallIndicatorDefaults() {
+            log("indicators: fresh install starts with the edge glow and corner counter")
+        }
         DictorAgentService.refreshInstalledPlistIfNeeded()
         recoverStaleTCCAfterUpgrade()
         _ = previousExitNoticeAction(previousRunWasActive: settings.hasActiveRunMarker)

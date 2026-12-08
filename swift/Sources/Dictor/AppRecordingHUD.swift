@@ -130,7 +130,7 @@ extension DictorApp {
             recordingHUDPhase = 0
             // Запись кончилась без распознавания (отмена, сбой, сон): здесь
             // isRecording ещё бывает true, и hideRecordingHUD свет не тронет.
-            edgeGlow.hide()
+            hideEdgeGlow()
             hideRecordingHUD()
         }
         // Капсула возвращается к покою (или к действиям, если курсор всё ещё
@@ -389,7 +389,7 @@ extension DictorApp {
     /// Капсула-подтверждение: галочка + «Вставлено · N слов», hold
     /// 0.9 с, затем растворение. Показывается только если HUD включён.
     func showInsertedHUD(wordCount: Int) {
-        finishEdgeGlow(success: true)
+        finishEdgeGlow(success: true, wordCount: wordCount)
         guard settings.showRecordingWaveform else { return }
         insertedHUDWorkItem?.cancel()
         recordingHUDTranscribingStartedAt = nil

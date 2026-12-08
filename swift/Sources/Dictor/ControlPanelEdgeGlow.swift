@@ -32,8 +32,25 @@ extension DictorControlPanelApp {
                                    control: pills,
                                    style: .card)
 
+        let counterPills = SDPills(options: CornerCounterStyle.allCases.map {
+            .init(title: localizedCornerCounterStyleName($0), value: $0.rawValue)
+        }, selected: settings.cornerCounterStyle.rawValue)
+        counterPills.onSelect = { [weak self] raw in
+            guard let style = CornerCounterStyle(rawValue: raw) else { return }
+            self?.settings.cornerCounterStyle = style
+        }
+        let counterRow = SDRowView(
+            title: t("Счётчик в углу", "Corner counter"),
+            subtitle: t("Время записи и волна голоса внизу экрана, в углу без Dock. "
+                        + "Виден только вместе со светом",
+                        "Recording time and a voice wave at the bottom of the screen, "
+                        + "in the corner without the Dock. Shown only with the glow"),
+            control: counterPills,
+            style: .card
+        )
+
         root.addArrangedSubview(settingsGroup(t("Свет по краям", "Edge glow"),
-                                              rows: [showRow, paletteRow]))
+                                              rows: [showRow, paletteRow, counterRow]))
     }
 
     func localizedEdgeGlowPaletteName(_ palette: EdgeGlowPalette) -> String {
@@ -41,6 +58,15 @@ extension DictorControlPanelApp {
         case .enamel: return t("Эмаль", "Enamel")
         case .pearl: return t("Перламутр", "Pearl")
         case .sunset: return t("Закат", "Sunset")
+        }
+    }
+
+    func localizedCornerCounterStyleName(_ style: CornerCounterStyle) -> String {
+        switch style {
+        case .tab: return t("Язычок", "Tab")
+        case .pill: return t("Пилюля", "Pill")
+        case .ring: return t("Кольцо", "Ring")
+        case .off: return t("Нет", "None")
         }
     }
 }

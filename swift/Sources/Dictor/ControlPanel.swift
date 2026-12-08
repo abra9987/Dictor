@@ -129,6 +129,9 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
             return
         }
         DictorControlPanelRegistry.claimCurrentPanel()
+        // Окно настроек может открыться раньше агента — решение о новой
+        // установке должно быть принято до того, как оно покажет тумблеры.
+        settings.applyFreshInstallIndicatorDefaults()
         guard offerToMoveIntoApplicationsIfNeeded() else {
             NSApp.terminate(nil)
             return
