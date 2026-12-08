@@ -5,6 +5,7 @@ extension DictorApp {
 
     func handlePress() {
         MainThreadCheckpoint.mark("press: checks")
+        defer { MainThreadCheckpoint.mark(isRecording ? "recording" : "idle") }
         lastDictationActivityUptime = ProcessInfo.processInfo.systemUptime
         guard !isDictationPaused else { return }
         guard isReady, !isRecording, !isBusy, !isTerminating else {
@@ -61,8 +62,9 @@ extension DictorApp {
             log("recording start failed: keeping the recording open while the input is retried")
             startFailed = true
         }
-        // Долгий запуск входа держит главный поток, а на нём живёт перехват
-        // клавиши: macOS отключает его по тайм-ауту, и нажатие теряется.
+        recordingInputPending = startFailed
+        // Долгий запуск входа держит главный поток: нажатия, пришедшие в это
+        // время, выполнятся только после него.
         let audioStartMilliseconds = Int((ProcessInfo.processInfo.systemUptime - audioStartRequestedAt) * 1000)
         if audioStartMilliseconds >= 300 {
             log("press: audio input took \(audioStartMilliseconds) ms to open")
@@ -83,13 +85,13 @@ extension DictorApp {
 
         scheduleMaxDurationAutoRelease()
         rebuildMenu()
-        MainThreadCheckpoint.mark("recording")
     }
 
     func handleRelease(shortcut: DictationReleaseShortcut = .standard,
                                hotkeyDetectedAt: TimeInterval? = nil) {
         guard isRecording, !isTerminating else { return }
         MainThreadCheckpoint.mark("release")
+        defer { MainThreadCheckpoint.mark("idle") }
         let releaseReceivedAt = ProcessInfo.processInfo.systemUptime
         let hotkeyDispatchSeconds = hotkeyDetectedAt.map { max(0, releaseReceivedAt - $0) }
         let settingsRefreshStartedAt = ProcessInfo.processInfo.systemUptime
@@ -126,7 +128,12 @@ extension DictorApp {
             PendingDictationRecovery.remove(captured.recoveryURL)
             hideRecordingHUD()
             let recordedWallSeconds = recordingStartedAtUptime.map { releaseReceivedAt - $0 } ?? 0
-            if recordedWallSeconds >= CAPTURE_FAILURE_MIN_RECORDING_SECONDS {
+            if recordingInputPending {
+                // Микрофон так и не открылся, а человека уже отпустили:
+                // молча пропасть нажатию нельзя.
+                log("release: microphone never opened for this recording")
+                signalDictationFailure()
+            } else if recordedWallSeconds >= CAPTURE_FAILURE_MIN_RECORDING_SECONDS {
                 // Человек держал запись секунды, а звука не набралось и на
                 // клип: захват молчал. Раньше это выглядело ровно как
                 // случайное касание хоткея — ни звука, ни вспышки, ни

@@ -75,6 +75,7 @@ extension DictorApp {
                 if count > lastCount {
                     lastCount = count
                     lastProgressAt = now
+                    self.recordingInputPending = false
                     if owesStartCue {
                         owesStartCue = false
                         if self.settings.playFeedbackSounds { Sounds.playStart() }
@@ -92,7 +93,12 @@ extension DictorApp {
                 case .wait:
                     continue
                 case .giveUp:
-                    log("capture keeper: still no audio after \(restartsUsed) restart(s), giving up")
+                    // Капсула не должна показывать запись, которой нет:
+                    // запись кончается обычным отпусканием — записанное
+                    // распознаётся, пустая покажет ошибку.
+                    log("capture keeper: still no audio after \(restartsUsed) restart(s), ending the recording")
+                    self.hotkey.resetToggleState()
+                    self.handleRelease()
                     return
                 case .restart:
                     restartsUsed += 1

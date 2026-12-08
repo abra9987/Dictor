@@ -61,6 +61,8 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     let edgeGlow = EdgeGlowController()
     var liveTextTask: Task<Void, Never>?
     var captureKeeperTask: Task<Void, Never>?
+    /// Запуск микрофона при нажатии не удался, и звука в записи ещё нет.
+    var recordingInputPending = false
     var isDictationPaused = false
     var menuBarGlyphPhase: CGFloat = 0
     var lastMenuBarGlyphUpdateAt: TimeInterval = 0

@@ -161,6 +161,7 @@ extension DictorApp {
     private func handleRecordingHUDTargetResult(_ result: FocusedInsertionTargetQueryResult,
                                                 isInitial: Bool) {
         MainThreadCheckpoint.mark("insertion target update")
+        defer { MainThreadCheckpoint.mark(isRecording ? "recording" : "idle") }
         lastRecordingHUDTargetRefreshAt = ProcessInfo.processInfo.systemUptime
         if let focusedWindowFrame = result.focusedWindowFrame {
             recordingHUDFallbackWindowFrame = focusedWindowFrame

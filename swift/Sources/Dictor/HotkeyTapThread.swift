@@ -169,9 +169,21 @@ enum MainThreadCheckpoint {
     private(set) static var label = "idle"
     private(set) static var markedAt: TimeInterval = 0
 
+    /// Метки, в которых главный поток просто ждёт; время в них не работа.
+    static let restingLabels: Set<String> = ["idle", "recording"]
+    /// Участок, который шёл дольше этого, попадает в лог.
+    static let slowSectionSeconds: TimeInterval = 0.3
+
     static func mark(_ label: String) {
+        // Время участка пишется, когда из него выходят: пока главный поток
+        // висит, писать некому, а после — метка уже другая.
+        let now = ProcessInfo.processInfo.systemUptime
+        let spent = now - markedAt
+        if markedAt > 0, spent >= slowSectionSeconds, !restingLabels.contains(self.label) {
+            log("main thread spent \(Int(spent * 1000)) ms in \"\(self.label)\"")
+        }
         self.label = label
-        markedAt = ProcessInfo.processInfo.systemUptime
+        markedAt = now
     }
 
     /// Нажатие обработано позже этого — главный поток был занят.
@@ -283,6 +295,16 @@ extension DictorSelfTest {
         try expect(results.otherKeyPassed, equals: true, "other keys pass through untouched")
         box.lock.lock(); let viaCallback = box.actions; box.lock.unlock()
         try expect(viaCallback, equals: [.press], "the real callback delivers the press")
+
+        // Цикл потока перехвата живой и обслуживает источники, пока главный
+        // ждёт: иначе горячая клавиша молча умерла бы целиком.
+        let serviced = DispatchSemaphore(value: 0)
+        if let tapRunLoop = HotkeyTapThread.shared.runLoop {
+            CFRunLoopPerformBlock(tapRunLoop, CFRunLoopMode.commonModes.rawValue) { serviced.signal() }
+            CFRunLoopWakeUp(tapRunLoop)
+        }
+        try expect(serviced.wait(timeout: .now() + 2) == .success, equals: true,
+                   "the tap thread's run loop services work while main waits")
 
         try expect(HotkeyTapThread.shared.runLoop != nil, equals: true,
                    "the tap thread runs its own run loop")
