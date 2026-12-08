@@ -58,6 +58,25 @@ enum ForeignLanguageGuard {
     /// и «Nie wiem» — от 0,78 до 1,0.
     static let slavicConfidenceThreshold = 0.75
 
+    /// Короткие служебные слова чешского, словацкого и польского. Определитель
+    /// языка на коротких фразах ведёт себя по-разному на разных macOS: на 26
+    /// «No a co» он считает английским. Фраза, целиком собранная из таких
+    /// слов и с хотя бы одним, которого нет в английском, — славянская на
+    /// любой системе. «Acme Co» сюда не попадает: «acme» не служебное слово.
+    private static let slavicOnlyFunctionWords: Set<String> = [
+        "co", "jo", "ano", "nie", "wiem", "jsem", "jest", "tak", "jak", "že", "się", "taky", "teda",
+    ]
+    private static let sharedFunctionWords: Set<String> = ["no", "a", "i", "to", "ale", "na"]
+
+    static func isSlavicFunctionPhrase(_ text: String) -> Bool {
+        let words = text.lowercased()
+            .split(whereSeparator: { !$0.isLetter })
+            .map(String.init)
+        guard !words.isEmpty else { return false }
+        let all = words.allSatisfy { slavicOnlyFunctionWords.contains($0) || sharedFunctionWords.contains($0) }
+        return all && words.contains(where: slavicOnlyFunctionWords.contains)
+    }
+
     static func containsCyrillic(_ text: String) -> Bool {
         text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
     }
@@ -65,6 +84,7 @@ enum ForeignLanguageGuard {
     static func needsCyrillicRetry(_ text: String) -> Bool {
         guard !containsCyrillic(text), text.contains(where: \.isLetter) else { return false }
         if text.lowercased().contains(where: { latinSlavicLetters.contains($0) }) { return true }
+        if isSlavicFunctionPhrase(text) { return true }
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = [.english, .czech, .slovak, .polish, .croatian]
         recognizer.processString(text)
@@ -112,7 +132,7 @@ extension DictorSelfTest {
         for text in ["Claude Code", "Telegram", "Ninja", "UI", "Hetzner", "Pixel Rig", "MCP server",
                      "Merge", "Cloudflare", "Supabase", "Vercel", "Kokoro", "Facebook Marketplace",
                      "I was literally dead in sight.", "Better tell your sub agent to do that.",
-                     "Нажми ano", "Ок", ""] {
+                     "Нажми ano", "Ок", "", "Acme Co", "No", "To a na"] {
             try expect(ForeignLanguageGuard.needsCyrillicRetry(text), equals: false,
                        "terms, English and Cyrillic text must not be retried: \(text)")
         }
