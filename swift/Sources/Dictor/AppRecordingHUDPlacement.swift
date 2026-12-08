@@ -189,7 +189,7 @@ extension DictorApp {
 
         if isInitial {
             recordingHUDWaitingForInitialTarget = false
-            recordingAnchorResolved(observedTarget.map(GhostTextAnchor.init(target:)))
+            recordingAnchorResolved(observedTarget.flatMap(GhostTextAnchor.init(target:)))
             if let liveTarget {
                 log("text insertion target captured at recording start: \(liveTarget.resolutionKind), frontmost: \(result.applicationName) (\(result.bundleIdentifier)); \(result.diagnostic)")
             } else if observedTarget != nil {

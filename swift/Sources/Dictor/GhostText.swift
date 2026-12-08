@@ -27,13 +27,23 @@ enum GhostTextAnchor: Equatable {
         }
     }
 
+    /// Самое высокое поле, в котором черновик ставится без курсора: две
+    /// строки с отступами. В высоком поле (терминал, многострочный ввод)
+    /// без курсора не угадать, где встанет текст, — лучше счётчик.
+    static let maxFieldHeight: CGFloat = 72
+
     /// Из цели вставки: «caret» в названии способа — точное место курсора.
-    init(target: FocusedInsertionTargetFrame) {
-        if target.resolutionKind.contains("caret") {
+    /// Цель из кэша («cache») — место, где курсор был раньше: курсором её
+    /// не считаем, только полем.
+    init?(target: FocusedInsertionTargetFrame) {
+        let kind = target.resolutionKind
+        if kind.contains("caret"), !kind.contains("cache") {
             let field = target.visualFrame == target.frame ? nil : target.visualFrame
             self = .caret(target.frame, field: field)
-        } else {
+        } else if target.visualFrame.height <= Self.maxFieldHeight {
             self = .field(target.visualFrame)
+        } else {
+            return nil
         }
     }
 }
@@ -208,6 +218,10 @@ final class GhostTextController {
     private(set) var anchor: GhostTextAnchor?
     private(set) var text = ""
     private var token = 0
+    /// Уход начат без итога (hide). Если сразу следом приходит ошибка, её
+    /// ещё надо показать: при выключенной капсуле finishBusyHUD прячет всё
+    /// раньше, чем звучит signalDictationFailure.
+    private var hidingWithoutResult = false
 
     var isVisible: Bool { panel?.isVisible == true && phase != .hidden }
 
@@ -256,11 +270,15 @@ final class GhostTextController {
     /// Возвращает true, если сказать было где.
     @discardableResult
     func fail(message: String) -> Bool {
-        guard phase == .live || phase == .transcribing, anchor != nil else {
+        let canShow = phase == .live || phase == .transcribing
+            || (phase == .finishing && hidingWithoutResult)
+        guard canShow, anchor != nil else {
             tearDown()
             return false
         }
         phase = .finishing
+        hidingWithoutResult = false
+        panel?.alphaValue = 1
         view?.layer?.removeAnimation(forKey: "breathe")
         text = message
         view?.failed = true
@@ -273,6 +291,7 @@ final class GhostTextController {
     func hide() {
         guard phase != .hidden, phase != .finishing else { return }
         phase = .finishing
+        hidingWithoutResult = true
         view?.layer?.removeAnimation(forKey: "breathe")
         fadeOut(after: 0)
     }
@@ -280,6 +299,7 @@ final class GhostTextController {
     func tearDown() {
         token += 1
         phase = .hidden
+        hidingWithoutResult = false
         anchor = nil
         text = ""
         view?.layer?.removeAllAnimations()

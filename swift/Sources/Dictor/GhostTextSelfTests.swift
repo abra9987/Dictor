@@ -68,6 +68,17 @@ extension DictorSelfTest {
                                                       identity: identity)
         try expect(GhostTextAnchor(target: fieldTarget), equals: .field(chat),
                    "a text element target should anchor at the field")
+        let cachedCaret = FocusedInsertionTargetFrame(frame: caret, visualFrame: chat,
+                                                      resolutionKind: "focused caret range cache",
+                                                      identity: identity)
+        try expect(GhostTextAnchor(target: cachedCaret), equals: .field(chat),
+                   "a remembered caret is not where the caret is now: use the field")
+        let terminal = FocusedInsertionTargetFrame(frame: field.insetBy(dx: 0, dy: -300),
+                                                   visualFrame: field.insetBy(dx: 0, dy: -300),
+                                                   resolutionKind: "focused text element",
+                                                   identity: identity)
+        try expect(GhostTextAnchor(target: terminal) == nil, equals: true,
+                   "a tall field without a caret gives no anchor: the counter takes over")
 
         // Угол счётчика: Dock справа — левый угол, иначе правый.
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -122,18 +133,36 @@ extension DictorSelfTest {
             ghost.setAnchor(.field(chat))
             try expect(ghost.fail(message: "Не получилось"), equals: true,
                        "with an anchor the failure shows where the text would go")
+            // Без капсулы finishBusyHUD прячет индикаторы раньше, чем
+            // звучит ошибка: она всё равно должна показаться.
+            ghost.begin()
+            ghost.setAnchor(.field(chat))
+            ghost.update(text: "привет")
+            ghost.hide()
+            try expect(ghost.fail(message: "Не получилось"), equals: true,
+                       "a failure right after hide should still show at the field")
+            try expect(ghost.text, equals: "Не получилось",
+                       "the failure message should replace the draft")
+            ghost.hide()
+            try expect(ghost.phase, equals: .finishing,
+                       "a shown failure must not be cut short by another hide")
             ghost.tearDown()
             try expect(ghost.panel == nil, equals: true,
                        "after tear-down no draft window should remain")
 
-            let counter = CornerCounterController()
-            counter.showRecording(style: .tab, screen: NSScreen.screens[0], light: false,
-                                  voiceColor: SD.C.voiceDark, language: .russian)
-            try expect(counter.phase, equals: .recording, "the counter should start recording")
-            counter.hide()
-            counter.tearDown()
-            try expect(counter.panel == nil, equals: true,
-                       "after tear-down no counter window should remain")
+            if let screen = NSScreen.screens.first {
+                let counter = CornerCounterController()
+                counter.showRecording(style: .tab, screen: screen, light: false,
+                                      voiceColor: SD.C.voiceDark, language: .russian)
+                try expect(counter.phase, equals: .recording, "the counter should start recording")
+                counter.hide()
+                counter.finish(success: false, wordCount: nil)
+                try expect(counter.view?.content, equals: .failed,
+                           "a failure right after hide should still show on the counter")
+                counter.tearDown()
+                try expect(counter.panel == nil, equals: true,
+                           "after tear-down no counter window should remain")
+            }
 
             try renderIndicatorPreviews()
         }

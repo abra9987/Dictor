@@ -310,6 +310,9 @@ final class CornerCounterController {
     private var finalFrame: NSRect = .zero
     private var token = 0
     private var lastBarAt: TimeInterval = 0
+    /// Уход начат без итога (hide) — ошибка, пришедшая следом, ещё
+    /// показывается: так бывает при выключенной капсуле.
+    private var hidingWithoutResult = false
 
     var isVisible: Bool { panel?.isVisible == true && phase != .hidden }
 
@@ -376,9 +379,17 @@ final class CornerCounterController {
     /// Ошибку счётчик обязан показать сам: при свете без капсулы больше
     /// о ней на экране не скажет никто.
     func finish(success: Bool, wordCount: Int?) {
-        guard phase == .recording || phase == .transcribing, let view else { return }
+        let lateFailure = !success && phase == .finishing && hidingWithoutResult
+        guard phase == .recording || phase == .transcribing || lateFailure,
+              let view else { return }
         phase = .finishing
+        hidingWithoutResult = false
         view.layer?.removeAnimation(forKey: "breathe")
+        if lateFailure, let panel {
+            token += 1
+            panel.alphaValue = 1
+            panel.setFrame(finalFrame, display: true)
+        }
         if success, let wordCount {
             view.content = .inserted(words: wordCount)
             fadeOut(after: SD.Anim.insertedHoldSeconds)
@@ -395,6 +406,7 @@ final class CornerCounterController {
     func hide() {
         guard phase == .recording || phase == .transcribing else { return }
         phase = .finishing
+        hidingWithoutResult = true
         view?.layer?.removeAnimation(forKey: "breathe")
         fadeOut(after: 0)
     }
@@ -424,6 +436,7 @@ final class CornerCounterController {
     func tearDown() {
         token += 1
         phase = .hidden
+        hidingWithoutResult = false
         view?.layer?.removeAllAnimations()
         panel?.orderOut(nil)
         panel?.close()
