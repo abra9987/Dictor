@@ -203,7 +203,8 @@ final class AudioCapture: @unchecked Sendable {
 
     func startEngine(inputDevicePreference: String = "",
                                  recordingImmediately: Bool = false,
-                                 recoveryJournal: PendingDictationJournal? = nil) throws {
+                                 recoveryJournal: PendingDictationJournal? = nil,
+                                 preservingRecording: Bool = false) throws {
         if isEngineStarted {
             if recordingImmediately {
                 beginRecording(recoveryJournal: recoveryJournal)
@@ -224,7 +225,7 @@ final class AudioCapture: @unchecked Sendable {
             // system default microphone beats not dictating at all, and
             // both the log and the failure detail name what happened.
             guard lastOpenPinnedInputDevice else {
-                clearStoppedCaptureState()
+                if !preservingRecording { clearStoppedCaptureState() }
                 throw error
             }
             log("AudioCapture: chosen input device rejected by CoreAudio (\(singleLineLogDetail(audioStartupErrorDescription(error)))); retrying with the system default input")
@@ -240,7 +241,7 @@ final class AudioCapture: @unchecked Sendable {
             inputFallbackDeviceName = audioInputDevice(matching: inputDevicePreference)?.name
                 ?? inputDevicePreference.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
-            clearStoppedCaptureState()
+            if !preservingRecording { clearStoppedCaptureState() }
             throw error
         }
     }
@@ -494,14 +495,25 @@ final class AudioCapture: @unchecked Sendable {
         return _isRunning ? samples.sampleCount : 0
     }
 
-    /// Глушит движок посреди записи, которая так и не получила звука, и
-    /// отдаёт файл её журнала: вызвавший его удаляет и заводит новый.
-    func stopEngineForCaptureRestart() -> URL? {
+    /// Свежий движок посреди записи, когда прежний замолчал: собранный звук
+    /// и журнал восстановления остаются, новые буферы дописываются к ним.
+    /// Не поднялся — запись всё равно открыта, страж попробует ещё раз.
+    func restartEngineKeepingRecording(inputDevicePreference: String) throws {
+        removeConfigurationObserver()
+        let wasEngineStarted = isEngineStarted
         lock.lock()
-        let journalURL = recoveryJournal?.url
+        engineStarted = false
+        converter = nil
+        converterInputFormat = nil
+        tapInputFormat = nil
+        manuallyMixInputToMono = false
         lock.unlock()
-        stopEngine()
-        return journalURL
+        if wasEngineStarted {
+            engine.inputNode.removeTap(onBus: 0)
+            resetEngineInstance()
+        }
+        try startEngine(inputDevicePreference: inputDevicePreference,
+                        preservingRecording: true)
     }
 
     func latestRecordingLevelSnapshot() -> (level: Float, sequence: UInt64) {

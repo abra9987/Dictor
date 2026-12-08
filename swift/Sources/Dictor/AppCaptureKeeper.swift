@@ -1,22 +1,22 @@
 import Foundation
 
-// Страж захвата на время записи. Сразу после подключения или отключения
-// наушников CoreAudio несколько секунд отдаёт устаревшее состояние
-// устройств, и в логах отчёта (macOS 26.3, проводные EarPods) это давало
-// три разных отказа:
+// Страж захвата на всё время записи. Сразу после подключения или
+// отключения наушников CoreAudio несколько секунд отдаёт устаревшее
+// состояние устройств, и отчёт с macOS 26.3 (проводные EarPods) показал
+// четыре разных отказа:
 //   — движок не открывается с -10868, а через 5–7 секунд открывается;
 //     немедленный повтор на свежем движке не помогает — лечит только пауза;
 //   — движок «запустился», но не отдаёт ни одного буфера: человек говорил
 //     13 секунд, а узнавал об этом только по ошибке после отпускания;
-//   — смена входа отвечает 'nope', после чего захват тоже молчит.
-// Поэтому запись не отменяется при первом отказе: капсула уже показывает
-// запись, а страж повторяет запуск с паузами, пока клавиша нажата, и
-// перезапускает молчащий захват. Если звук так и не пошёл, отпускание
-// проходит обычным путём «захват молчал» и показывает ошибку.
+//   — смена входа отвечает 'nope', после чего захват тоже молчит;
+//   — звук шёл, наушники переключились посреди фразы, и AVAudioEngine
+//     остановился сам: из 53 секунд записи осталось 3,7.
+// Поэтому запись не отменяется при первом отказе, а страж следит, растёт
+// ли звук, и перезапускает вход с паузами, пока клавиша нажата. Собранный
+// звук при этом сохраняется. Если звук так и не пошёл, отпускание проходит
+// обычным путём «захват молчал» и показывает ошибку.
 
 enum CaptureKeeperAction: Equatable {
-    /// Звук идёт — стражу больше нечего делать.
-    case done
     case wait
     case restart
     case giveUp
@@ -26,49 +26,61 @@ enum CaptureKeeperTiming {
     /// Паузы перед повторными запусками, когда движок не открылся.
     /// В сумме около 6,5 с — столько в отчёте занимало восстановление.
     static let failedStartDelays: [Double] = [0.5, 1.0, 2.0, 3.0]
-    /// Сколько ждать первого буфера от запущенного движка. Bluetooth-
+    /// Сколько терпеть запущенный движок без новых буферов. Bluetooth-
     /// гарнитура включает микрофон дольше проводной, а перезапуск живого,
     /// но медленного входа хуже ожидания: молчавшие записи в отчёте шли
     /// по 13 секунд, так что две секунды ничего не теряют.
-    static let silentCaptureSeconds: Double = 2.0
+    static let stalledCaptureSeconds: Double = 2.0
     static let pollSeconds: Double = 0.25
     static var maxRestarts: Int { failedStartDelays.count }
 }
 
 /// Чистое решение стража; живое железо для проверки не нужно.
+/// `secondsWithoutNewAudio` считается от последнего прироста звука или от
+/// последней попытки запуска — что позже.
 func captureKeeperAction(engineStarted: Bool,
-                         capturedSampleCount: Int,
-                         secondsSinceAttempt: Double,
+                         secondsWithoutNewAudio: Double,
                          restartsUsed: Int) -> CaptureKeeperAction {
-    if engineStarted && capturedSampleCount > 0 { return .done }
     let threshold = engineStarted
-        ? CaptureKeeperTiming.silentCaptureSeconds
+        ? CaptureKeeperTiming.stalledCaptureSeconds
         : CaptureKeeperTiming.failedStartDelays[min(restartsUsed, CaptureKeeperTiming.maxRestarts - 1)]
-    guard secondsSinceAttempt >= threshold else { return .wait }
+    guard secondsWithoutNewAudio >= threshold else { return .wait }
     return restartsUsed < CaptureKeeperTiming.maxRestarts ? .restart : .giveUp
 }
 
 extension DictorApp {
-    func startCaptureKeeper() {
+    /// `owesStartCue`: запуск при нажатии не удался, и звук начала записи
+    /// ещё не играл — он прозвучит, когда пойдёт звук, чтобы не обещать
+    /// запись, которой нет.
+    func startCaptureKeeper(owesStartCue: Bool) {
         stopCaptureKeeper()
         captureKeeperTask = Task { @MainActor [weak self] in
-            var attemptStartedAt = ProcessInfo.processInfo.systemUptime
+            var lastProgressAt = ProcessInfo.processInfo.systemUptime
+            var lastCount = 0
             var restartsUsed = 0
+            var owesStartCue = owesStartCue
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(CaptureKeeperTiming.pollSeconds * 1_000_000_000))
                 guard let self, !Task.isCancelled, self.isRecording, !self.isTerminating else { return }
-                let engineStarted = self.audio.isEngineStarted
-                let action = captureKeeperAction(
-                    engineStarted: engineStarted,
-                    capturedSampleCount: self.audio.capturedSampleCount,
-                    secondsSinceAttempt: ProcessInfo.processInfo.systemUptime - attemptStartedAt,
-                    restartsUsed: restartsUsed)
-                switch action {
-                case .done:
+                let now = ProcessInfo.processInfo.systemUptime
+                let count = self.audio.capturedSampleCount
+                if count > lastCount {
+                    lastCount = count
+                    lastProgressAt = now
+                    if owesStartCue {
+                        owesStartCue = false
+                        if self.settings.playFeedbackSounds { Sounds.playStart() }
+                    }
                     if restartsUsed > 0 {
                         log("capture keeper: audio flowing after \(restartsUsed) restart(s)")
+                        restartsUsed = 0
                     }
-                    return
+                    continue
+                }
+                let engineStarted = self.audio.isEngineStarted
+                switch captureKeeperAction(engineStarted: engineStarted,
+                                           secondsWithoutNewAudio: now - lastProgressAt,
+                                           restartsUsed: restartsUsed) {
                 case .wait:
                     continue
                 case .giveUp:
@@ -76,9 +88,13 @@ extension DictorApp {
                     return
                 case .restart:
                     restartsUsed += 1
-                    log("capture keeper: \(engineStarted ? "input started but delivers no audio" : "input not open"), restarting (\(restartsUsed)/\(CaptureKeeperTiming.maxRestarts))")
+                    let state = !engineStarted ? "input not open"
+                        : lastCount == 0 ? "input started but delivers no audio"
+                        : "audio stopped mid-recording"
+                    log("capture keeper: \(state), restarting (\(restartsUsed)/\(CaptureKeeperTiming.maxRestarts))")
                     self.restartCaptureDuringRecording()
-                    attemptStartedAt = ProcessInfo.processInfo.systemUptime
+                    lastProgressAt = ProcessInfo.processInfo.systemUptime
+                    lastCount = self.audio.capturedSampleCount
                 }
             }
         }
@@ -89,20 +105,28 @@ extension DictorApp {
         captureKeeperTask = nil
     }
 
-    /// Свежий движок посреди записи. Звука в ней ещё нет — страж зовёт это
-    /// только тогда, — поэтому старый журнал восстановления пуст и уходит.
     private func restartCaptureDuringRecording() {
-        let staleJournalURL = audio.stopEngineForCaptureRestart()
-        PendingDictationRecovery.remove(staleJournalURL)
-        let journal = try? PendingDictationRecovery.createJournal()
+        let startedAt = ProcessInfo.processInfo.systemUptime
         suppressAudioConfigurationChangesFromAppEngineUpdate()
         do {
-            try audio.startRecording(inputDevicePreference: settings.inputDevice,
-                                     recoveryJournal: journal)
+            if audio.isRunning {
+                try audio.restartEngineKeepingRecording(inputDevicePreference: settings.inputDevice)
+            } else {
+                // Запуск при нажатии не удался: записи в захвате ещё нет,
+                // журнал восстановления заводится заново.
+                let journal = try PendingDictationRecovery.createJournal()
+                do {
+                    try audio.startRecording(inputDevicePreference: settings.inputDevice,
+                                             recoveryJournal: journal)
+                } catch {
+                    journal.finish()
+                    PendingDictationRecovery.remove(journal.url)
+                    throw error
+                }
+            }
+            log("capture keeper: input restarted in \(Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)) ms")
         } catch {
-            journal?.finish()
-            PendingDictationRecovery.remove(journal?.url)
-            log("capture keeper: restart failed: \(singleLineLogDetail(audioStartupErrorDescription(error)))")
+            log("capture keeper: restart failed after \(Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)) ms: \(singleLineLogDetail(audioStartupErrorDescription(error)))")
         }
     }
 }
@@ -111,33 +135,25 @@ extension DictorApp {
 extension DictorSelfTest {
     /// Входит в набор audio-route: то же решение «повторять ли запуск входа».
     static func testCaptureKeeperDecision() throws {
-        try expect(captureKeeperAction(engineStarted: true, capturedSampleCount: 512,
-                                       secondsSinceAttempt: 0.25, restartsUsed: 0),
-                   equals: .done, "audio already flowing needs no keeper")
-        try expect(captureKeeperAction(engineStarted: true, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 1.5, restartsUsed: 0),
-                   equals: .wait, "a slow Bluetooth microphone gets 2 s before a restart")
-        try expect(captureKeeperAction(engineStarted: true, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 2.0, restartsUsed: 0),
-                   equals: .restart, "a started input that stays silent is restarted")
-        try expect(captureKeeperAction(engineStarted: false, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 0.25, restartsUsed: 0),
-                   equals: .wait, "a failed start is not retried at once: a fresh engine fails the same way")
-        try expect(captureKeeperAction(engineStarted: false, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 0.5, restartsUsed: 0),
-                   equals: .restart, "the first retry after a failed start comes after 0.5 s")
-        try expect(captureKeeperAction(engineStarted: false, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 2.5, restartsUsed: 3),
-                   equals: .wait, "later retries back off")
-        try expect(captureKeeperAction(engineStarted: false, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 3.0, restartsUsed: 3),
-                   equals: .restart, "the last retry still runs")
-        try expect(captureKeeperAction(engineStarted: false, capturedSampleCount: 0,
-                                       secondsSinceAttempt: 10, restartsUsed: 4),
-                   equals: .giveUp, "the keeper stops after its retries are spent")
-        try expect(captureKeeperAction(engineStarted: false, capturedSampleCount: 100,
-                                       secondsSinceAttempt: 10, restartsUsed: 0),
-                   equals: .restart, "a closed engine is not healthy even with a stale sample count")
+        func action(_ started: Bool, _ quiet: Double, _ used: Int) -> CaptureKeeperAction {
+            captureKeeperAction(engineStarted: started, secondsWithoutNewAudio: quiet, restartsUsed: used)
+        }
+        try expect(action(true, 1.5, 0), equals: .wait,
+                   "a slow Bluetooth microphone gets 2 s before a restart")
+        try expect(action(true, 2.0, 0), equals: .restart,
+                   "a started input that stays silent is restarted")
+        try expect(action(true, 2.0, 2), equals: .restart,
+                   "audio that stops mid-recording is restarted too")
+        try expect(action(false, 0.25, 0), equals: .wait,
+                   "a failed start is not retried at once: a fresh engine fails the same way")
+        try expect(action(false, 0.5, 0), equals: .restart,
+                   "the first retry after a failed start comes after 0.5 s")
+        try expect(action(false, 2.5, 3), equals: .wait, "later retries back off")
+        try expect(action(false, 3.0, 3), equals: .restart, "the last retry still runs")
+        try expect(action(false, 10, 4), equals: .giveUp,
+                   "the keeper stops after its retries are spent")
+        try expect(action(true, 10, 4), equals: .giveUp,
+                   "a stalled input is not restarted forever")
         let total = CaptureKeeperTiming.failedStartDelays.reduce(0, +)
         try expect(total >= 5 && total <= 8, equals: true,
                    "retries span the 5–7 s the report needed to recover")

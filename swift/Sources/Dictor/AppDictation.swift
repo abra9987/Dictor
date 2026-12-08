@@ -30,6 +30,8 @@ extension DictorApp {
         }
         cancelAudioIdleStop()
         var recoveryJournal: PendingDictationJournal?
+        var startFailed = false
+        let audioStartRequestedAt = ProcessInfo.processInfo.systemUptime
         do {
             recoveryJournal = try PendingDictationRecovery.createJournal()
             didTouchAudioEngine = true
@@ -54,6 +56,13 @@ extension DictorApp {
             // наушников. Запись остаётся открытой, вход поднимет страж
             // (AppCaptureKeeper); не поднимет — отпускание покажет ошибку.
             log("recording start failed: keeping the recording open while the input is retried")
+            startFailed = true
+        }
+        // Долгий запуск входа держит главный поток, а на нём живёт перехват
+        // клавиши: macOS отключает его по тайм-ауту, и нажатие теряется.
+        let audioStartMilliseconds = Int((ProcessInfo.processInfo.systemUptime - audioStartRequestedAt) * 1000)
+        if audioStartMilliseconds >= 300 {
+            log("press: audio input took \(audioStartMilliseconds) ms to open")
         }
         isRecording = true
         if setupChecklistWindow?.isVisible == true {
@@ -61,12 +70,12 @@ extension DictorApp {
             updateSetupChecklist()
         }
         startRecordingLevelMeter(initialContext: initialInsertionContext)
-        if settings.playFeedbackSounds {
+        if settings.playFeedbackSounds, !startFailed {
             Sounds.playStart()
         }
         muteIfNeededForRecording()
         log("press: recording")
-        startCaptureKeeper()
+        startCaptureKeeper(owesStartCue: startFailed)
 
         scheduleMaxDurationAutoRelease()
         rebuildMenu()
