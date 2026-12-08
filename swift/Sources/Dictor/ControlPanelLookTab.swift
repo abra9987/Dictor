@@ -129,6 +129,7 @@ extension DictorControlPanelApp {
             view.widthAnchor.constraint(equalTo: capsuleGroup.widthAnchor).isActive = true
         }
         root.addArrangedSubview(capsuleGroup)
+        addEdgeGlowRows(to: root)
 
         // Плавающая капсула отделена в свою группу именно потому, что
         // настройки капсулы записи на неё не действуют: соседство в одной

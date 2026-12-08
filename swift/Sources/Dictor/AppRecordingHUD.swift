@@ -91,6 +91,7 @@ extension DictorApp {
         // Капсула переходит в состояние записи тем же движением, что и растёт:
         // человек видит, что это она, а не новое окно.
         floatingCapsule.setRecording(true)
+        showEdgeGlow(.recording)
         let timer = Timer(timeInterval: 1.0 / 24.0,
                           target: self,
                           selector: #selector(recordingLevelTimerFired(_:)),
@@ -122,6 +123,9 @@ extension DictorApp {
         }
         if hideHUD {
             recordingHUDPhase = 0
+            // Запись кончилась без распознавания (отмена, сбой, сон): здесь
+            // isRecording ещё бывает true, и hideRecordingHUD свет не тронет.
+            edgeGlow.hide()
             hideRecordingHUD()
         }
         // Капсула возвращается к покою (или к действиям, если курсор всё ещё
@@ -150,6 +154,7 @@ extension DictorApp {
         let rawLevel = visibleRecordingLevel(rawLevel: unsuppressedLevel)
         let attack: Float = rawLevel > recordingVisualLevel ? 0.65 : 0.28
         recordingVisualLevel += (rawLevel - recordingVisualLevel) * attack
+        updateEdgeGlow(level: recordingVisualLevel)
         let now = ProcessInfo.processInfo.systemUptime
         if let startedAt = recordingStartedAtUptime {
             recordingHUDView?.recordingElapsed = now - startedAt
@@ -227,6 +232,7 @@ extension DictorApp {
     }
 
     func showTranscribingHUD() {
+        showEdgeGlow(.transcribing)
         guard settings.showRecordingWaveform else { return }
         recordingHUDTranscribingStartedAt = ProcessInfo.processInfo.systemUptime
         if recordingHUDPanel?.isVisible == true {
@@ -238,6 +244,7 @@ extension DictorApp {
     }
 
     func hideRecordingHUD() {
+        hideEdgeGlowUnlessRecording()
         recordingHUDRetargetWorkItem?.cancel()
         recordingHUDRetargetWorkItem = nil
         guard let panel = recordingHUDPanel else {
@@ -370,6 +377,7 @@ extension DictorApp {
     /// Капсула-подтверждение: галочка + «Вставлено · N слов», hold
     /// 0.9 с, затем растворение. Показывается только если HUD включён.
     func showInsertedHUD(wordCount: Int) {
+        finishEdgeGlow(success: true)
         guard settings.showRecordingWaveform else { return }
         insertedHUDWorkItem?.cancel()
         recordingHUDTranscribingStartedAt = nil

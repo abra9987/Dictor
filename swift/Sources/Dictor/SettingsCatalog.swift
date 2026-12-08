@@ -190,6 +190,13 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "recordingHUDRecordingColor",
           exposure: .settingsRow(tab: "look", title: "Цвет волны", toggleTest: false),
           why: "Один цвет для записи и бренда — рядом с фоном."),
+    .init(property: "edgeGlowEnabled",
+          exposure: .settingsRow(tab: "look", title: "Свет по краям экрана", toggleTest: true),
+          why: "Второй индикатор записи, независимый от капсулы: своя группа сразу "
+               + "под капсулой, чтобы были видны все сочетания — капсула, свет, оба."),
+    .init(property: "edgeGlowPalette",
+          exposure: .settingsRow(tab: "look", title: "Цвет света", toggleTest: false),
+          why: "Цвет света — соседняя строка к его тумблеру, в той же группе."),
     .init(property: "floatingCapsuleEnabled",
           exposure: .settingsRow(tab: "look", title: "Постоянная капсула", toggleTest: true),
           why: "Своя группа, а не соседняя строка: из настроек капсулы записи на "

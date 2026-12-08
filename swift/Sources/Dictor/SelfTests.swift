@@ -54,6 +54,8 @@ enum DictorSelfTest {
             return runSuite("today-actions", testTodayRecentRowActions)
         case "floating-capsule":
             return runSuite("floating-capsule", testFloatingCapsuleGeometry)
+        case "edge-glow":
+            return runSuite("edge-glow", testEdgeGlow)
         case "spellings":
             return runSuite("spellings", testBuiltInSpellings)
         case "latin-terms":
@@ -137,6 +139,7 @@ enum DictorSelfTest {
         try testHistoryListVirtualization()
         try testTodayRecentRowActions()
         try testFloatingCapsuleGeometry()
+        try testEdgeGlow()
         try testBuiltInSpellings()
         try testLatinTermRestorations()
         try testClipboardPasteTransaction()

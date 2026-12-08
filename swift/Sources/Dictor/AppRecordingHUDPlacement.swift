@@ -479,6 +479,7 @@ extension DictorApp {
         // after and hides the error capsule prematurely.
         recordingHUDTranscribingStartedAt = nil
         setMenuBarState(.error)
+        finishEdgeGlow(success: false)
         if settings.showRecordingWaveform {
             showRecordingHUD(mode: .error, level: 0)
             // После показа: до него view может ещё не существовать. nil
