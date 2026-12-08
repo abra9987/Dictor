@@ -190,6 +190,10 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "recordingHUDRecordingColor",
           exposure: .settingsRow(tab: "look", title: "Цвет волны", toggleTest: false),
           why: "Один цвет для записи и бренда — рядом с фоном."),
+    .init(property: "liveTextEnabled",
+          exposure: .settingsRow(tab: "look", title: "Живой текст", toggleTest: true),
+          why: "Живой текст показывает капсула записи — строка в её группе. Владелец "
+               + "просил выбор и из меню: там же пункт с галочкой по правому клику."),
     .init(property: "edgeGlowEnabled",
           exposure: .settingsRow(tab: "look", title: "Свет по краям экрана", toggleTest: true),
           why: "Второй индикатор записи, независимый от капсулы: своя группа сразу "

@@ -96,6 +96,11 @@ actor TranscriptionWorker {
     /// Reentrancy backstop — see the comment above. True for the full
     /// duration of transcribe(), including across its await.
     private var inFlight = false
+    /// Черновик живого текста сейчас на модели. Отменить вызов Core ML
+    /// нельзя, поэтому финальный проход ждёт его конца, а не падает на
+    /// защите от повторного входа.
+    private var draftInFlight = false
+    private var draftWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// `verificationProgress` — «проверено N файлов из M». Проверка идёт до
     /// двух секунд, и без неё окно всё это время утверждало, что служба
@@ -267,10 +272,34 @@ actor TranscriptionWorker {
         return AsrManager(config: .default, models: models)
     }
 
+    /// Черновик для капсулы во время записи: один проход, автоопределение
+    /// языка (с русским модель теряла все латинские слова), без повторной
+    /// попытки кириллицей. Занята модель — черновик пропускается, а не ждёт.
+    func transcribeDraft(samples: [Float]) async -> String? {
+        guard let engine, !inFlight, !draftInFlight, !samples.isEmpty else { return nil }
+        draftInFlight = true
+        defer {
+            draftInFlight = false
+            let waiters = draftWaiters
+            draftWaiters.removeAll()
+            waiters.forEach { $0.resume() }
+        }
+        switch engine {
+        case .parakeet(let asr):
+            guard var state = try? TdtDecoderState() else { return nil }
+            let result = try? await asr.transcribe(samples, decoderState: &state,
+                                                   language: DictationLanguage.auto.fluidLanguage)
+            return result?.text
+        }
+    }
+
     func transcribe(samples: [Float],
                     language: DictationLanguage = .auto,
                     requestedAt: TimeInterval) async throws -> TranscriptionWorkerResult {
         let workerEnteredAt = ProcessInfo.processInfo.systemUptime
+        while draftInFlight {
+            await withCheckedContinuation { draftWaiters.append($0) }
+        }
         guard let engine else { throw NSError(domain: "Dictor", code: -2) }
         guard !inFlight else {
             log("ASR: transcribe re-entered while another transcription is in flight — refusing (DictorApp.isBusy should make this impossible)")

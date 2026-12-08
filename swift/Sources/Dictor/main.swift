@@ -48,6 +48,13 @@ if CommandLine.arguments.dropFirst().first == "--transcribe-file" {
     }
     dispatchMain()
 }
+if CommandLine.arguments.dropFirst().first == "--live-text-race" {
+    let toolArguments = Array(CommandLine.arguments.dropFirst(2))
+    Task.detached {
+        exit(await runLiveTextRaceTool(arguments: toolArguments))
+    }
+    dispatchMain()
+}
 if CommandLine.arguments.dropFirst().first == "--correct-texts" {
     _ = NSApplication.shared
     exit(runCorrectTextsTool(arguments: Array(CommandLine.arguments.dropFirst(2))))

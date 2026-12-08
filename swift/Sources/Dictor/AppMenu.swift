@@ -171,6 +171,16 @@ extension DictorApp {
             menu.addItem(.separator())
         }
 
+        // Единственный переключатель в этом меню — по просьбе владельца:
+        // живой текст включают и выключают на ходу, не открывая настройки.
+        let liveText = NSMenuItem(title: t("Живой текст в капсуле", "Live Text in Capsule"),
+                                  action: #selector(toggleLiveTextFromMenu(_:)),
+                                  keyEquivalent: "")
+        liveText.target = self
+        liveText.state = settings.liveTextEnabled ? .on : .off
+        menu.addItem(liveText)
+        menu.addItem(.separator())
+
         let history = NSMenuItem(title: t("История…", "History…"),
                                  action: #selector(openHistoryFromMenu(_:)),
                                  keyEquivalent: "")
@@ -199,6 +209,11 @@ extension DictorApp {
         quit.target = self
         menu.addItem(quit)
         return menu
+    }
+
+    @objc private func toggleLiveTextFromMenu(_ sender: NSMenuItem) {
+        settings.liveTextEnabled.toggle()
+        log("live text \(settings.liveTextEnabled ? "enabled" : "disabled") from the menu")
     }
 
     @objc private func openHistoryFromMenu(_ sender: NSMenuItem) {

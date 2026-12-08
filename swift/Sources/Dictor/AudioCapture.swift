@@ -121,6 +121,12 @@ struct AudioSampleAccumulator {
         sampleCount = 0
     }
 
+    /// Копия без опустошения — для черновика живого текста. Копируются
+    /// только ссылки на куски (copy-on-write), склейка — у вызывающего.
+    func snapshot() -> CapturedAudioSegments {
+        CapturedAudioSegments(segments: segments, sampleCount: sampleCount)
+    }
+
     mutating func drain() -> CapturedAudioSegments {
         let captured = CapturedAudioSegments(segments: segments,
                                              sampleCount: sampleCount)
@@ -461,6 +467,18 @@ final class AudioCapture: @unchecked Sendable {
             journalFlushSeconds: journalFlushedAt - detachedAt,
             flattenSeconds: flattenedAt - journalFlushedAt
         )
+    }
+
+    /// Последние `maxSeconds` записи, не останавливая её. Под замком только
+    /// копия списка кусков: тот же замок берёт аудиопоток на каждом колбэке.
+    func recordingSnapshot(maxSeconds: Double) -> [Float] {
+        lock.lock()
+        let captured = _isRunning ? samples.snapshot() : nil
+        lock.unlock()
+        guard let captured else { return [] }
+        let all = captured.flattened()
+        let limit = Int(maxSeconds * Double(SAMPLE_RATE))
+        return all.count > limit ? Array(all.suffix(limit)) : all
     }
 
     func latestRecordingLevelSnapshot() -> (level: Float, sequence: UInt64) {

@@ -109,6 +109,21 @@ extension DictorControlPanelApp {
             style: .card
         )
 
+        let liveToggle = SDToggle()
+        liveToggle.isOn = settings.liveTextEnabled
+        liveToggle.onToggle = { [weak self] enabled in
+            self?.settings.liveTextEnabled = enabled
+        }
+        let liveRow = SDRowView(
+            title: t("Живой текст", "Live text"),
+            subtitle: t("Пока говорите, черновик растёт в капсуле. Вставляется, как и раньше, "
+                        + "чистовик — после того как отпустите клавишу",
+                        "A draft grows in the capsule while you speak. The final text is "
+                        + "still what gets pasted, once you let go of the key"),
+            control: liveToggle,
+            style: .card
+        )
+
         // Превью стоит над карточкой: оно показывает то, что настраивают
         // строки под ним, — а не одну из них.
         let previewStage = NSStackView(views: [preview])
@@ -119,7 +134,7 @@ extension DictorControlPanelApp {
         let capsuleGroup = NSStackView(views: [
             serviceGroupHeader(t("Капсула записи", "Recording capsule")),
             previewStage,
-            SDSettingsGroupCard(rows: [showRow, sizeRow, placementRow,
+            SDSettingsGroupCard(rows: [showRow, liveRow, sizeRow, placementRow,
                                        backgroundRow, colorRow]),
         ])
         capsuleGroup.orientation = .vertical

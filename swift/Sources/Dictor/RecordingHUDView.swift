@@ -68,6 +68,13 @@ final class RecordingHUDView: NSView {
         didSet { if Int(oldValue) != Int(recordingElapsed) { needsDisplay = true } }
     }
 
+    /// Черновик живого текста (AppLiveText.swift); nil — показывать «Esc».
+    var liveText: String? {
+        didSet { if oldValue != liveText { needsDisplay = true } }
+    }
+    /// Ширина окна капсулы с живым текстом: капсула растёт до неё по тексту.
+    static let liveTextPanelWidth: CGFloat = 560
+
     var insertedWordCount: Int = 0 {
         didSet { if oldValue != insertedWordCount { needsDisplay = true } }
     }
@@ -229,7 +236,12 @@ final class RecordingHUDView: NSView {
                                             font: SD.timerFont(size: timerFontSize),
                                             color: CapsuleGlass.primaryText(light: shouldUseLightBackground()))
             width += ceil(measuredSize(layout.primaryText).width)
-            if showsEscHint {
+            if let live = liveText, !live.isEmpty {
+                // Хвост черновика: видны последние слова, начало уходит за «…».
+                let room = bounds.width - 8 - width - gap - 1 - gap - padding
+                layout.secondaryText = liveTail(live, room: room)
+                width += gap + 1 + gap + ceil(measuredSize(layout.secondaryText).width)
+            } else if showsEscHint {
                 layout.secondaryText = attributed(t("Esc — отменить", "Esc to cancel"),
                                                   font: SD.captionFont(size: captionFontSize),
                                                   color: CapsuleGlass.secondaryText(light: shouldUseLightBackground()))
@@ -265,6 +277,22 @@ final class RecordingHUDView: NSView {
     }
 
     private var checkDiameter: CGFloat { hudSize == .compact ? 13 : 16 }
+
+    private func liveTail(_ text: String, room: CGFloat) -> NSAttributedString? {
+        guard room > 40 else { return nil }
+        let font = SD.captionFont(size: labelFontSize)
+        let color = CapsuleGlass.primaryText(light: shouldUseLightBackground())
+        var words = text.split(separator: " ").suffix(40).map(String.init)
+        var line = attributed(words.joined(separator: " "), font: font, color: color)
+        var cut = false
+        while words.count > 1, measuredSize(line).width > room {
+            words.removeFirst()
+            cut = true
+            line = attributed("…" + words.joined(separator: " "), font: font, color: color)
+        }
+        if !cut, measuredSize(line).width <= room { return line }
+        return measuredSize(line).width <= room ? line : nil
+    }
 
     private func drawContent(_ layout: ContentLayout, in capsuleRect: NSRect) {
         let padding: CGFloat = hudSize == .compact ? 10 : 14

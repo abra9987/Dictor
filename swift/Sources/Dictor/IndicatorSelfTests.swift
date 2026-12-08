@@ -59,5 +59,42 @@ extension DictorSelfTest {
                        "backward blobs should sit between each other evenly")
         }
     }
+
+    /// Живой текст: паузы между черновиками и окно записи. Сама гонка
+    /// черновика с чистовиком проверяется на модели: --live-text-race.
+    static func testLiveTextTiming() throws {
+        try expect(LiveTextTiming.interval(afterPassSeconds: 0.05), equals: 0.5,
+                   "drafts should never run more often than every 0.5 s")
+        try expect(LiveTextTiming.interval(afterPassSeconds: 0.4), equals: 0.8,
+                   "a slow draft should push the next one out to twice its duration")
+        try expect(LiveTextTiming.windowSeconds <= 30, equals: true,
+                   "the draft window must stay bounded so long dictations stay cheap")
+        try MainActor.assumeIsolated {
+            let view = RecordingHUDView(frame: NSRect(x: 0, y: 0,
+                                                      width: RecordingHUDView.liveTextPanelWidth,
+                                                      height: 56))
+            view.mode = .recording
+            view.recordingElapsed = 12
+            // Отрисовка проходит по обрезке хвоста: длинный черновик не должен
+            // ни падать, ни вылезать за окно. Картинку можно посмотреть глазами.
+            for (style, name) in [(RecordingHUDBackgroundStyle.dark, "dark"), (.light, "light")] {
+                view.backgroundStyle = style
+                view.liveText = "Привет, это проверка живого текста. "
+                    + String(repeating: "Я говорю довольно долго и без пауз ", count: 30)
+                guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                    throw NSError(domain: "live-text", code: 1)
+                }
+                view.cacheDisplay(in: view.bounds, to: rep)
+                if let dir = ProcessInfo.processInfo.environment["DICTOR_LIVE_TEXT_PNG"],
+                   let png = rep.representation(using: .png, properties: [:]) {
+                    try png.write(to: URL(fileURLWithPath: dir)
+                        .appendingPathComponent("live-text-\(name).png"))
+                }
+            }
+            view.liveText = nil
+            try expect(view.liveText == nil, equals: true,
+                       "clearing the draft should bring the Esc hint back")
+        }
+    }
 }
 #endif

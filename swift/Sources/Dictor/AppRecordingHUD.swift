@@ -92,6 +92,7 @@ extension DictorApp {
         // человек видит, что это она, а не новое окно.
         floatingCapsule.setRecording(true)
         showEdgeGlow(.recording)
+        startLiveText()
         let timer = Timer(timeInterval: 1.0 / 24.0,
                           target: self,
                           selector: #selector(recordingLevelTimerFired(_:)),
@@ -113,6 +114,9 @@ extension DictorApp {
     }
 
     func stopRecordingLevelMeter(resetImage: Bool = true, hideHUD: Bool = true) {
+        // Черновик кончается вместе с записью: дальше капсула говорит
+        // «Распознаю…», а вставляет чистовик.
+        stopLiveText()
         recordingLevelTimer?.invalidate()
         recordingLevelTimer = nil
         recordingVisualLevel = 0
@@ -190,7 +194,11 @@ extension DictorApp {
     }
 
     var recordingHUDExpandedSize: NSSize {
-        settings.recordingHUDSize.expandedSize
+        let size = settings.recordingHUDSize.expandedSize
+        // Живому тексту нужно место: окно шире, капсула растёт по тексту.
+        guard settings.liveTextEnabled else { return size }
+        return NSSize(width: max(size.width, RecordingHUDView.liveTextPanelWidth),
+                      height: size.height)
     }
 
     func showRecordingHUD(mode: RecordingHUDMode,
