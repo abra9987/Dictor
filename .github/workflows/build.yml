@@ -93,6 +93,51 @@ jobs:
           path: ${{ runner.temp }}/previews
           retention-days: 7
 
+      # Тот же бинарник едет на другие версии macOS (джоба other-macos):
+      # там проверяется, что он не падает, а не что он собирается.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: debug-binary
+          path: swift/.build/debug/Dictor
+          retention-days: 3
+
+  # Падения, которые видны только на чужой системе: шрифт таймера ронял службу
+  # на macOS 26, а 14 — самая старая, которую Dictor обещает. Собираем на 15
+  # (тулчейн проекта), запускаем тот же бинарник на 14 и 26: самотесты и
+  # отрисовка всех экранов, включая стекло, свет по краям и живой текст.
+  other-macos:
+    name: runs on ${{ matrix.os }}
+    needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: debug-binary
+          path: bin
+      - name: System
+        run: |
+          sw_vers
+          chmod +x bin/Dictor
+      - name: Self-tests
+        run: bin/Dictor --self-test all
+      - name: Render every screen
+        run: |
+          out="$RUNNER_TEMP/previews"
+          mkdir -p "$out"
+          bin/Dictor --export-settings-preview   "$out"
+          bin/Dictor --export-history-preview    "$out" ru
+          bin/Dictor --export-onboarding-preview "$out"
+          bin/Dictor --export-popover-preview    "$out" ru
+          bin/Dictor --export-update-preview     "$out"
+          bin/Dictor --export-status-preview     "$out"
+          bin/Dictor --export-capsule-preview    "$out" ru
+          ls -1 "$out" | wc -l
+
   bundle:
     name: app bundle
     runs-on: macos-15
