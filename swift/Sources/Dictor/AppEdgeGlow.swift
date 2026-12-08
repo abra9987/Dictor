@@ -77,14 +77,20 @@ extension DictorApp {
 
     /// `wordCount` есть только у удачной вставки: счётчик покажет итог.
     /// Ошибку говорит черновик на своём месте, а без него — счётчик.
-    func finishEdgeGlow(success: Bool, wordCount: Int? = nil, message: String? = nil) {
+    /// Возвращает, сказал ли о неудаче черновик или счётчик.
+    @discardableResult
+    func finishEdgeGlow(success: Bool, wordCount: Int? = nil, message: String? = nil) -> Bool {
         edgeGlow.finish(success: success)
+        var told = false
         if success {
             ghostText.tearDown()
         } else {
-            ghostText.fail(message: message ?? t("Не получилось распознать", "Dictation failed"))
+            told = ghostText.fail(message: message ?? t("Не получилось распознать", "Dictation failed"))
         }
-        cornerCounter.finish(success: success, wordCount: wordCount)
+        if cornerCounter.finish(success: success, wordCount: wordCount), !success {
+            told = true
+        }
+        return told
     }
 
     /// Запись кончилась без распознавания (отмена, Esc, сбой, сон).

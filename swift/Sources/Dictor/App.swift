@@ -313,6 +313,9 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
             log("ASR: reset unsupported saved speech model selection to \(settings.speechModelProfile.shortName)")
         }
 
+        if settings.applyFreshInstallIndicatorDefaults() {
+            log("indicators: fresh install starts with the edge glow and text at the cursor")
+        }
         DictorAgentService.refreshInstalledPlistIfNeeded()
         recoverStaleTCCAfterUpgrade()
         _ = previousExitNoticeAction(previousRunWasActive: settings.hasActiveRunMarker)

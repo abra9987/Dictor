@@ -484,9 +484,12 @@ extension DictorApp {
         // after and hides the error capsule prematurely.
         recordingHUDTranscribingStartedAt = nil
         setMenuBarState(.error)
-        finishEdgeGlow(success: false, message: message)
-        if settings.showRecordingWaveform {
-            showRecordingHUD(mode: .error, level: 0)
+        let toldElsewhere = finishEdgeGlow(success: false, message: message)
+        // Без капсулы ошибку говорят черновик или счётчик. Ошибка вне записи
+        // («Текст не вставился — он в буфере») их не застаёт — тогда, пусть
+        // капсула и выключена, говорит она: одного значка в меню-баре мало.
+        if settings.showRecordingWaveform || !toldElsewhere {
+            showRecordingHUD(mode: .error, level: 0, evenIfOff: true)
             // После показа: до него view может ещё не существовать. nil
             // возвращает капсуле общий текст «Не получилось распознать» —
             // сообщение прошлой вспышки не должно пережить её саму.

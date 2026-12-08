@@ -207,9 +207,12 @@ extension DictorApp {
                       height: size.height)
     }
 
+    /// `evenIfOff` — капсула нужна, хотя её выключили: сказать об ошибке
+    /// больше некому (нет ни черновика у курсора, ни счётчика).
     func showRecordingHUD(mode: RecordingHUDMode,
-                                  level: Float) {
-        guard settings.showRecordingWaveform else { return }
+                          level: Float,
+                          evenIfOff: Bool = false) {
+        guard settings.showRecordingWaveform || evenIfOff else { return }
         // «Один и тот же объект меняет размер — не появляется новое окно»
         // (макет 6c): при включённой капсуле запись показывается в ней.
         guard !floatingCapsule.isVisible else { return }

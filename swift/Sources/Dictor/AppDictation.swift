@@ -481,6 +481,9 @@ extension DictorApp {
             return
         }
 
+        // Отмена: черновик у курсора уходит сразу, а не после того, как
+        // запись дойдёт до истории, — человек сказал «не надо».
+        ghostText.tearDown()
         recoverActiveRecordingToHistory(reason: reason,
                                         runDeferredRefresh: runDeferredRefresh)
     }

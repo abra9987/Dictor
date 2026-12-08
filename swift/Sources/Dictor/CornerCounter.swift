@@ -378,10 +378,12 @@ final class CornerCounterController {
     /// Итог диктовки: галочка с числом слов или знак ошибки, затем уход.
     /// Ошибку счётчик обязан показать сам: при свете без капсулы больше
     /// о ней на экране не скажет никто.
-    func finish(success: Bool, wordCount: Int?) {
+    /// Возвращает, показан ли итог.
+    @discardableResult
+    func finish(success: Bool, wordCount: Int?) -> Bool {
         let lateFailure = !success && phase == .finishing && hidingWithoutResult
         guard phase == .recording || phase == .transcribing || lateFailure,
-              let view else { return }
+              let view else { return false }
         phase = .finishing
         hidingWithoutResult = false
         view.layer?.removeAnimation(forKey: "breathe")
@@ -399,6 +401,7 @@ final class CornerCounterController {
             view.content = .failed
             fadeOut(after: CornerCounterMetrics.failedHoldSeconds)
         }
+        return true
     }
 
     /// Запись кончилась без итога (отмена, сон, выключили свет). Итог,

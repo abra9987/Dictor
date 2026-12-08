@@ -80,6 +80,24 @@ extension DictorSelfTest {
         try expect(GhostTextAnchor(target: terminal) == nil, equals: true,
                    "a tall field without a caret gives no anchor: the counter takes over")
 
+        // Умолчания новой установки: только для настоящей новой установки
+        // и только один раз.
+        try expect(Settings.isFreshInstallForIndicators(alreadyDecided: false, onboardingCompleted: false,
+                                                         hasHistory: false, indicatorsTouched: false),
+                   equals: true, "a clean install should start with the glow and text at the cursor")
+        try expect(Settings.isFreshInstallForIndicators(alreadyDecided: false, onboardingCompleted: true,
+                                                         hasHistory: false, indicatorsTouched: false),
+                   equals: false, "someone who finished onboarding keeps their indicators")
+        try expect(Settings.isFreshInstallForIndicators(alreadyDecided: false, onboardingCompleted: false,
+                                                         hasHistory: true, indicatorsTouched: false),
+                   equals: false, "someone with dictation history keeps their indicators")
+        try expect(Settings.isFreshInstallForIndicators(alreadyDecided: false, onboardingCompleted: false,
+                                                         hasHistory: false, indicatorsTouched: true),
+                   equals: false, "a toggle someone already set must not be overridden")
+        try expect(Settings.isFreshInstallForIndicators(alreadyDecided: true, onboardingCompleted: false,
+                                                         hasHistory: false, indicatorsTouched: false),
+                   equals: false, "the fresh-install decision must be made only once")
+
         // Угол счётчика: Dock справа — левый угол, иначе правый.
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
         try expect(CornerCounterPlacement.side(screenFrame: screen,
