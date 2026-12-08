@@ -214,7 +214,8 @@ extension DictorApp {
             ?? recordingHUDInsertionTargetFrame
         recordingHUDInsertionTargetFrame = target.frame
         recordingHUDInsertionTargetVisualFrame = target.visualFrame
-        ghostText.setAnchor(GhostTextAnchor(target: target))
+        ghostText.setAnchor(GhostTextAnchor(target: target),
+                            fromCache: target.resolutionKind.hasSuffix("cache"))
         if updateCache {
             insertionTargetCache[target.identity.applicationPID] = CachedInsertionTarget(
                 target: target,

@@ -231,9 +231,16 @@ final class GhostTextController {
         phase = .live
     }
 
-    func setAnchor(_ anchor: GhostTextAnchor?) {
+    /// `fromCache` — ответ не от поля, а из памяти о нём (живой запрос в
+    /// этот раз не ответил). Такой ответ годится, только пока якоря нет:
+    /// иначе черновик на один тик прыгал бы с курсора к краю поля.
+    func setAnchor(_ anchor: GhostTextAnchor?, fromCache: Bool = false) {
         guard phase == .live || phase == .transcribing else { return }
+        if fromCache, self.anchor != nil { return }
         guard self.anchor != anchor else { return }
+        if let old = self.anchor, old.logName != anchor?.logName {
+            log("ghost text: anchor changed from \(old.logName) to \(anchor?.logName ?? "none")")
+        }
         self.anchor = anchor
         relayout()
     }

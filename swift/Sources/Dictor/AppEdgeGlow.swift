@@ -59,6 +59,7 @@ extension DictorApp {
         // Экран тот же, что выбрал свет: счётчик не должен оказаться на
         // соседнем мониторе.
         guard let screen = edgeGlow.panel?.screen ?? NSScreen.main else { return }
+        log("corner counter: shown (\(settings.cornerCounterStyle.rawValue))")
         cornerCounter.showRecording(style: settings.cornerCounterStyle,
                                     screen: screen,
                                     light: settings.recordingHUDBackgroundStyle == .light,

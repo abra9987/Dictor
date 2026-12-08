@@ -123,6 +123,10 @@ extension DictorSelfTest {
             ghost.update(text: "другое")
             try expect(ghost.text, equals: "привет",
                        "a late draft must not change the text after release")
+            ghost.setAnchor(.caret(caret, field: chat))
+            ghost.setAnchor(.field(chat), fromCache: true)
+            try expect(ghost.anchor, equals: .caret(caret, field: chat),
+                       "a remembered target must not replace a live caret anchor")
             ghost.vanishForInsertion()
             try expect(ghost.panel == nil, equals: true,
                        "the draft must be gone before the final text is pasted")
