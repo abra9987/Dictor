@@ -102,6 +102,24 @@ final class HotkeyTapCore: @unchecked Sendable {
     }
 }
 
+/// Колбэк перехвата. Свободная функция, а не замыкание внутри слушателя:
+/// слушатель изолирован на главном потоке, а этот код идёт на потоке
+/// перехвата и не должен иметь к главному никакого отношения.
+func hotkeyTapCallback(proxy: CGEventTapProxy,
+                       type: CGEventType,
+                       event: CGEvent,
+                       userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    guard let userInfo else { return Unmanaged.passUnretained(event) }
+    let core = Unmanaged<HotkeyTapCore>.fromOpaque(userInfo).takeUnretainedValue()
+    let snapshot = HotkeyEventSnapshot(
+        typeRawValue: type.rawValue,
+        keycode: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
+        flagsRawValue: event.flags.rawValue,
+        isAutoRepeat: type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+    )
+    return core.handle(snapshot) ? nil : Unmanaged.passUnretained(event)
+}
+
 /// Поток с собственным циклом событий, на котором крутится перехват.
 /// Один на процесс и живёт до его конца: остановка перехвата снимает с
 /// цикла только источник.
@@ -230,6 +248,41 @@ extension DictorSelfTest {
         box.lock.lock(); let busy = box.actions; box.lock.unlock()
         try expect(busy, equals: [.rejectedBusyPress],
                    "a busy app (published gate) rejects the press without flipping the toggle")
+
+        // Настоящий C-колбэк на настоящих CGEvent, с фонового потока: если
+        // компилятор привязал бы его к главному актору, здесь был бы крах.
+        core.setAppGate(isRecording: false, canStartRecording: true)
+        core.resetAll()
+        box.lock.lock(); box.actions.removeAll(); box.lock.unlock()
+        let opaqueCore = Unmanaged.passUnretained(core).toOpaque()
+        let callbackDone = DispatchSemaphore(value: 0)
+        final class Results: @unchecked Sendable { var swallowed: [Bool] = []; var otherKeyPassed = false }
+        let results = Results()
+        Thread.detachNewThread {
+            for down in [true, false] {
+                if let event = CGEvent(keyboardEventSource: nil, virtualKey: f19, keyDown: down) {
+                    // Синтетическая F19 несёт флаг Fn; горячая клавиша
+                    // в тесте назначена без модификаторов.
+                    event.flags = []
+                    let out = hotkeyTapCallback(proxy: OpaquePointer(bitPattern: 1)!,
+                                                type: down ? .keyDown : .keyUp,
+                                                event: event, userInfo: opaqueCore)
+                    results.swallowed.append(out == nil)
+                }
+            }
+            if let other = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true) {
+                results.otherKeyPassed = hotkeyTapCallback(proxy: OpaquePointer(bitPattern: 1)!,
+                                                           type: .keyDown, event: other,
+                                                           userInfo: opaqueCore) != nil
+            }
+            callbackDone.signal()
+        }
+        try expect(callbackDone.wait(timeout: .now() + 2) == .success, equals: true,
+                   "the C tap callback runs off the main thread")
+        try expect(results.swallowed, equals: [true, true], "the real callback swallows the hotkey")
+        try expect(results.otherKeyPassed, equals: true, "other keys pass through untouched")
+        box.lock.lock(); let viaCallback = box.actions; box.lock.unlock()
+        try expect(viaCallback, equals: [.press], "the real callback delivers the press")
 
         try expect(HotkeyTapThread.shared.runLoop != nil, equals: true,
                    "the tap thread runs its own run loop")

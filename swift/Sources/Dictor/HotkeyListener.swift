@@ -346,17 +346,7 @@ final class HotkeyListener {
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,
-            callback: { _, type, event, userInfo in
-                guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let core = Unmanaged<HotkeyTapCore>.fromOpaque(userInfo).takeUnretainedValue()
-                let snapshot = HotkeyEventSnapshot(
-                    typeRawValue: type.rawValue,
-                    keycode: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
-                    flagsRawValue: event.flags.rawValue,
-                    isAutoRepeat: type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-                )
-                return core.handle(snapshot) ? nil : Unmanaged.passUnretained(event)
-            },
+            callback: hotkeyTapCallback,
             userInfo: opaqueCore
         ) else {
             log("CGEvent.tapCreate failed — Input Monitoring permission missing?")
