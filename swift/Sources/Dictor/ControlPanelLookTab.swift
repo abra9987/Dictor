@@ -4,6 +4,7 @@ extension DictorControlPanelApp {
     // MARK: Вкладка «Вид» — что видно на экране
 
     func addLookTabRows(to root: NSStackView, draft: ControlPanelSettingsDraft) {
+        addRecordingIndicatorModeRow(to: root)
         // Главный шов старой раскладки: капсула записи была разорвана между
         // «Внешним видом» (тумблер, фон, цвет) и «Продвинутыми» (размер,
         // положение). Пять настроек одного объекта теперь стоят вместе, под
@@ -20,6 +21,8 @@ extension DictorControlPanelApp {
         hudToggle.isOn = settings.showRecordingWaveform
         hudToggle.onToggle = { [weak self] enabled in
             self?.settings.showRecordingWaveform = enabled
+            // Режим «Как показывать запись» выводится из тумблеров — перерисовать.
+            self?.refresh(force: true)
         }
         let showRow = SDRowView(
             title: t("Показывать капсулу", "Show the capsule"),

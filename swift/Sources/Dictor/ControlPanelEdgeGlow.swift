@@ -10,6 +10,7 @@ extension DictorControlPanelApp {
         toggle.isOn = settings.edgeGlowEnabled
         toggle.onToggle = { [weak self] enabled in
             self?.settings.edgeGlowEnabled = enabled
+            self?.refresh(force: true)
         }
         let showRow = SDRowView(
             title: t("Свет по краям экрана", "Glow around the screen edges"),
@@ -41,10 +42,11 @@ extension DictorControlPanelApp {
         }
         let counterRow = SDRowView(
             title: t("Счётчик в углу", "Corner counter"),
-            subtitle: t("Время записи и волна голоса внизу экрана, в углу без Dock. "
-                        + "Виден только вместе со светом",
-                        "Recording time and a voice wave at the bottom of the screen, "
-                        + "in the corner without the Dock. Shown only with the glow"),
+            subtitle: t("Время записи и волна голоса в углу без Dock. Виден со светом, "
+                        + "когда капсула выключена, а тексту у курсора встать некуда",
+                        "Recording time and a voice wave in the corner without the Dock. "
+                        + "Shown with the glow when the capsule is off and the draft has "
+                        + "nowhere to go"),
             control: counterPills,
             style: .card
         )
@@ -53,6 +55,7 @@ extension DictorControlPanelApp {
         ghostToggle.isOn = settings.ghostTextEnabled
         ghostToggle.onToggle = { [weak self] enabled in
             self?.settings.ghostTextEnabled = enabled
+            self?.refresh(force: true)
         }
         let ghostRow = SDRowView(
             title: t("Текст у курсора", "Text at the cursor"),
@@ -73,6 +76,53 @@ extension DictorControlPanelApp {
         case .enamel: return t("Эмаль", "Enamel")
         case .pearl: return t("Перламутр", "Pearl")
         case .sunset: return t("Закат", "Sunset")
+        }
+    }
+
+    /// «Как показывать запись»: готовые сочетания в один клик. Выбор пишет
+    /// тумблеры ниже, а тумблеры — выбор: оба перерисовывают вкладку.
+    func addRecordingIndicatorModeRow(to root: NSStackView) {
+        let mode = settings.recordingIndicatorMode
+        let pills = SDPills(options: RecordingIndicatorMode.presets.map {
+            .init(title: localizedRecordingIndicatorModeName($0), value: $0.rawValue)
+        }, selected: mode.rawValue)
+        pills.onSelect = { [weak self] raw in
+            guard let mode = RecordingIndicatorMode(rawValue: raw) else { return }
+            self?.settings.recordingIndicatorMode = mode
+            self?.refresh(force: true)
+        }
+        let subtitle: String
+        switch mode {
+        case .glowAndText:
+            subtitle = t("Края экрана светятся, черновик курсивом — прямо в поле, куда встанет текст",
+                         "The screen edges glow, an italic draft shows right in the field")
+        case .glowAndTab:
+            subtitle = t("Края экрана светятся, время записи — в язычке внизу экрана",
+                         "The screen edges glow, recording time sits in a tab at the bottom")
+        case .capsuleAndGlow:
+            subtitle = t("Края экрана светятся, у поля — капсула с волной и таймером",
+                         "The screen edges glow, a capsule with wave and timer sits by the field")
+        case .capsule:
+            subtitle = t("Капсула с волной и таймером у поля, без света",
+                         "A capsule with wave and timer by the field, no glow")
+        case .custom:
+            subtitle = t("Свой набор: настроен тумблерами ниже",
+                         "Your own mix, set with the switches below")
+        }
+        let row = SDRowView(title: t("Как показывать запись", "How recording shows"),
+                            subtitle: subtitle,
+                            control: pills,
+                            style: .card)
+        root.addArrangedSubview(settingsGroup(nil, rows: [row]))
+    }
+
+    func localizedRecordingIndicatorModeName(_ mode: RecordingIndicatorMode) -> String {
+        switch mode {
+        case .glowAndText: return t("Свет и текст", "Glow and text")
+        case .glowAndTab: return t("Свет и язычок", "Glow and tab")
+        case .capsuleAndGlow: return t("Капсула и свет", "Capsule and glow")
+        case .capsule: return t("Капсула", "Capsule")
+        case .custom: return t("Свой набор", "Custom")
         }
     }
 

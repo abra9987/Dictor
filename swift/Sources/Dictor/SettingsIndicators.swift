@@ -1,5 +1,40 @@
 import Foundation
 
+/// Готовые сочетания индикаторов записи — «Как показывать запись». Своего
+/// ключа у режима нет: он выводится из тумблеров капсулы, света и текста у
+/// курсора, поэтому тумблеры и режим не могут разойтись.
+enum RecordingIndicatorMode: String, CaseIterable {
+    case capsule
+    case capsuleAndGlow
+    case glowAndText
+    case glowAndTab
+    /// Тумблеры выставлены руками в сочетание, которого нет среди готовых.
+    case custom
+
+    struct Toggles: Equatable {
+        var capsule: Bool
+        var glow: Bool
+        var ghostText: Bool
+    }
+
+    static let presets: [RecordingIndicatorMode] = [.glowAndText, .glowAndTab, .capsuleAndGlow, .capsule]
+
+    var toggles: Toggles? {
+        switch self {
+        case .capsule: return Toggles(capsule: true, glow: false, ghostText: false)
+        case .capsuleAndGlow: return Toggles(capsule: true, glow: true, ghostText: false)
+        case .glowAndText: return Toggles(capsule: false, glow: true, ghostText: true)
+        case .glowAndTab: return Toggles(capsule: false, glow: true, ghostText: false)
+        case .custom: return nil
+        }
+    }
+
+    init(toggles: Toggles) {
+        self = Self.presets.first { $0.toggles == toggles } ?? .custom
+    }
+}
+
+
 // Индикаторы записи сверх капсулы: свет по краям экрана (EdgeGlow.swift) со
 // счётчиком в углу (CornerCounter.swift) и живой текст в капсуле
 // (AppLiveText.swift) или у курсора (GhostText.swift). У кого была капсула,
@@ -85,5 +120,25 @@ extension Settings {
         ghostTextEnabled = true
         showRecordingWaveform = false
         return true
+    }
+
+    /// Режим из тумблеров. Запись меняет только капсулу, свет и текст у
+    /// курсора; «Свет и язычок» включает язычок, лишь если счётчик убран —
+    /// выбранные пилюлю или кольцо не трогает.
+    var recordingIndicatorMode: RecordingIndicatorMode {
+        get {
+            RecordingIndicatorMode(toggles: .init(capsule: showRecordingWaveform,
+                                                  glow: edgeGlowEnabled,
+                                                  ghostText: ghostTextEnabled))
+        }
+        set {
+            guard let toggles = newValue.toggles else { return }
+            showRecordingWaveform = toggles.capsule
+            edgeGlowEnabled = toggles.glow
+            ghostTextEnabled = toggles.ghostText
+            if newValue == .glowAndTab, cornerCounterStyle == .off {
+                cornerCounterStyle = .tab
+            }
+        }
     }
 }

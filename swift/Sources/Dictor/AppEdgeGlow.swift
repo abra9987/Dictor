@@ -7,10 +7,12 @@ import AppKit
 // обёртки, поэтому каждый выход света убирает и черновик, и счётчик.
 extension DictorApp {
     /// Счётчик нужен, когда время записи больше нигде не видно: капсула
-    /// выключена, а черновику у курсора встать некуда.
+    /// выключена (и постоянной на экране нет), а черновику у курсора встать
+    /// некуда.
     private var cornerCounterWanted: Bool {
         settings.edgeGlowEnabled
             && !settings.showRecordingWaveform
+            && !floatingCapsule.isVisible
             && settings.cornerCounterStyle != .off
     }
 

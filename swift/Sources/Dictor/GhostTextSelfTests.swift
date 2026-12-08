@@ -98,6 +98,24 @@ extension DictorSelfTest {
                                                          hasHistory: false, indicatorsTouched: false),
                    equals: false, "the fresh-install decision must be made only once")
 
+        // «Как показывать запись»: каждый готовый режим — ровно свои тумблеры,
+        // и из них же читается обратно; прочее — «свой набор».
+        for mode in RecordingIndicatorMode.presets {
+            guard let toggles = mode.toggles else {
+                throw NSError(domain: "ghost-text", code: 4)
+            }
+            try expect(RecordingIndicatorMode(toggles: toggles), equals: mode,
+                       "the \(mode) preset should read back from its own switches")
+        }
+        try expect(RecordingIndicatorMode(toggles: .init(capsule: true, glow: false, ghostText: true)),
+                   equals: .custom, "capsule plus text at the cursor is not a preset")
+        try expect(RecordingIndicatorMode(toggles: .init(capsule: false, glow: false, ghostText: false)),
+                   equals: .custom, "everything off is not a preset")
+        try expect(Set(RecordingIndicatorMode.presets.compactMap(\.toggles).map {
+            "\($0.capsule)\($0.glow)\($0.ghostText)" }).count,
+                   equals: RecordingIndicatorMode.presets.count,
+                   "two presets must never share the same switches")
+
         // Угол счётчика: Dock справа — левый угол, иначе правый.
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
         try expect(CornerCounterPlacement.side(screenFrame: screen,
