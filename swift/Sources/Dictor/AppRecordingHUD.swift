@@ -190,7 +190,11 @@ extension DictorApp {
             } else {
                 showRecordingHUD(mode: .recording, level: recordingVisualLevel)
             }
-        } else {
+        } else if recordingHUDPanel?.isVisible == true {
+            // Капсулу выключили посреди записи. Звать hideRecordingHUD на
+            // каждом тике нельзя: он сбрасывает поиск поля, куда встанет
+            // текст, — ответ дольше 1/24 с выбрасывался, черновику у курсора
+            // не к чему было прицепиться, а запрос уходил 24 раза в секунду.
             hideRecordingHUD()
         }
     }
