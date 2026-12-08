@@ -1,5 +1,4 @@
 import AppKit
-import QuartzCore
 
 // MARK: - Стекло капсулы записи
 //
@@ -61,10 +60,11 @@ enum CapsuleGlass {
     }
 }
 
-/// Подложка-размытие под капсулой. Форма — маска, которую капсула задаёт
-/// каждый кадр; прозрачность маски — её же появление.
+/// Подложка-размытие под капсулой. Размытие «за окном» рисует WindowServer,
+/// и маску слоя он не видит, поэтому форма задаётся так, как велит AppKit:
+/// рамкой вида по капсуле и `maskImage` — растягиваемой пилюлей.
 final class CapsuleGlassBackdrop: NSVisualEffectView {
-    private let shape = CAShapeLayer()
+    private var maskRadius: CGFloat = -1
 
     init(blending: NSVisualEffectView.BlendingMode) {
         super.init(frame: .zero)
@@ -72,28 +72,38 @@ final class CapsuleGlassBackdrop: NSVisualEffectView {
         material = .hudWindow
         state = .active
         isEmphasized = false
-        wantsLayer = true
-        shape.fillColor = NSColor.black.cgColor
-        layer?.mask = shape
-        apply(rect: .zero, cornerRadius: 0, alpha: 0, light: false)
+        alphaValue = 0
     }
 
     required init?(coder: NSCoder) { nil }
 
     /// `rect` — в координатах капсулы. Капсула центрирована по вертикали,
-    /// поэтому перевёрнутая и обычная система координат дают ту же фигуру.
+    /// поэтому перевёрнутая и обычная система координат дают ту же рамку.
     func apply(rect: NSRect, cornerRadius: CGFloat, alpha: CGFloat, light: Bool) {
         let wanted = NSAppearance(named: light ? .aqua : .darkAqua)
         if appearance?.name != wanted?.name { appearance = wanted }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shape.frame = bounds
-        shape.path = CGPath(roundedRect: rect,
-                            cornerWidth: min(cornerRadius, rect.width / 2),
-                            cornerHeight: min(cornerRadius, rect.height / 2),
-                            transform: nil)
-        shape.opacity = Float(CapsuleGlass.isEnabled ? alpha : 0)
-        CATransaction.commit()
+        let radius = (min(cornerRadius, rect.height / 2, rect.width / 2) * 2).rounded() / 2
+        if radius != maskRadius {
+            maskRadius = radius
+            maskImage = Self.pill(radius: max(radius, 1))
+        }
+        let shown = CapsuleGlass.isEnabled && alpha > 0.001 && rect.width > 1
+        let target = shown ? rect.integral : .zero
+        if frame != target { frame = target }
+        let wantedAlpha = shown ? alpha : 0
+        if abs(alphaValue - wantedAlpha) > 0.001 { alphaValue = wantedAlpha }
+    }
+
+    private static func pill(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -109,11 +119,11 @@ final class GlassCapsuleHost: NSView {
         backdrop = CapsuleGlassBackdrop(blending: blending)
         hud = RecordingHUDView(frame: NSRect(origin: .zero, size: frame.size))
         super.init(frame: frame)
-        for view in [backdrop, hud] as [NSView] {
-            view.frame = bounds
-            view.autoresizingMask = [.width, .height]
-            addSubview(view)
-        }
+        // Рамку подложки задаёт капсула при каждой отрисовке.
+        addSubview(backdrop)
+        hud.frame = bounds
+        hud.autoresizingMask = [.width, .height]
+        addSubview(hud)
         hud.glassBackdrop = backdrop
     }
 

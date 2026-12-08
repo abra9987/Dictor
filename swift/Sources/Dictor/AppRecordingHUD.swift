@@ -196,7 +196,7 @@ extension DictorApp {
     var recordingHUDExpandedSize: NSSize {
         let size = settings.recordingHUDSize.expandedSize
         // Живому тексту нужно место: окно шире, капсула растёт по тексту.
-        guard settings.liveTextEnabled else { return size }
+        guard settings.liveTextEnabled, !floatingCapsule.isVisible else { return size }
         return NSSize(width: max(size.width, RecordingHUDView.liveTextPanelWidth),
                       height: size.height)
     }

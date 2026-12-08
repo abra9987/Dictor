@@ -57,6 +57,10 @@ final class DictorQuickPanel: NSPanel {
     var showsUpToDate = false
     var upToDateWorkItem: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
+    /// Стекло создаётся один раз: панель пересобирается на каждое изменение
+    /// состояния, и новое размытие при каждой пересборке мигало бы.
+    private let glassBackground = GlassPanelBackground()
+    private var builtStack: NSView?
 
     static let panelWidth: CGFloat = 360
 
@@ -140,7 +144,8 @@ final class DictorQuickPanel: NSPanel {
 
     func rebuildContent() {
         // Стекло: размытие под окном + бумага с прозрачностью (CapsuleGlass.swift).
-        let container = GlassPanelBackground()
+        let container = glassBackground
+        builtStack?.removeFromSuperview()
 
         contentStack.subviews.forEach { $0.removeFromSuperview() }
         let stack = NSStackView()
@@ -182,6 +187,7 @@ final class DictorQuickPanel: NSPanel {
         stack.addArrangedSubview(footerRow())
 
         container.addSubview(stack)
+        builtStack = stack
         NSLayoutConstraint.activate([
             // Жёсткая ширина: без неё длинная запись в «Недавнем»
             // продавливает fitting-ширину, и окно разъезжается на весь экран.
@@ -197,7 +203,7 @@ final class DictorQuickPanel: NSPanel {
             view.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
         }
 
-        contentView = container
+        if contentView !== container { contentView = container }
         let height = stack.fittingSize.height
         setContentSize(NSSize(width: Self.panelWidth, height: height))
         // Тень окна строится по непрозрачным пикселям: после смены высоты и

@@ -28,8 +28,9 @@ func runLiveTextRaceTool(arguments: [String]) async -> Int32 {
     for path in arguments {
         do {
             let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: path))
-            let plain = try await worker.transcribe(samples: samples,
-                                                    requestedAt: ProcessInfo.processInfo.systemUptime)
+            let plainStartedAt = ProcessInfo.processInfo.systemUptime
+            let plain = try await worker.transcribe(samples: samples, requestedAt: plainStartedAt)
+            let plainSeconds = ProcessInfo.processInfo.systemUptime - plainStartedAt
             // Удержание: черновики по хвосту записи, как в AppLiveText.
             let rate = Int(SAMPLE_RATE)
             var position = Int(LiveTextTiming.hiddenLeadSeconds * Double(rate))
@@ -53,13 +54,16 @@ func runLiveTextRaceTool(arguments: [String]) async -> Int32 {
             let releasedAt = ProcessInfo.processInfo.systemUptime
             let final = try await worker.transcribe(samples: samples, requestedAt: releasedAt)
             let releaseWait = ProcessInfo.processInfo.systemUptime - releasedAt
-            _ = await draftTask.value
+            // Черновик обязан был успеть на модель раньше чистовика — иначе
+            // гонка не разыграна и «совпадает» ничего не доказывает.
+            let racedDraft = await draftTask.value
+            let raced = racedDraft != nil
             let same = final.text == plain.text
-            if !same { failed = true }
+            if !same || !raced { failed = true }
             print("== \(URL(fileURLWithPath: path).lastPathComponent)")
-            print(String(format: "   audio %.1f s · drafts %d · release→final %.2f s · final %@",
-                         Double(samples.count) / Double(rate), drafts, releaseWait,
-                         same ? "matches" : "DIFFERS"))
+            print(String(format: "   audio %.1f s · drafts %d · plain final %.2f s · release→final with a draft in flight %.2f s · race %@ · final %@",
+                         Double(samples.count) / Double(rate), drafts, plainSeconds, releaseWait,
+                         raced ? "played" : "NOT PLAYED", same ? "matches" : "DIFFERS"))
             print("   draft: \(lastDraft)")
             print("   final: \(final.text)")
         } catch {

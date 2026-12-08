@@ -278,7 +278,19 @@ final class RecordingHUDView: NSView {
 
     private var checkDiameter: CGFloat { hudSize == .compact ? 13 : 16 }
 
+    private var liveTailCache: (key: String, value: NSAttributedString?)?
+
+    /// Кэш по тексту, месту и стилю: перерисовка идёт с частотой экрана, а
+    /// черновик меняется пару раз в секунду.
     private func liveTail(_ text: String, room: CGFloat) -> NSAttributedString? {
+        let key = "\(Int(room))|\(hudSize.rawValue)|\(shouldUseLightBackground())|\(text)"
+        if let cache = liveTailCache, cache.key == key { return cache.value }
+        let value = layoutLiveTail(text, room: room)
+        liveTailCache = (key, value)
+        return value
+    }
+
+    private func layoutLiveTail(_ text: String, room: CGFloat) -> NSAttributedString? {
         guard room > 40 else { return nil }
         let font = SD.captionFont(size: labelFontSize)
         let color = CapsuleGlass.primaryText(light: shouldUseLightBackground())
