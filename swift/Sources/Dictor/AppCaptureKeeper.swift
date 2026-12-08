@@ -59,10 +59,18 @@ extension DictorApp {
             var lastCount = 0
             var restartsUsed = 0
             var owesStartCue = owesStartCue
+            var lastTickAt = ProcessInfo.processInfo.systemUptime
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(CaptureKeeperTiming.pollSeconds * 1_000_000_000))
                 guard let self, !Task.isCancelled, self.isRecording, !self.isTerminating else { return }
                 let now = ProcessInfo.processInfo.systemUptime
+                // Страж просыпается каждые 0,25 с на главном потоке; проспал
+                // заметно дольше — главный был занят, и лог скажет чем.
+                let tickGap = now - lastTickAt
+                lastTickAt = now
+                if tickGap >= CaptureKeeperTiming.pollSeconds + 0.75 {
+                    log("main thread busy \(Int(tickGap * 1000)) ms during recording; last at \"\(MainThreadCheckpoint.label)\"")
+                }
                 let count = self.audio.capturedSampleCount
                 if count > lastCount {
                     lastCount = count
@@ -106,6 +114,7 @@ extension DictorApp {
     }
 
     private func restartCaptureDuringRecording() {
+        MainThreadCheckpoint.mark("capture keeper: input restart")
         let startedAt = ProcessInfo.processInfo.systemUptime
         suppressAudioConfigurationChangesFromAppEngineUpdate()
         do {

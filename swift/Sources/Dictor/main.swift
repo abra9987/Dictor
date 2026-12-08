@@ -48,6 +48,9 @@ if CommandLine.arguments.dropFirst().first == "--transcribe-file" {
     }
     dispatchMain()
 }
+if CommandLine.arguments.dropFirst().first == "--hotkey-stall-test" {
+    exit(MainActor.assumeIsolated { runHotkeyStallTool(arguments: Array(CommandLine.arguments.dropFirst(2))) })
+}
 if CommandLine.arguments.dropFirst().first == "--live-text-race" {
     let toolArguments = Array(CommandLine.arguments.dropFirst(2))
     Task.detached {

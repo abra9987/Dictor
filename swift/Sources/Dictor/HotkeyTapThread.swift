@@ -1,0 +1,240 @@
+import Foundation
+import CoreGraphics
+
+// Перехват клавиши живёт на своём потоке, а не на главном.
+//
+// Раньше источник перехвата висел на главном цикле. Стоило главному потоку
+// задуматься на секунду — macOS отключала перехват по тайм-ауту
+// (`tapDisabledByTimeout`), и нажатия в это время пропадали. В режиме
+// «нажал — говоришь — нажал» потерянное второе нажатие выглядит ровно как
+// зависание. В отчёте с проводными наушниками так было 15 раз из 735 записей.
+//
+// Теперь колбэк отвечает системе сразу, на этом потоке, а действия уходят
+// на главный по очереди и выполняются, как только он освободится. Решение
+// «нажатие это или отпускание» принимает `HotkeyTapCore` под замком: всё,
+// что ему нужно знать о приложении, главный поток кладёт туда сам.
+
+/// Всё, что колбэк перехвата читает и меняет. Колбэк идёт на потоке
+/// перехвата, настройки и состояние приложения — с главного, поэтому
+/// каждое обращение под замком.
+final class HotkeyTapCore: @unchecked Sendable {
+    struct Config {
+        var hotkey: HotkeyChoice
+        var enterHotkey: HotkeyChoice
+        var alternateCompletionEnabled: Bool
+        var triggerMode: TriggerMode
+    }
+
+    private let lock = NSLock()
+    private var transitionState = HotkeyTransitionState()
+    private var config: Config
+    private var isRecording = false
+    private var canStartRecording = true
+    private var tap: CFMachPort?
+    /// Доставка действий на главный поток; задаёт владелец.
+    private var deliver: (@Sendable ([HotkeyTransitionAction], TimeInterval) -> Void)?
+
+    init(config: Config) {
+        self.config = config
+    }
+
+    func setConfig(_ config: Config, resetState: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        self.config = config
+        if resetState { transitionState.resetAll() }
+    }
+
+    func setAppGate(isRecording: Bool, canStartRecording: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        self.isRecording = isRecording
+        self.canStartRecording = canStartRecording
+    }
+
+    func setTap(_ tap: CFMachPort?) {
+        lock.lock(); defer { lock.unlock() }
+        self.tap = tap
+    }
+
+    func setDeliver(_ deliver: (@Sendable ([HotkeyTransitionAction], TimeInterval) -> Void)?) {
+        lock.lock(); defer { lock.unlock() }
+        self.deliver = deliver
+    }
+
+    func resetAll() {
+        lock.lock(); defer { lock.unlock() }
+        transitionState.resetAll()
+    }
+
+    func resetToggleState() {
+        lock.lock(); defer { lock.unlock() }
+        transitionState.resetToggleState()
+    }
+
+    /// Колбэк перехвата. Возвращает, съесть ли событие.
+    func handle(_ event: HotkeyEventSnapshot) -> Bool {
+        if event.typeRawValue == CGEventType.tapDisabledByTimeout.rawValue
+            || event.typeRawValue == CGEventType.tapDisabledByUserInput.rawValue {
+            lock.lock()
+            let tap = self.tap
+            lock.unlock()
+            if let tap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+                log("HotkeyListener: event tap re-enabled after \(event.typeRawValue)")
+            }
+            return false
+        }
+
+        let detectedAt = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        let result = transitionState.transition(for: event,
+                                                hotkey: config.hotkey,
+                                                enterHotkey: config.enterHotkey,
+                                                alternateCompletionEnabled: config.alternateCompletionEnabled,
+                                                triggerMode: config.triggerMode,
+                                                isRecording: isRecording,
+                                                canStartRecording: canStartRecording)
+        let deliver = self.deliver
+        lock.unlock()
+        if !result.actions.isEmpty {
+            deliver?(result.actions, detectedAt)
+        }
+        return result.suppress
+    }
+}
+
+/// Поток с собственным циклом событий, на котором крутится перехват.
+/// Один на процесс и живёт до его конца: остановка перехвата снимает с
+/// цикла только источник.
+final class HotkeyTapThread: Thread, @unchecked Sendable {
+    static let shared: HotkeyTapThread = {
+        let thread = HotkeyTapThread()
+        thread.name = "DictorHotkeyTap"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        thread.ready.wait()
+        return thread
+    }()
+
+    private let ready = DispatchSemaphore(value: 0)
+    private(set) var runLoop: CFRunLoop?
+
+    override func main() {
+        runLoop = CFRunLoopGetCurrent()
+        // Без хотя бы одного источника цикл сразу выходит; порт держит его
+        // живым, пока источника перехвата ещё нет.
+        RunLoop.current.add(NSMachPort(), forMode: .default)
+        ready.signal()
+        while true {
+            CFRunLoopRun()
+        }
+    }
+}
+
+#if DEBUG
+/// Только для `--hotkey-stall-test`: вернуть перехват на главный цикл, как
+/// было до переноса, чтобы проверка показала разницу.
+nonisolated(unsafe) var hotkeyTapOnMainRunLoopForDebug = false
+#endif
+
+func hotkeyTapRunLoop() -> CFRunLoop? {
+    #if DEBUG
+    if hotkeyTapOnMainRunLoopForDebug { return CFRunLoopGetMain() }
+    #endif
+    return HotkeyTapThread.shared.runLoop
+}
+
+/// Где главный поток был в последний раз — подпись к строке лога о
+/// запоздавшем нажатии. Пишут и читают только на главном потоке: если он
+/// завис, последняя метка и называет то, на чём.
+@MainActor
+enum MainThreadCheckpoint {
+    private(set) static var label = "idle"
+    private(set) static var markedAt: TimeInterval = 0
+
+    static func mark(_ label: String) {
+        self.label = label
+        markedAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Нажатие обработано позже этого — главный поток был занят.
+    static let lateActionSeconds: TimeInterval = 0.3
+
+    static func logIfLate(_ action: HotkeyTransitionAction, detectedAt: TimeInterval) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let delay = now - detectedAt
+        guard delay >= lateActionSeconds else { return }
+        let sinceMark = max(0, now - markedAt)
+        log("hotkey: \(action) handled \(Int(delay * 1000)) ms late; main thread was last at \"\(label)\" \(Int(sinceMark * 1000)) ms ago")
+    }
+}
+
+#if DEBUG
+extension DictorSelfTest {
+    /// Колбэк перехвата должен решать и отдавать нажатия, не дожидаясь
+    /// главного потока: здесь главный поток заблокирован семафором на всё
+    /// время, пока «поток перехвата» подаёт события. Зависни решение на
+    /// главном — тест не дождётся и упадёт по тайм-ауту.
+    static func testHotkeyTapThread() throws {
+        let f19: CGKeyCode = 80
+        let core = HotkeyTapCore(config: HotkeyTapCore.Config(
+            hotkey: hotkeyChoice(forKeycode: f19),
+            enterHotkey: hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE, modifiers: .maskAlternate),
+            alternateCompletionEnabled: false,
+            triggerMode: .toggle))
+        final class Box: @unchecked Sendable {
+            let lock = NSLock()
+            var actions: [HotkeyTransitionAction] = []
+            var suppressed: [Bool] = []
+        }
+        let box = Box()
+        core.setDeliver { actions, _ in
+            box.lock.lock(); box.actions += actions; box.lock.unlock()
+        }
+        func key(_ down: Bool) -> HotkeyEventSnapshot {
+            HotkeyEventSnapshot(typeRawValue: (down ? CGEventType.keyDown : CGEventType.keyUp).rawValue,
+                                keycode: f19, flagsRawValue: 0, isAutoRepeat: false)
+        }
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInteractive).async {
+            for down in [true, false, true, false] {
+                let suppress = core.handle(key(down))
+                box.lock.lock(); box.suppressed.append(suppress); box.lock.unlock()
+            }
+            done.signal()
+        }
+        let finished = done.wait(timeout: .now() + 2) == .success
+        try expect(finished, equals: true, "tap decisions must not wait for the main thread")
+        box.lock.lock()
+        let actions = box.actions
+        let suppressed = box.suppressed
+        box.lock.unlock()
+        try expect(actions, equals: [.press, .release],
+                   "toggle: first press starts, second press stops, with main blocked")
+        try expect(suppressed, equals: [true, true, true, true],
+                   "the hotkey's own events are swallowed")
+
+        // Нажатие, которое приложение отклонило, не должно оставить
+        // переключатель включённым: слушатель сбрасывает его после .press.
+        box.lock.lock(); box.actions.removeAll(); box.lock.unlock()
+        _ = core.handle(key(true)); _ = core.handle(key(false))
+        core.resetToggleState()
+        _ = core.handle(key(true)); _ = core.handle(key(false))
+        box.lock.lock(); let afterReset = box.actions; box.lock.unlock()
+        try expect(afterReset, equals: [.press, .press],
+                   "after a rejected press the next press starts again instead of stopping")
+
+        core.setAppGate(isRecording: false, canStartRecording: false)
+        box.lock.lock(); box.actions.removeAll(); box.lock.unlock()
+        core.resetToggleState()
+        _ = core.handle(key(true)); _ = core.handle(key(false))
+        box.lock.lock(); let busy = box.actions; box.lock.unlock()
+        try expect(busy, equals: [.rejectedBusyPress],
+                   "a busy app (published gate) rejects the press without flipping the toggle")
+
+        try expect(HotkeyTapThread.shared.runLoop != nil, equals: true,
+                   "the tap thread runs its own run loop")
+        try expect(HotkeyTapThread.shared.runLoop.map { $0 !== CFRunLoopGetMain() }, equals: true,
+                   "the tap does not live on the main run loop")
+    }
+}
+#endif

@@ -4,6 +4,9 @@ extension DictorApp {
     // MARK: - Menu
 
     func rebuildMenu() {
+        let previousCheckpoint = MainThreadCheckpoint.label
+        MainThreadCheckpoint.mark("menu rebuild")
+        defer { MainThreadCheckpoint.mark(previousCheckpoint) }
         publishAgentState()
         if quickPanel?.isVisible == true {
             quickPanel?.apply(state: quickPanelState())

@@ -4,6 +4,7 @@ extension DictorApp {
     // MARK: - Recording loop
 
     func handlePress() {
+        MainThreadCheckpoint.mark("press: checks")
         lastDictationActivityUptime = ProcessInfo.processInfo.systemUptime
         guard !isDictationPaused else { return }
         guard isReady, !isRecording, !isBusy, !isTerminating else {
@@ -21,6 +22,7 @@ extension DictorApp {
             enterPermissionBlockedState(missing: missing, reason: "hotkey press")
             return
         }
+        MainThreadCheckpoint.mark("press: insertion target")
         let initialInsertionContext = insertionTargetQueryContext()
         if let initialInsertionContext {
             ElectronAccessibility.enableIfNeeded(pid: initialInsertionContext.applicationPID,
@@ -29,6 +31,7 @@ extension DictorApp {
                                                     bundleIdentifier: initialInsertionContext.bundleIdentifier)
         }
         cancelAudioIdleStop()
+        MainThreadCheckpoint.mark("press: audio input open")
         var recoveryJournal: PendingDictationJournal?
         var startFailed = false
         let audioStartRequestedAt = ProcessInfo.processInfo.systemUptime
@@ -64,6 +67,7 @@ extension DictorApp {
         if audioStartMilliseconds >= 300 {
             log("press: audio input took \(audioStartMilliseconds) ms to open")
         }
+        MainThreadCheckpoint.mark("press: capsule and sounds")
         isRecording = true
         if setupChecklistWindow?.isVisible == true {
             hotkeyTestSucceeded = true
@@ -79,11 +83,13 @@ extension DictorApp {
 
         scheduleMaxDurationAutoRelease()
         rebuildMenu()
+        MainThreadCheckpoint.mark("recording")
     }
 
     func handleRelease(shortcut: DictationReleaseShortcut = .standard,
                                hotkeyDetectedAt: TimeInterval? = nil) {
         guard isRecording, !isTerminating else { return }
+        MainThreadCheckpoint.mark("release")
         let releaseReceivedAt = ProcessInfo.processInfo.systemUptime
         let hotkeyDispatchSeconds = hotkeyDetectedAt.map { max(0, releaseReceivedAt - $0) }
         let settingsRefreshStartedAt = ProcessInfo.processInfo.systemUptime

@@ -71,12 +71,12 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     let insertionTargetTracker = FocusedInsertionTargetTracker()
     let settings = Settings.shared
 
-    var isRecording = false
-    var isBusy = false
-    var isReady = false
+    var isRecording = false { didSet { hotkey.refreshAppGate() } }
+    var isBusy = false { didSet { hotkey.refreshAppGate() } }
+    var isReady = false { didSet { hotkey.refreshAppGate() } }
     var isCoreRuntimeReady = false
     var isSpeechModelReady = false
-    var isTerminating = false
+    var isTerminating = false { didSet { hotkey.refreshAppGate() } }
     var isResettingSpeechModelCache = false
     var isSwitchingSpeechModel = false
     /// Служба распознаёт на модели прошлой версии: текущей на диске ещё нет,

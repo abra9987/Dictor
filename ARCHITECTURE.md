@@ -228,6 +228,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `EdgeGlow.swift`, `AppEdgeGlow.swift`, `ControlPanelEdgeGlow.swift` | the edge glow indicator: light layer and non-activating window, its hooks into dictation, its settings rows |
 | `AppLiveText.swift`, `LiveTextRaceTool.swift` | live text: draft passes while the key is held, and the debug race check on the real model |
 | `AppCaptureKeeper.swift` | capture keeper: retries the input while the key is held when it fails to open, stays silent or stops mid-recording after a headphone change |
+| `HotkeyTapThread.swift`, `HotkeyStallTool.swift` | the hotkey event tap on its own thread (decisions under a lock, actions queued to main), main-thread checkpoints for late-press logging, and the debug stall check |
 | `IndicatorSelfTests.swift` | self-tests for the edge glow and live text |
 | `UpdateProgressApp.swift` | the separate process that shows install progress while the helper replaces the app |
 | `ControlPanel.swift`, `ControlPanel*.swift` | the window, `DictorControlPanelApp`: `ControlPanel.swift` holds its state and lifecycle; sections (`Sidebar`, `Today`, `Stats`, `History`, `Dictionary`), settings (`Settings` plus a file per tab: `DictationTab`, `TextTab`, `LookTab`, `AppPrivacyTabs`, `ServiceTab`), `Updates`, `Refresh`, `Previews` |

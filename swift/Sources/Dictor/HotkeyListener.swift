@@ -263,14 +263,44 @@ final class HotkeyListener {
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var transitionState = HotkeyTransitionState()
+    /// Решения по событиям принимаются на потоке перехвата
+    /// (HotkeyTapThread.swift); здесь только настройка и доставка.
+    private let core = HotkeyTapCore(config: HotkeyTapCore.Config(
+        hotkey: hotkeyChoice(forKeycode: DEFAULT_HOTKEY_KEYCODE),
+        enterHotkey: hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE, modifiers: .maskAlternate),
+        alternateCompletionEnabled: true,
+        triggerMode: .hold))
 
     /// User's current hotkey (set via Settings → Hotkey submenu).
-    var hotkey: HotkeyChoice = hotkeyChoice(forKeycode: DEFAULT_HOTKEY_KEYCODE)
+    var hotkey: HotkeyChoice = hotkeyChoice(forKeycode: DEFAULT_HOTKEY_KEYCODE) {
+        didSet { pushConfig(resetState: false) }
+    }
     var enterHotkey: HotkeyChoice = hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE,
-                                                 modifiers: .maskAlternate)
-    var alternateCompletionEnabled = true
-    var triggerMode: TriggerMode = .hold
+                                                 modifiers: .maskAlternate) {
+        didSet { pushConfig(resetState: false) }
+    }
+    var alternateCompletionEnabled = true {
+        didSet { pushConfig(resetState: false) }
+    }
+    var triggerMode: TriggerMode = .hold {
+        didSet { pushConfig(resetState: false) }
+    }
+
+    private func pushConfig(resetState: Bool) {
+        core.setConfig(HotkeyTapCore.Config(hotkey: hotkey,
+                                            enterHotkey: enterHotkey,
+                                            alternateCompletionEnabled: alternateCompletionEnabled,
+                                            triggerMode: triggerMode),
+                       resetState: resetState)
+    }
+
+    /// Кладёт в перехват то, что ему нужно знать о приложении: колбэк
+    /// идёт на своём потоке и спросить главный не может. Приложение зовёт
+    /// это при каждой смене своих флагов (App.swift).
+    func refreshAppGate() {
+        core.setAppGate(isRecording: isRecordingActive?() ?? false,
+                        canStartRecording: canStartRecording?() ?? true)
+    }
 
     /// onPress fires when a recording should start (press in hold mode,
     /// or first press in toggle mode). onRelease fires when it should
@@ -284,14 +314,18 @@ final class HotkeyListener {
     /// in flight). The toggle did NOT flip. Play feedback so the user
     /// knows the press was received but rejected.
     var onRejectedBusyPress: (() -> Void)?
-    var isRecordingActive: (() -> Bool)?
+    var isRecordingActive: (() -> Bool)? {
+        didSet { refreshAppGate() }
+    }
     /// Asks the app whether a new recording would actually start if
     /// onPress fired right now (ready, idle, not transcribing, not
     /// terminating). Toggle mode uses it so a press the app would
     /// silently discard doesn't flip the toggle state and leave the
     /// next press emitting a swallowed .release. nil (or no callback
     /// installed) is treated as "would start".
-    var canStartRecording: (() -> Bool)?
+    var canStartRecording: (() -> Bool)? {
+        didSet { refreshAppGate() }
+    }
 
     @discardableResult
     func start() -> Bool {
@@ -304,7 +338,9 @@ final class HotkeyListener {
                               | (1 << CGEventType.keyUp.rawValue)
                               | (1 << CGEventType.flagsChanged.rawValue)
 
-        let opaqueSelf = Unmanaged.passUnretained(self).toOpaque()
+        // Колбэк получает только ядро: слушатель живёт на главном потоке,
+        // и трогать его с потока перехвата нельзя.
+        let opaqueCore = Unmanaged.passUnretained(core).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
@@ -312,27 +348,38 @@ final class HotkeyListener {
             eventsOfInterest: mask,
             callback: { _, type, event, userInfo in
                 guard let userInfo else { return Unmanaged.passUnretained(event) }
-                let listener = Unmanaged<HotkeyListener>.fromOpaque(userInfo).takeUnretainedValue()
+                let core = Unmanaged<HotkeyTapCore>.fromOpaque(userInfo).takeUnretainedValue()
                 let snapshot = HotkeyEventSnapshot(
                     typeRawValue: type.rawValue,
                     keycode: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
                     flagsRawValue: event.flags.rawValue,
                     isAutoRepeat: type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
                 )
-                let shouldSuppress = MainActor.assumeIsolated {
-                    listener.handleTapCallback(snapshot)
-                }
-                return shouldSuppress ? nil : Unmanaged.passUnretained(event)
+                return core.handle(snapshot) ? nil : Unmanaged.passUnretained(event)
             },
-            userInfo: opaqueSelf
+            userInfo: opaqueCore
         ) else {
             log("CGEvent.tapCreate failed — Input Monitoring permission missing?")
             return false
         }
 
         self.tap = tap
+        core.setTap(tap)
+        core.setDeliver { [weak self] actions, detectedAt in
+            // main.async, а не Task: очередь сохраняет порядок нажатий.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.performHotkeyActions(actions, detectedAt: detectedAt)
+                }
+            }
+        }
+        pushConfig(resetState: false)
+        refreshAppGate()
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        if let tapRunLoop = hotkeyTapRunLoop() {
+            CFRunLoopAddSource(tapRunLoop, runLoopSource, .commonModes)
+            CFRunLoopWakeUp(tapRunLoop)
+        }
         CGEvent.tapEnable(tap: tap, enable: true)
         log("HotkeyListener: tap active (watching \(hotkey.name))")
         return true
@@ -343,76 +390,55 @@ final class HotkeyListener {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)
         }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        if let runLoopSource, let tapRunLoop = hotkeyTapRunLoop() {
+            CFRunLoopRemoveSource(tapRunLoop, runLoopSource, .commonModes)
         }
+        core.setTap(nil)
+        core.setDeliver(nil)
         tap = nil
         runLoopSource = nil
-        transitionState.resetAll()
+        core.resetAll()
     }
 
     /// Replace the current hotkey choice. Safe to call at runtime —
     /// the tap stays bound, only the per-event filter changes.
     func setHotkey(_ choice: HotkeyChoice) {
         self.hotkey = choice
-        self.transitionState.resetAll()
+        core.resetAll()
         log("HotkeyListener: hotkey changed → \(choice.name)")
     }
 
     func setEnterHotkey(_ choice: HotkeyChoice) {
         enterHotkey = choice
-        transitionState.resetAll()
+        core.resetAll()
         log("HotkeyListener: alternate completion hotkey changed → \(choice.name)")
     }
 
     func setAlternateCompletionEnabled(_ enabled: Bool) {
         alternateCompletionEnabled = enabled
-        transitionState.resetAll()
+        core.resetAll()
         log("HotkeyListener: alternate completion → \(enabled ? "enabled" : "disabled")")
     }
 
     func setTriggerMode(_ mode: TriggerMode) {
         // Reset toggle state when switching modes so we don't get
         // stuck in mid-toggle from a previous session.
-        if mode != triggerMode { transitionState.resetToggleState() }
+        if mode != triggerMode { core.resetToggleState() }
         triggerMode = mode
         log("HotkeyListener: trigger mode → \(mode.rawValue)")
     }
 
-    private func handleTapCallback(_ event: HotkeyEventSnapshot) -> Bool {
-        if event.typeRawValue == CGEventType.tapDisabledByTimeout.rawValue
-            || event.typeRawValue == CGEventType.tapDisabledByUserInput.rawValue {
-            if let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                log("HotkeyListener: event tap re-enabled after \(event.typeRawValue)")
-            }
-            return false
-        }
-
-        let result = transitionState.transition(for: event,
-                                                hotkey: hotkey,
-                                                enterHotkey: enterHotkey,
-                                                alternateCompletionEnabled: alternateCompletionEnabled,
-                                                triggerMode: triggerMode,
-                                                isRecording: isRecordingActive?() ?? false,
-                                                canStartRecording: canStartRecording?() ?? true)
-        dispatchHotkeyActions(result.actions)
-        return result.suppress
-    }
-
-    private func dispatchHotkeyActions(_ actions: [HotkeyTransitionAction]) {
-        guard !actions.isEmpty else { return }
-        let detectedAt = ProcessInfo.processInfo.systemUptime
-
-        Task { @MainActor [weak self] in
-            self?.performHotkeyActions(actions, detectedAt: detectedAt)
-        }
-    }
-
     private func performHotkeyActions(_ actions: [HotkeyTransitionAction], detectedAt: TimeInterval) {
         for action in actions {
+            MainThreadCheckpoint.logIfLate(action, detectedAt: detectedAt)
             switch action {
-            case .press: onPress?()
+            case .press:
+                onPress?()
+                // Перехват перевёл переключатель по снимку состояния, а
+                // handlePress мог нажатие отклонить (пауза, не готов,
+                // занят): тогда переключатель возвращается назад, иначе
+                // следующее нажатие станет «стопом» несуществующей записи.
+                if isRecordingActive?() != true { core.resetToggleState() }
             case .release: onRelease?(detectedAt)
             case .releaseAlternate: onReleaseAlternate?(detectedAt)
             case .cancel: onCancel?()
@@ -425,7 +451,7 @@ final class HotkeyListener {
     /// hotkey (auto-release at max duration, app quitting, etc.) so
     /// toggle mode doesn't end up offset by one.
     func resetToggleState() {
-        transitionState.resetToggleState()
+        core.resetToggleState()
     }
 }
 
