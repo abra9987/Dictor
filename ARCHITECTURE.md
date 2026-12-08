@@ -224,6 +224,10 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `main.swift` | entry point, argument handling, the three process modes |
 | `App.swift`, `App*.swift` | the agent, `DictorApp`: `App.swift` holds its state and lifecycle, the rest are extensions by concern — `AppDictation` (press and release, the pipeline), `AppStartup` (model loading, background model update), `AppAudioRuntime` (sleep and wake, audio route), `AppReadiness` (permissions, live settings), `AppRecordingHUD` and `AppRecordingHUDPlacement` (menu-bar icon, the capsule and where it stands), `AppSystemAudioMute`, `AppMenu`, `AppSetupChecklist`, `AppHistoryAndDiagnostics`, `AppCorrectionSync`, `AppUpdates`, `AppQuickPanel` |
 | `RecordingHUDView.swift`, `RecordingHUDExport.swift` | drawing the recording capsule, and its frame-by-frame export |
+| `CapsuleGlass.swift` | the glass: blur backdrop under the recording capsule, glass background of the menu-bar panel |
+| `EdgeGlow.swift`, `AppEdgeGlow.swift`, `ControlPanelEdgeGlow.swift` | the edge glow indicator: light layer and non-activating window, its hooks into dictation, its settings rows |
+| `AppLiveText.swift`, `LiveTextRaceTool.swift` | live text: draft passes while the key is held, and the debug race check on the real model |
+| `IndicatorSelfTests.swift` | self-tests for the edge glow and live text |
 | `UpdateProgressApp.swift` | the separate process that shows install progress while the helper replaces the app |
 | `ControlPanel.swift`, `ControlPanel*.swift` | the window, `DictorControlPanelApp`: `ControlPanel.swift` holds its state and lifecycle; sections (`Sidebar`, `Today`, `Stats`, `History`, `Dictionary`), settings (`Settings` plus a file per tab: `DictationTab`, `TextTab`, `LookTab`, `AppPrivacyTabs`, `ServiceTab`), `Updates`, `Refresh`, `Previews` |
 | `MainWindow.swift`, `SettingsUI.swift`, `SDTheme.swift` | the design system — every control is drawn by hand to match the mockups in both themes. Window pieces: `MainWindowCards`, `MainWindowRows`, `HistoryListViews`, `EnamelAndHintViews`; settings pieces: `SettingsControls`, `SettingsFieldControls`, `SettingsCards` |
@@ -238,7 +242,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `TextInsertion.swift` | the insertion entry point, strategies and keystroke posting |
 | `ClipboardPaste.swift` | paste through the clipboard: the lazy promise, the restore after the read, the never-read failsafe |
 | `BrowserTyping.swift` | the one place insertion types instead of pasting: a text field inside a Chrome web page, where ⌘V is lost every other time |
-| `Settings.swift`, `SettingsHistory.swift`, `SettingsUpdateState.swift`, `CoreTypes.swift`, `DictationOptions.swift`, `DictationHistoryTypes.swift` | stored settings (history and update state are `extension Settings`, which `check.sh` reads together with the class) and shared types: constants, dictation options, history and usage records |
+| `Settings.swift`, `SettingsHistory.swift`, `SettingsUpdateState.swift`, `SettingsIndicators.swift`, `CoreTypes.swift`, `DictationOptions.swift`, `DictationHistoryTypes.swift` | stored settings (history and update state are `extension Settings`, which `check.sh` reads together with the class) and shared types: constants, dictation options, history and usage records |
 | `SettingsCatalog.swift` | the tab list and the settings registry: every `Settings` var is declared shown-somewhere, internal, or user data — `check.sh` cross-checks the list, the `settings-reachable` suite proves the shown rows are clickable and that every declared tab exists and holds at least one row |
 | `Statistics.swift`, `StatisticsCharts.swift` | what the Statistics section shows, and its charts |
 | `UpdateCheck.swift`, `UpdateWindow.swift`, `UpdateHelperScript.swift` | the updater; the helper script that replaces the app, and the private files it writes |
