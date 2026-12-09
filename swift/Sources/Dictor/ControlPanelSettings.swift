@@ -25,8 +25,6 @@ extension DictorControlPanelApp {
         switch settingsTab {
         case "text":
             addTextTabRows(to: content, draft: draft)
-        case "privacy":
-            addPrivacyTabRows(to: content)
         case "app":
             addAppTabRows(to: content)
         case "service":

@@ -17,7 +17,7 @@ import AppKit
 /// Вкладки настроек — один список на таб-бар, реестр и самотесты.
 /// Правило деления: вкладка отвечает на один вопрос человека, а не на один
 /// кусок кода. «Диктовка» — что происходит до текста и как видна запись,
-/// «Текст» — что после, «Приватность» — что уходит с этого Mac,
+/// «Текст» — что после,
 /// «Приложение» — про сам продукт, «Служба» — работает ли всё это сейчас.
 struct SettingsTab {
     let id: String
@@ -43,7 +43,6 @@ struct SettingsTab {
 let SETTINGS_TABS: [SettingsTab] = [
     .init(id: "dictation", ru: "Диктовка", en: "Dictation"),
     .init(id: "text", ru: "Текст", en: "Text"),
-    .init(id: "privacy", ru: "Приватность", en: "Privacy"),
     .init(id: "app", ru: "Приложение", en: "App"),
     .init(id: "service", ru: "Служба", en: "Service",
           holdsNoSettings: "Состояние, а не предпочтения: разрешения, модель, "
@@ -224,7 +223,7 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "постоянную действует только размер, и соседство в карточке обещало "
                + "бы все."),
     .init(property: "showInDock",
-          exposure: .settingsRow(tab: "app", title: "Значок в Dock", toggleTest: true),
+          exposure: .settingsRow(tab: "app", title: "Значок в Dock", toggleTest: true, advanced: true),
           why: "Значок принадлежит самому приложению, а не записи: место во «Общем», "
                + "рядом с запуском при входе."),
     .init(property: "recordingHUDTranscribingColor",
@@ -233,9 +232,9 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "секунды, и отдельный свотч для неё дороже пользы. Ключ "
                + "читается капсулой записи, строка «Цвет волны» об этом говорит."),
 
-    // MARK: Вкладка «Приватность» — что уходит с этого Mac
+    // MARK: Бывшая вкладка «Приватность» — теперь «Общее» (подробности под «Дополнительно»)
     .init(property: "recentTranscriptLimit",
-          exposure: .settingsRow(tab: "privacy", title: "Хранить историю диктовок",
+          exposure: .settingsRow(tab: "app", title: "Хранить историю диктовок",
                                  toggleTest: true),
           why: "Хранение текстов — решение о приватности; вторая строка "
                + "(«Недавнее в панели меню-бара») управляет той же настройкой."),

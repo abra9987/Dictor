@@ -80,12 +80,7 @@ extension DictorControlPanelApp {
             style: .card
         )
         root.addArrangedSubview(settingsGroup(t("При входе в систему", "At login"),
-                                              rows: [autostartRow, loginRow]))
-        root.addArrangedSubview(settingsFootnote(
-            t("Здесь только автозапуск. Приостановить диктовку прямо сейчас — тумблером в панели меню-бара: служба остаётся на месте, хоткей молчит.",
-              "Autostart only. To pause dictation right now use the toggle in the menu-bar panel: the service stays, the hotkey goes quiet.")))
-        root.addArrangedSubview(settingsGroup(t("На рабочем столе", "On the desktop"),
-                                              rows: [dockIconRow()]))
+                                              rows: [autostartRow]))
 
         // Выключить автопроверку было можно и раньше — но только через меню по
         // правому клику на иконке в строке меню. Первый же человек со стороны
@@ -102,14 +97,17 @@ extension DictorControlPanelApp {
         let updatesRow = SDRowView(
             title: t("Проверять обновления", "Check for updates"),
             subtitle: t("Раз в 6 часов приложение спрашивает номер последней версии. "
-                        + "Это единственный сетевой запрос — он же виден в «Приватности»",
+                        + "Это единственный сетевой запрос",
                         "Every 6 hours the app asks for the latest version number. "
-                        + "It is the only network request — Privacy shows the same one"),
+                        + "It is the only network request"),
             control: updatesToggle,
             style: .card
         )
         root.addArrangedSubview(settingsGroup(t("Обновления", "Updates"),
                                               rows: [updatesRow, versionRow()]))
+        // Бывшая вкладка «Приватность»: на виду — главный её выбор, хранить
+        // ли тексты; подробности и факты — под «Дополнительно» ниже.
+        root.addArrangedSubview(settingsGroup(t("История", "History"), rows: [historyRow()]))
 
         // Состояние службы вкладкой не является: переключать там нечего.
         // Дверь оставляем здесь, где человек ищет «а где всё остальное».
@@ -133,39 +131,26 @@ extension DictorControlPanelApp {
                                  action: #selector(reportProblemFromPanel(_:))),
             style: .card
         )]))
+
+        addAdvancedSection(to: root, summary: t("Окно при входе, Dock, недавнее, что уходит с Mac",
+                                                "Window at login, Dock, recent list, what leaves the Mac")) {
+            root.addArrangedSubview(settingsGroup(t("Окно Dictor", "Dictor window"),
+                                                  rows: [loginRow, dockIconRow()]))
+            addHistoryDetailRows(to: root)
+            addPrivacyFactsGroup(to: root)
+        }
     }
 
 
 
-    // MARK: Вкладка «Приватность» — что уходит с этого Mac
+    // MARK: Бывшая вкладка «Приватность» — что хранится и что уходит с этого Mac
+    //
+    // Вкладка исчезла: «Хранить историю» стоит на виду во «Общем», остальное
+    // (длина списка в меню-баре, файлы на диске, факты) — под «Дополнительно».
+    // Витрина «Ваш голос не покидает этот Mac» ушла вместе с вкладкой: то же
+    // самое говорит первый факт «Голос и расшифровка», без крупного шрифта.
 
-    func addPrivacyTabRows(to root: NSStackView) {
-        // Витрина: волна + главное обещание продукта.
-        let wave = QuickPanelWaveView()
-        wave.isActive = true
-        wave.translatesAutoresizingMaskIntoConstraints = false
-        wave.widthAnchor.constraint(equalToConstant: 60).isActive = true
-        wave.heightAnchor.constraint(equalToConstant: 20).isActive = true
-        let headline = panelLabel(t("Ваш голос не покидает этот Mac",
-                                    "Your voice never leaves this Mac"),
-                                  size: 15, weight: .bold)
-        // «Интернет нужен один раз» перестало быть правдой, когда включился
-        // канал обновлений: раз в 6 часов приложение спрашивает версию.
-        // Строка ниже говорит, сколько это запросов и за чем именно.
-        let sub = panelLabel(
-            t("Речь распознаётся моделью на этом компьютере. Ни звук, ни расшифровка никуда не отправляются.",
-              "Speech is transcribed by a model on this computer. Neither the audio nor the transcript is sent anywhere."),
-            size: 12, color: SD.C.graphite)
-        sub.maximumNumberOfLines = 2
-        sub.alignment = .center
-        sub.preferredMaxLayoutWidth = 420
-        let showcase = NSStackView(views: [wave, headline, sub])
-        showcase.orientation = .vertical
-        showcase.alignment = .centerX
-        showcase.spacing = 8
-        showcase.edgeInsets = NSEdgeInsets(top: 6, left: 0, bottom: 4, right: 0)
-        root.addArrangedSubview(showcase)
-
+    func historyRow() -> NSView {
         // Раньше здесь стоял один переключатель «Выкл / 1 / 5 / 10» с
         // подписью «Хранить историю», и он врал: цифры никогда не были
         // объёмом хранилища — архив держит до 10 000 диктовок, а 1/5/10
@@ -183,14 +168,17 @@ extension DictorControlPanelApp {
         // запись новых текстов; стирает кнопка ниже. И «больше не
         // записывать» неточно в другую сторону: обезличенные счётчики
         // статистики считаются в любом случае.
-        var diskRows: [NSView] = [SDRowView(
+        return SDRowView(
             title: t("Хранить историю диктовок", "Keep dictation history"),
             subtitle: t("Локально, до \(groupedNumberLabel(TRANSCRIPT_HISTORY_ARCHIVE_MAX_ENTRIES, language: .russian)) записей. Выключение останавливает запись текстов; счётчики статистики считаются в любом случае",
                         "Locally, up to \(groupedNumberLabel(TRANSCRIPT_HISTORY_ARCHIVE_MAX_ENTRIES, language: .english)) entries. Switching off stops recording texts; statistics counters keep running either way"),
             control: historyToggle,
             style: .card
-        )]
+        )
+    }
 
+    func addHistoryDetailRows(to root: NSStackView) {
+        var diskRows: [NSView] = []
         if settings.recentTranscriptLimit != .off {
             let menuLimits: [RecentTranscriptLimit] = [.last1, .last5, .last10]
             let limitPills = SDPills(options: menuLimits.map {
@@ -228,6 +216,9 @@ extension DictorControlPanelApp {
 
         root.addArrangedSubview(settingsGroup(t("Что хранится на диске", "What is kept on disk"),
                                               rows: diskRows))
+    }
+
+    func addPrivacyFactsGroup(to root: NSStackView) {
 
         // Факты — не переключатели. Раньше они стояли строками вперемешку с
         // тумблерами и выглядели одинаково; здесь у них своя приглушённая
@@ -236,11 +227,16 @@ extension DictorControlPanelApp {
         // отключены»: пока проверка стояла за мёртвым `return`, это была
         // правда, а с включённым каналом стало бы враньём ровно в той
         // вкладке, где человек решает, насколько приложению верить.
+        let voiceFact = privacyFactRow(
+            title: t("Голос и расшифровка", "Voice and transcript"),
+            subtitle: t("Речь распознаётся моделью на этом компьютере. Ни звук, ни текст никуда не отправляются",
+                        "Speech is transcribed by a model on this computer. Neither the audio nor the text is sent anywhere"),
+            value: t("не уходят", "stay here"))
         let networkFact = privacyFactRow(
             title: t("Сетевые запросы", "Network requests"),
             subtitle: settings.checkForUpdates
-                ? t("Единственный. Отключается в «Приложение» → Обновления",
-                    "The only one. Switched off in App → Updates")
+                ? t("Единственный: проверка обновлений. Отключается строкой «Проверять обновления» выше",
+                    "The only one: the update check. Switched off with Check for updates above")
                 : t("Автопроверка выключена — приложение само в сеть не ходит",
                     "Automatic checks are off — the app does not go online on its own"),
             value: settings.checkForUpdates
@@ -277,9 +273,9 @@ extension DictorControlPanelApp {
                 ? t("только в памяти", "in memory only")
                 : t("не читается", "not read"))
 
-        let factsCard = SDFactCard(rows: [networkFact, audioFact, caretFact, notificationsFact])
+        let factsCard = SDFactCard(rows: [voiceFact, networkFact, audioFact, caretFact, notificationsFact])
         let factsGroup = NSStackView(views: [
-            serviceGroupHeader(t("Факты, а не переключатели", "Facts, not switches")),
+            serviceGroupHeader(t("Что уходит с этого Mac", "What leaves this Mac")),
             factsCard,
         ])
         factsGroup.orientation = .vertical

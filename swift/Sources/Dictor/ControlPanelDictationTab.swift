@@ -187,36 +187,6 @@ extension DictorControlPanelApp {
         }
     }
 
-    /// Сноска под группами: точка-маркер и приглушённый текст. Место для
-    /// правды, которая не является настройкой, — например про осознанный
-    /// дубль в другом месте интерфейса.
-    func settingsFootnote(_ text: String) -> NSView {
-        let dot = PaperBackgroundView()
-        dot.fill = SD.C.subtle
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 2.5
-        dot.translatesAutoresizingMaskIntoConstraints = false
-
-        let label = panelLabel(text, size: 11.5, color: SD.C.subtle)
-        label.preferredMaxLayoutWidth = 600
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        let wrapper = NSView()
-        wrapper.addSubview(dot)
-        wrapper.addSubview(label)
-        NSLayoutConstraint.activate([
-            dot.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: 2),
-            dot.topAnchor.constraint(equalTo: wrapper.topAnchor, constant: 5),
-            dot.widthAnchor.constraint(equalToConstant: 5),
-            dot.heightAnchor.constraint(equalToConstant: 5),
-            label.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 9),
-            label.topAnchor.constraint(equalTo: wrapper.topAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: wrapper.trailingAnchor),
-            label.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
-        ])
-        return wrapper
-    }
-
     @objc private func selectMicrophoneFromPanel(_ sender: NSPopUpButton) {
         settings.inputDevice = (sender.selectedItem?.representedObject as? String) ?? ""
     }
