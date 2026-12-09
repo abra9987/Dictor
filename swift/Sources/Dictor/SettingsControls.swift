@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Кнопка-таб окна настроек. Активная — пилюля rgba(0,0,0,.08) /
 /// rgba(255,255,255,.1), текст ink 600; неактивная — graphite 400.
@@ -124,26 +125,51 @@ final class SDHairlineView: NSView {
 // MARK: - Коралловый тумблер 36×22 (как в макете)
 
 final class SDToggle: NSControl {
+    /// Программная установка (вкладка собирается заново, Settings вернул
+    /// своё значение) рисует новое положение сразу: плавный ход нужен
+    /// только руке человека, а не каждой перестройке окна.
     var isOn = false {
-        didSet { needsDisplay = true }
+        didSet {
+            guard oldValue != isOn else { return }
+            if !settingFromClick {
+                stopKnobAnimation()
+                knobProgress = isOn ? 1 : 0
+            }
+            needsDisplay = true
+        }
     }
     var onToggle: ((Bool) -> Void)?
+
+    /// Положение ручки: 0 — выключен, 1 — включён. Отдельно от isOn, потому
+    /// что во время хода ручка между положениями, а значение уже новое.
+    private(set) var knobProgress: CGFloat = 0
+    private var settingFromClick = false
+    private var knobTimer: Timer?
+    private var knobFrom: CGFloat = 0
+    private var knobStartedAt: CFTimeInterval = 0
+    /// Как у системного NSSwitch: короче — снова «щелчок», длиннее — тумблер
+    /// не успевает за быстрыми кликами.
+    static let knobDuration: CFTimeInterval = 0.18
 
     override var intrinsicContentSize: NSSize { NSSize(width: 36, height: 22) }
 
     override func draw(_ dirtyRect: NSRect) {
         let dark = effectiveAppearance.isDark
         let track = NSBezierPath(roundedRect: bounds, xRadius: 11, yRadius: 11)
-        if isOn {
-            SD.C.voice.setFill()
-        } else {
-            // Макет: off-трек rgba(0,0,0,.14) / rgba(255,255,255,.16).
-            (dark ? NSColor.white.withAlphaComponent(0.16)
-                  : NSColor.black.withAlphaComponent(0.14)).setFill()
-        }
+        // Макет: off-трек rgba(0,0,0,.14) / rgba(255,255,255,.16). Цвет
+        // включённого ложится поверх с прозрачностью хода — трек «наливается»
+        // вместе с движением ручки, а не перескакивает.
+        (dark ? NSColor.white.withAlphaComponent(0.16)
+              : NSColor.black.withAlphaComponent(0.14)).setFill()
         track.fill()
-        let knobX = isOn ? bounds.maxX - 20 : bounds.minX + 2
-        let knob = NSRect(x: knobX, y: bounds.minY + 2, width: 18, height: 18)
+        if knobProgress > 0 {
+            SD.C.voice.withAlphaComponent(knobProgress).setFill()
+            track.fill()
+        }
+        let offX = bounds.minX + 2
+        let onX = bounds.maxX - 20
+        let knob = NSRect(x: offX + (onX - offX) * knobProgress, y: bounds.minY + 2,
+                          width: 18, height: 18)
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow()
         shadow.shadowBlurRadius = 2
@@ -160,8 +186,57 @@ final class SDToggle: NSControl {
         // время установки обновления (isEnabled = false, alpha 0.45), а
         // NSControl сам за этим в mouseDown не следит.
         guard isEnabled else { return }
+        settingFromClick = true
         isOn.toggle()
+        settingFromClick = false
+        animateKnob()
         onToggle?(isOn)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { finishKnob() }
+    }
+
+    /// Ход ручки — таймером на 60 Гц и только пока он идёт: 0,18 с работы
+    /// на клик, в покое тумблер ничего не тикает. «Уменьшить движение» и
+    /// офскрин-рендер (нет окна — некому показывать кадры) получают новое
+    /// положение сразу.
+    private func animateKnob() {
+        stopKnobAnimation()
+        guard window != nil,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            finishKnob()
+            return
+        }
+        knobFrom = knobProgress
+        knobStartedAt = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stepKnob() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        knobTimer = timer
+    }
+
+    private func stepKnob() {
+        let target: CGFloat = isOn ? 1 : 0
+        let t = min(1, (CACurrentMediaTime() - knobStartedAt) / Self.knobDuration)
+        // ease-out: ручка стартует быстро и мягко садится на место.
+        let eased = CGFloat(1 - pow(1 - t, 3))
+        knobProgress = knobFrom + (target - knobFrom) * eased
+        needsDisplay = true
+        if t >= 1 { finishKnob() }
+    }
+
+    private func finishKnob() {
+        stopKnobAnimation()
+        knobProgress = isOn ? 1 : 0
+        needsDisplay = true
+    }
+
+    private func stopKnobAnimation() {
+        knobTimer?.invalidate()
+        knobTimer = nil
     }
 }
 

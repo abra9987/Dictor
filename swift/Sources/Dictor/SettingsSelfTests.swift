@@ -212,6 +212,32 @@ extension DictorSelfTest {
                         && Set(order) == Set(DictationLanguage.allCases),
                        equals: true,
                        "the language popup order must cover every DictationLanguage once")
+
+            // Тумблер ездит плавно, но только от руки: клик доводит ручку до
+            // места за ~0,18 с, а программная установка (перестройка вкладки)
+            // ставит её сразу — иначе каждое открытие окна «шевелило» бы все
+            // тумблеры.
+            let toggleWindow = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 80, height: 40),
+                                        styleMask: [.borderless], backing: .buffered, defer: false)
+            let toggle = SDToggle(frame: NSRect(x: 10, y: 10, width: 36, height: 22))
+            toggleWindow.contentView?.addSubview(toggle)
+            let press = NSEvent.mouseEvent(
+                with: .leftMouseDown, location: NSPoint(x: 28, y: 21), modifierFlags: [],
+                timestamp: 0, windowNumber: toggleWindow.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1)!
+            toggle.mouseDown(with: press)
+            try expect(toggle.isOn, equals: true, "the toggle did not flip on click")
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                try expect(toggle.knobProgress < 1, equals: true,
+                           "the knob jumped instead of sliding after a click")
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(SDToggle.knobDuration + 0.25))
+            try expect(toggle.knobProgress, equals: 1,
+                       "the knob did not settle in the on position")
+            toggle.isOn = false
+            try expect(toggle.knobProgress, equals: 0,
+                       "a programmatic change must move the knob at once")
+            toggle.removeFromSuperview()
         }
     }
 }
