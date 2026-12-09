@@ -48,6 +48,10 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
             let view = panel.makeSettingsContentView()
             let height = DictorControlPanelApp.settingsContentHeight(for: view,
                                                                      width: size.width)
+            // Окно держалось за высоту прошлого кадра: констрейнты старого
+            // вида не давали ему сжаться, и короткая вкладка снималась с
+            // пустым хвостом во всю высоту предыдущей.
+            window.contentView = nil
             window.setContentSize(NSSize(width: size.width, height: height))
             view.frame = NSRect(origin: .zero,
                                 size: NSSize(width: size.width, height: height))
