@@ -2,7 +2,7 @@ import AppKit
 import ServiceManagement
 
 extension DictorControlPanelApp {
-    // MARK: Вкладка «Приложение» — про сам продукт, а не про диктовку
+    // MARK: Вкладка «Общее» (id "app") — про сам продукт, а не про диктовку
 
     func addAppTabRows(to root: NSStackView) {
         // Язык интерфейса включался только через defaults write — английский
