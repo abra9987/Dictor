@@ -196,6 +196,9 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// Хоткеи агент раньше читал только при старте, поэтому их смена
     /// требовала перезапуска службы. Таймер подхватывает их на лету.
     var settingsWatchTimer: Timer?
+    /// Смена входа/выхода и списка аудиоустройств — строками в лог.
+    let audioRouteLog = AudioRouteLog()
+    var lastBuildOnDiskCheckAt: TimeInterval = 0
     /// Что служба видела в настройках в прошлый тик. Нужны, чтобы отличать
     /// «человек поменял в окне» от «ничего не изменилось»: без сравнения
     /// перезапуск аудиовхода случался бы раз в секунду.
@@ -309,6 +312,10 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        log("agent: started v\(currentBundleVersion()) (build \(currentBundleBuild())), pid \(getpid()), "
+            + "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        StallWatchdog.shared.start()
+        audioRouteLog.start()
         if settings.normalizeSpeechModelProfileForCurrentBuild() {
             log("ASR: reset unsupported saved speech model selection to \(settings.speechModelProfile.shortName)")
         }

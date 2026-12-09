@@ -243,6 +243,12 @@ enum DictorAgentService {
         }
     }
 
+    /// Перезапуск службы её же руками: launchd убивает текущий процесс и
+    /// поднимает новый с кода на диске.
+    static func restartViaLaunchd() {
+        _ = runLaunchctl(["kickstart", "-k", launchService])
+    }
+
     static func restart() throws {
         stop()
         Thread.sleep(forTimeInterval: 0.35)

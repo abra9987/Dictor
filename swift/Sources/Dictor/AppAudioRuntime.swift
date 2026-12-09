@@ -342,6 +342,7 @@ extension DictorApp {
     }
 
     func handleAudioConfigurationChange() {
+        log("AudioCapture: engine configuration change; \(AudioRouteLog.snapshot())")
         if shouldIgnoreAppOwnedAudioConfigurationChange() {
             log("AudioCapture: app-owned audio configuration change ignored")
             return

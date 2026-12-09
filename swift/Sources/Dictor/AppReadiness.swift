@@ -78,11 +78,28 @@ extension DictorApp {
             lastDictationActivityUptime = ProcessInfo.processInfo.systemUptime
         }
         guard !isRecording, !isBusy, !isTerminating else { return }
+        restartIfAppOnDiskChanged()
         _ = settings.refreshFromDisk()
         applyHotkeySettings(force: false)
         applyFloatingCapsuleSettings()
         applyLiveSettings()
         switchToUpdatedSpeechModelIfIdle()
+    }
+
+    /// Новую версию поставили перетаскиванием из DMG поверх работающей
+    /// службы: файлы на диске новые, а служба крутит старый код до
+    /// перезапуска — и человек честно говорит «обновил, а всё то же самое».
+    /// В покое служба сверяет сборку на диске со своей и перезапускается.
+    private func restartIfAppOnDiskChanged() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastBuildOnDiskCheckAt >= 30 else { return }
+        lastBuildOnDiskCheckAt = now
+        let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")
+        let onDisk = NSDictionary(contentsOf: plist)?["CFBundleVersion"] as? String
+        guard agentShouldRestartForBuildOnDisk(running: currentBundleBuild(), onDisk: onDisk),
+              getppid() == 1 else { return }
+        log("agent: running build \(currentBundleBuild()), but the app on disk is build \(onDisk ?? "?"); restarting the service")
+        DictorAgentService.restartViaLaunchd()
     }
 
     /// Настройки, которые окно меняет, а служба обязана подхватить сама.
@@ -252,4 +269,11 @@ extension DictorApp {
 
         completeReadinessIfPossible(reason: "permission monitor")
     }
+}
+
+/// Сборка на диске другая, чем у работающей службы. Пустая или нечитаемая
+/// (обновление в процессе копирования) — не повод перезапускаться.
+func agentShouldRestartForBuildOnDisk(running: String, onDisk: String?) -> Bool {
+    guard let onDisk, !onDisk.isEmpty, !running.isEmpty else { return false }
+    return onDisk != running
 }

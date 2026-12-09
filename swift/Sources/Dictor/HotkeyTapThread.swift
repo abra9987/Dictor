@@ -184,6 +184,7 @@ enum MainThreadCheckpoint {
         }
         self.label = label
         markedAt = now
+        StallWatchdog.noteCheckpoint(label)
     }
 
     /// Нажатие обработано позже этого — главный поток был занят.

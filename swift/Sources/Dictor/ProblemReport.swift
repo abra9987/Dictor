@@ -56,6 +56,17 @@ enum ProblemReport {
             }
         }
 
+        // Снимки стеков с зависаний главного потока (StallWatchdog).
+        let samples = Array(StallWatchdog.savedSamples().prefix(5))
+        if !samples.isEmpty {
+            let sampleFolder = folder.appendingPathComponent("stalls", isDirectory: true)
+            try FileManager.default.createDirectory(at: sampleFolder, withIntermediateDirectories: true)
+            for sample in samples {
+                try? FileManager.default.copyItem(
+                    at: sample, to: sampleFolder.appendingPathComponent(sample.lastPathComponent))
+            }
+        }
+
         let zip = root.appendingPathComponent("Dictor-report-\(stamp).zip")
         try zipDirectory(folder, to: zip)
         return Archive(url: zip, crashReportCount: crashes.count, logLineCount: logLines.count)
