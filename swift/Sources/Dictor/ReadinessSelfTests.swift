@@ -73,39 +73,6 @@ extension DictorSelfTest {
                    "a deprecated profile must resolve to the model that is actually loaded")
 
         try expect(
-            speechModelSetupRowState(profile: .multilingualUltra,
-                                     isSpeechModelReady: false,
-                                     isStartupInProgress: true,
-                                     startupStatusTitle: "Downloading speech model… 50%",
-                                     failure: nil),
-            equals: SetupChecklistRowState(detail: "Downloading speech model… 50%",
-                                           status: "Loading",
-                                           buttonTitle: nil),
-            "setup checklist should show speech model progress"
-        )
-        try expect(
-            speechModelSetupRowState(profile: .multilingualUltra,
-                                     isSpeechModelReady: false,
-                                     isStartupInProgress: false,
-                                     startupStatusTitle: "Loading speech model…",
-                                     failure: StartupFailure(stage: .speechModel, detail: "download failed")),
-            equals: SetupChecklistRowState(detail: "download failed",
-                                           status: "Needs retry",
-                                           buttonTitle: "Retry"),
-            "setup checklist should offer retry for speech model failures"
-        )
-        try expect(
-            speechModelSetupRowState(profile: .multilingualUltra,
-                                     isSpeechModelReady: true,
-                                     isStartupInProgress: false,
-                                     startupStatusTitle: "Loading speech model…",
-                                     failure: nil),
-            equals: SetupChecklistRowState(detail: "Parakeet Ultra is loaded locally.",
-                                           status: "Ready",
-                                           buttonTitle: nil),
-            "setup checklist should show the speech model when ready"
-        )
-        try expect(
             audioInputSetupRowState(isSpeechModelReady: true,
                                     isCoreRuntimeReady: false,
                                     isStartupInProgress: false,
@@ -125,29 +92,6 @@ extension DictorSelfTest {
                                            buttonTitle: nil),
             "setup checklist should not start audio before the speech model is ready"
         )
-        try expect(
-            hotkeySetupRowState(isReady: false,
-                                hotkeyTestSucceeded: false,
-                                triggerMode: .hold,
-                                hotkeyName: "Right Option",
-                                failure: StartupFailure(stage: .hotkeyListener, detail: "event tap failed")),
-            equals: SetupChecklistRowState(detail: "event tap failed",
-                                           status: "Needs retry",
-                                           buttonTitle: "Retry"),
-            "setup checklist should offer retry for hotkey listener failures"
-        )
-        try expect(
-            hotkeySetupRowState(isReady: true,
-                                hotkeyTestSucceeded: true,
-                                triggerMode: .toggle,
-                                hotkeyName: "F5",
-                                failure: nil),
-            equals: SetupChecklistRowState(detail: "Press F5 to dictate.",
-                                           status: "Detected",
-                                           buttonTitle: nil),
-            "setup checklist should show detected hotkey state"
-        )
-
         try expect(
             previousExitNoticeAction(previousRunWasActive: false),
             equals: .none,

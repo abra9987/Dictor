@@ -227,10 +227,6 @@ enum SpeechModelProfile: String, CaseIterable {
         }
     }
 
-    var setupReadyDetail: String {
-        "\(shortName) is loaded locally."
-    }
-
     /// Загружается всегда поддерживаемая модель, какой бы профиль ни был
     /// сохранён, поэтому и сбрасывается её кеш, а не кеш названного профиля.
     var cacheResetDetail: String {

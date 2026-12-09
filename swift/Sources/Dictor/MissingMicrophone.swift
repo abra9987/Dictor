@@ -35,7 +35,7 @@ func shouldRetryAudioStartup(inputDevices: [AudioInputDevice]) -> Bool {
     !inputDevices.isEmpty
 }
 
-/// Подробность для меню, чек-листа и диагностики — по-английски, как и
+/// Подробность для меню и диагностики — по-английски, как и
 /// остальные протокольные строки сбоя. Человеку окно показывает перевод из
 /// `serviceStatusPresentation(.noMicrophone)`.
 let NO_MICROPHONE_FAILURE_DETAIL = """
@@ -216,7 +216,7 @@ extension DictorSelfTest {
         try expect(ServiceStatusKind.noMicrophone.isBusy, equals: false,
                    "waiting for a microphone is not work in progress")
 
-        // Меню и чек-лист настройки показывают ту же причину, а совет про
+        // Меню показывает ту же причину, а совет про
         // coreaudiod остаётся только для сбоя с живым устройством.
         let failure = StartupFailure(stage: .audioInput, detail: NO_MICROPHONE_FAILURE_DETAIL,
                                      isMissingAudioInput: true)

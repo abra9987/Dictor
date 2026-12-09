@@ -328,31 +328,6 @@ struct SetupChecklistRowState: Equatable {
     let buttonTitle: String?
 }
 
-func speechModelSetupRowState(profile: SpeechModelProfile,
-                                      isSpeechModelReady: Bool,
-                                      isStartupInProgress: Bool,
-                                      startupStatusTitle: String,
-                                      failure: StartupFailure?) -> SetupChecklistRowState {
-    if let failure, failure.stage == .speechModel {
-        return SetupChecklistRowState(detail: failure.detail,
-                                      status: "Needs retry",
-                                      buttonTitle: "Retry")
-    }
-    if isSpeechModelReady {
-        return SetupChecklistRowState(detail: profile.setupReadyDetail,
-                                      status: "Ready",
-                                      buttonTitle: nil)
-    }
-    if isStartupInProgress {
-        return SetupChecklistRowState(detail: startupStatusTitle,
-                                      status: "Loading",
-                                      buttonTitle: nil)
-    }
-    return SetupChecklistRowState(detail: "The speech model loads before dictation can start.",
-                                  status: "Waiting",
-                                  buttonTitle: nil)
-}
-
 func audioInputSetupRowState(isSpeechModelReady: Bool,
                                      isCoreRuntimeReady: Bool,
                                      isStartupInProgress: Bool,
@@ -380,33 +355,6 @@ func audioInputSetupRowState(isSpeechModelReady: Bool,
     }
     return SetupChecklistRowState(detail: "Audio input starts before dictation can begin.",
                                   status: "Waiting",
-                                  buttonTitle: nil)
-}
-
-func hotkeySetupRowState(isReady: Bool,
-                                 hotkeyTestSucceeded: Bool,
-                                 triggerMode: TriggerMode,
-                                 hotkeyName: String,
-                                 failure: StartupFailure?) -> SetupChecklistRowState {
-    if let failure, failure.stage == .hotkeyListener {
-        return SetupChecklistRowState(detail: failure.detail,
-                                      status: "Needs retry",
-                                      buttonTitle: "Retry")
-    }
-
-    let verb = triggerMode == .hold ? "Hold" : "Press"
-    if !isReady {
-        return SetupChecklistRowState(detail: "Available after the model, audio input, and permissions are ready.",
-                                      status: "Waiting",
-                                      buttonTitle: nil)
-    }
-    if hotkeyTestSucceeded {
-        return SetupChecklistRowState(detail: "\(verb) \(hotkeyName) to dictate.",
-                                      status: "Detected",
-                                      buttonTitle: nil)
-    }
-    return SetupChecklistRowState(detail: "\(verb) \(hotkeyName). A quick tap is enough to confirm the hotkey.",
-                                  status: "Ready to test",
                                   buttonTitle: nil)
 }
 

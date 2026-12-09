@@ -71,10 +71,6 @@ extension DictorApp {
         }
         MainThreadCheckpoint.mark("press: capsule and sounds")
         isRecording = true
-        if setupChecklistWindow?.isVisible == true {
-            hotkeyTestSucceeded = true
-            updateSetupChecklist()
-        }
         startRecordingLevelMeter(initialContext: initialInsertionContext)
         if settings.playFeedbackSounds, !startFailed {
             Sounds.playStart()

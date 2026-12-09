@@ -132,9 +132,6 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var hotkeyCaptureFailsafeTimer: Timer?
     var shouldResumeRuntimeAfterWake = false
     var didLogDeferredWakeRecovery = false
-    var setupChecklistWindow: NSWindow?
-    var setupChecklistRefreshTimer: Timer?
-    var hotkeyTestSucceeded = false
     var recordingLevelTimer: Timer?
     var recordingVisualLevel: Float = 0
     var recordingHUDPhase: CGFloat = 0
@@ -418,7 +415,6 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
         updateCheckLoopTask?.cancel()
         updateCheckLoopTask = nil
         stopPermissionReadinessMonitor()
-        stopSetupChecklistRefreshTimer()
         removeWorkspacePowerObservers()
         audioInputDeviceWatcher?.stop()
         audioInputDeviceWatcher = nil
@@ -460,11 +456,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
         if window === updateAvailableWindow {
             updateAvailableWindow = nil
             refreshActivationPolicy()
-            return
         }
-        guard window === setupChecklistWindow else { return }
-        stopSetupChecklistRefreshTimer()
-        refreshActivationPolicy()
     }
 }
 

@@ -197,6 +197,11 @@ extension DictorApp {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
+        let reportProblem = NSMenuItem(title: t("Сообщить о проблеме или идее…", "Report a Problem or Idea…"),
+                                       action: #selector(reportProblemClicked(_:)),
+                                       keyEquivalent: "")
+        reportProblem.target = self
+        menu.addItem(reportProblem)
         menu.addItem(buildSupportItem())
         menu.addItem(.separator())
 
@@ -229,26 +234,13 @@ extension DictorApp {
     }
 
     private func buildSupportItem() -> NSMenuItem {
-        let parent = NSMenuItem(title: t("Поддержка", "Support"),
+        // В подменю остались только пункты без двойника в окне: копия и
+        // файл диагностики, сброс кэша модели. Чек-лист был англоязычным
+        // дублем «Службы», «О Dictor» — строкой версии в «Общем».
+        let parent = NSMenuItem(title: t("Диагностика", "Diagnostics"),
                                 action: nil, keyEquivalent: "")
         let sub = NSMenu()
         sub.autoenablesItems = false
-
-        let setup = NSMenuItem(title: t("Чек-лист настройки…", "Setup Checklist…"),
-                               action: #selector(showSetupChecklistClicked(_:)),
-                               keyEquivalent: "")
-        setup.target = self
-        sub.addItem(setup)
-
-        sub.addItem(.separator())
-
-        let about = NSMenuItem(title: t("О Dictor", "About Dictor"),
-                               action: #selector(showAboutClicked(_:)),
-                               keyEquivalent: "")
-        about.target = self
-        sub.addItem(about)
-
-        sub.addItem(.separator())
 
         let diagnostics = NSMenuItem(title: t("Копировать диагностику", "Copy Diagnostics"),
                                      action: #selector(copyDiagnosticsClicked(_:)),
@@ -261,12 +253,6 @@ extension DictorApp {
                                          keyEquivalent: "")
         saveDiagnostics.target = self
         sub.addItem(saveDiagnostics)
-
-        let reportProblem = NSMenuItem(title: t("Сообщить о проблеме или идее…", "Report a Problem or Idea…"),
-                                       action: #selector(reportProblemClicked(_:)),
-                                       keyEquivalent: "")
-        reportProblem.target = self
-        sub.addItem(reportProblem)
 
         let resetModel = NSMenuItem(title: isResettingSpeechModelCache
                                         ? t("Сбрасываю кэш модели речи…", "Resetting Speech Model Cache…")
