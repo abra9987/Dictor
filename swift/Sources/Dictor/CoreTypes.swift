@@ -131,7 +131,6 @@ let MODEL_DOWNLOAD_HEADROOM_BYTES: Int64 = 500 * 1024 * 1024
 /// делами — минуты; две минуты отделяют одно от другого с запасом.
 let SPEECH_MODEL_SWITCH_QUIET_SECONDS: TimeInterval = 120
 
-let SETTINGS_SUITE = "com.raul.dictor"
 let CORRECTIONS_FILE_UTI = "com.raul.dictor.corrections"
 let CORRECTIONS_FILE_EXTENSION = "dictor-corrections"
 let CORRECTIONS_FILE_NAME = "Dictor Corrections.\(CORRECTIONS_FILE_EXTENSION)"

@@ -251,7 +251,6 @@ extension DictorControlPanelApp {
                         .joined(separator: "|").hashValue),
                 settings.speechModelProfile.rawValue,
                 "micFallback:\(state?.inputFallbackDeviceName ?? "")",
-                permissionClickCount.description,
                 "repair:\(permissionRepairNotes.count)",
                 (AgentRuntimeStateStore.read()?.missingPermissions ?? []).sorted().joined(separator: ",")]
         return parts.joined(separator: "::")

@@ -19,10 +19,10 @@ extension DictorControlPanelApp {
     }
 
     func addDictationTabRows(to root: NSStackView, draft: ControlPanelSettingsDraft) {
-        let missingPermissions = Permission.allCases.filter { !Permissions.isGranted($0) }
-        if !missingPermissions.isEmpty {
-            root.addArrangedSubview(compactPermissionsCard())
-        }
+        // Карточки разрешений здесь больше нет: о недостающем разрешении
+        // говорит подвал сайдбара на любом экране окна и ведёт на страницу
+        // «Состояние и диагностика», где у каждого разрешения своя кнопка.
+        // Две двери к одному ответу только делили внимание.
 
         var startRows: [NSView] = [
             SDRowView(

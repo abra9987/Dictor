@@ -350,78 +350,6 @@ extension DictorControlPanelApp {
         }
     }
 
-    func compactPermissionsCard() -> NSView {
-        let missing = Permission.allCases.filter { !Permissions.isGranted($0) }
-        let card = compactCard()
-        let content = NSStackView()
-        content.orientation = .vertical
-        content.alignment = .leading
-        content.spacing = 7
-        content.translatesAutoresizingMaskIntoConstraints = false
-
-        let header = NSStackView()
-        header.orientation = .horizontal
-        header.alignment = .centerY
-        header.spacing = 8
-        let color: NSColor = missing.isEmpty ? .systemGreen : .systemOrange
-        header.addArrangedSubview(panelSymbol(missing.isEmpty ? "checkmark.shield.fill" : "exclamationmark.shield.fill",
-                                              color: color,
-                                              description: t("Разрешения macOS", "macOS permissions"),
-                                              pointSize: 15))
-        header.addArrangedSubview(panelLabel(t("Разрешения macOS", "macOS permissions"),
-                                             size: 12.5,
-                                             weight: .semibold))
-        header.addArrangedSubview(NSView())
-        header.addArrangedSubview(panelLabel(
-            missing.isEmpty ? t("Все выданы", "All granted")
-                            : t("Нужно: \(missing.count)", "Missing: \(missing.count)"),
-            size: 11.5,
-            weight: .medium,
-            color: color
-        ))
-        content.addArrangedSubview(header)
-
-        if missing.isEmpty {
-            let ready = panelLabel(
-                t("Микрофон, вставка текста и глобальный хоткей доступны.",
-                  "Microphone, text insertion, and the global shortcut are available."),
-                size: 11,
-                color: .secondaryLabelColor
-            )
-            ready.toolTip = t("Dictor получил все три необходимых разрешения macOS.",
-                              "Dictor has all three required macOS permissions.")
-            content.addArrangedSubview(ready)
-        } else {
-            for permission in missing {
-                content.addArrangedSubview(compactPermissionRow(permission))
-            }
-        }
-        pin(content, inside: card, horizontal: 13, vertical: 10)
-        return card
-    }
-
-    private func compactPermissionRow(_ permission: Permission) -> NSView {
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        let title = panelLabel(permissionTitle(permission), size: 11.5, weight: .medium)
-        title.toolTip = permissionDetail(permission)
-        let buttonTitle = (permissionClickCount[permission] ?? 0) >= 1
-            ? t("Повторить", "Try Again") : t("Разрешить", "Grant")
-        let button = panelButton(buttonTitle,
-                                 action: #selector(grantPermissionClicked(_:)),
-                                 enabled: serviceOperation == nil,
-                                 toolTip: t("Открыть системное разрешение: \(permissionTitle(permission))",
-                                            "Open the system permission: \(permissionTitle(permission))"))
-        button.controlSize = .small
-        button.tag = Permission.allCases.firstIndex(of: permission) ?? -1
-        row.addArrangedSubview(title)
-        row.addArrangedSubview(NSView())
-        row.addArrangedSubview(button)
-        return row
-    }
-
     func beginServiceOperation(_ operation: ControlPanelServiceOperation) {
         guard serviceOperation == nil else { return }
         serviceOperation = operation
@@ -475,28 +403,5 @@ extension DictorControlPanelApp {
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-    }
-
-    @objc private func grantPermissionClicked(_ sender: NSButton) {
-        guard Permission.allCases.indices.contains(sender.tag) else { return }
-        let permission = Permission.allCases[sender.tag]
-        if Permissions.isGranted(permission) {
-            permissionClickCount[permission] = nil
-            refresh(force: true)
-            return
-        }
-
-        let clicks = (permissionClickCount[permission] ?? 0) + 1
-        permissionClickCount[permission] = clicks
-        if clicks >= 2 {
-            TCC.reset(permission, bundleID: Bundle.main.bundleIdentifier ?? SETTINGS_SUITE) { [weak self] in
-                guard let self else { return }
-                Permissions.request(permission)
-                self.refresh(force: true)
-            }
-        } else {
-            Permissions.request(permission)
-        }
-        refresh(force: true)
     }
 }

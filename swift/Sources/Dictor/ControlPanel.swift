@@ -85,7 +85,6 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     var updateState: ControlPanelUpdateState = .notChecked
     var lastRenderFingerprint = ""
     let settings = Settings.shared
-    var permissionClickCount: [Permission: Int] = [:]
     var settingsDraft: ControlPanelSettingsDraft?
     var settingsTab = SETTINGS_TABS[0].id
     var hotkeyRecorder: HotkeyRecorderController?
@@ -453,18 +452,6 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         return button
     }
 
-    func compactCard() -> NSView {
-        let card = NSView()
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 8
-        card.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.70).cgColor
-        card.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.42).cgColor
-        card.layer?.borderWidth = 1
-        card.setContentHuggingPriority(.required, for: .vertical)
-        card.setContentCompressionResistancePriority(.required, for: .vertical)
-        return card
-    }
-
     func panelSymbol(_ name: String,
                              color: NSColor,
                              description: String?,
@@ -498,20 +485,6 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
 
     func permissionTitle(_ permission: Permission) -> String {
         localizedPermissionTitle(permission, language: language)
-    }
-
-    func permissionDetail(_ permission: Permission) -> String {
-        switch permission {
-        case .microphone:
-            return t("Запись голоса только во время активной диктовки.",
-                     "Lets the service hear your voice while dictation is active.")
-        case .accessibility:
-            return t("Поиск активного поля и вставка готового текста.",
-                     "Lets the service find the active field and insert text.")
-        case .inputMonitoring:
-            return t("Глобальное распознавание выбранного сочетания клавиш.",
-                     "Lets the service detect your shortcut globally.")
-        }
     }
 
     func localizedBackgroundName(_ style: RecordingHUDBackgroundStyle) -> String {

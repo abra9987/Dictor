@@ -311,7 +311,8 @@ extension DictorControlPanelApp {
     @objc private func serviceStatusPrimaryClicked(_ sender: Any?) {
         switch currentServiceStatus() {
         case .needsPermission:
-            // Разрешения — состояние службы, и живут они во вкладке «Служба».
+            // Разрешения — состояние службы, и живут они на странице
+            // «Состояние и диагностика».
             // Подвал сайдбара ведёт ровно туда, где ответ.
             openServiceTab()
         case .failed:
