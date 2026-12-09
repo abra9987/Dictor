@@ -3,6 +3,21 @@ import AppKit
 extension DictorControlPanelApp {
     // MARK: Вкладка «Диктовка» — всё, что происходит до текста
 
+    /// К какому сочетанию относится hotkeyNotice. Сообщение стоит под своей
+    /// группой: второе сочетание живёт под «Дополнительно», и его конфликт,
+    /// показанный над раскрывашкой, уезжал за верхний край экрана, пока
+    /// вкладка докручивала до открытых строк.
+    static var hotkeyNoticeKind: ControlPanelShortcutKind = .dictation
+
+    func addHotkeyNotice(to root: NSStackView) {
+        guard let notice = hotkeyNotice else { return }
+        let noticeLabel = panelLabel(notice, size: 11.5, weight: .medium, color: SD.C.voice)
+        noticeLabel.preferredMaxLayoutWidth = MAIN_WINDOW_SIZE.width
+            - MAIN_WINDOW_SIDEBAR_WIDTH - 100
+        noticeLabel.identifier = NSUserInterfaceItemIdentifier("dictor.settings.hotkey-notice")
+        root.addArrangedSubview(noticeLabel)
+    }
+
     func addDictationTabRows(to root: NSStackView, draft: ControlPanelSettingsDraft) {
         let missingPermissions = Permission.allCases.filter { !Permissions.isGranted($0) }
         if !missingPermissions.isEmpty {
@@ -40,6 +55,7 @@ extension DictorControlPanelApp {
         ))
 
         root.addArrangedSubview(settingsGroup(t("Как начать", "How it starts"), rows: startRows))
+        if Self.hotkeyNoticeKind == .dictation { addHotkeyNotice(to: root) }
         // Бывшая вкладка «Вид»: как видна запись — главный выбор, остальное
         // о капсуле и свете — под «Дополнительно» ниже.
         addRecordingIndicatorGroup(to: root)
@@ -109,12 +125,6 @@ extension DictorControlPanelApp {
         root.addArrangedSubview(settingsGroup(t("Чем слушаем", "What listens"),
                                               rows: inputRows))
 
-        if let notice = hotkeyNotice {
-            let noticeLabel = panelLabel(notice, size: 11.5, weight: .medium, color: SD.C.voice)
-            noticeLabel.preferredMaxLayoutWidth = MAIN_WINDOW_SIZE.width
-                - MAIN_WINDOW_SIDEBAR_WIDTH - 100
-            root.addArrangedSubview(noticeLabel)
-        }
         // Редкое — под «Дополнительно» в конце вкладки (SettingsAdvanced.swift).
         addAdvancedSection(to: root, summary: t("Алфавит, второе сочетание, капсула, свет",
                                                 "Script, second shortcut, capsule, glow")) {
@@ -162,6 +172,7 @@ extension DictorControlPanelApp {
                 draft.alternateCompletionEnabled = enabled
                 self.settingsDraft = draft
                 self.hotkeyNotice = self.settingsValidationMessage(draft)
+                Self.hotkeyNoticeKind = .alternateCompletion
                 self.scheduleSettingsApply(after: 0.15)
                 self.refreshAfterToggle()
             }
@@ -183,6 +194,7 @@ extension DictorControlPanelApp {
                 ))
             }
             root.addArrangedSubview(settingsGroup(t("Завершение", "Finishing"), rows: advancedRows))
+            if Self.hotkeyNoticeKind == .alternateCompletion { addHotkeyNotice(to: root) }
             addIndicatorDetailRows(to: root)
         }
     }

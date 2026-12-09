@@ -266,6 +266,7 @@ extension DictorControlPanelApp {
             case .alternateCompletion: draft.alternateCompletionHotkey = selected
             }
             self.settingsDraft = draft
+            Self.hotkeyNoticeKind = kind
             // Если записали ровно то, что уже стояло, менять нечего —
             // но молчать об этом нельзя.
             let unchanged = draft == ControlPanelSettingsDraft(settings: self.settings)

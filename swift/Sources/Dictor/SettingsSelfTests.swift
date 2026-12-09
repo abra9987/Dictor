@@ -341,6 +341,12 @@ extension DictorSelfTest {
             // строк: иначе они ложились под край окна, и менялся один шеврон.
             DictorControlPanelApp.openAdvancedTabs = []
             scrollPanel.settingsTab = "dictation"
+            // Сообщение о втором сочетании стоит под его группой и после
+            // раскрытия видно вместе с ней, а не над раскрывашкой за краем.
+            let savedNoticeKind = DictorControlPanelApp.hotkeyNoticeKind
+            defer { DictorControlPanelApp.hotkeyNoticeKind = savedNoticeKind }
+            scrollPanel.hotkeyNotice = "проба сообщения"
+            DictorControlPanelApp.hotkeyNoticeKind = .alternateCompletion
             scrollPanel.refresh(force: true)
             scrollWindow.contentView?.layoutSubtreeIfNeeded()
             @MainActor
@@ -368,6 +374,14 @@ extension DictorSelfTest {
             let rowFrame = openedRow.convert(openedRow.bounds, to: openedScroll.contentView)
             try expect(openedScroll.contentView.bounds.contains(rowFrame), equals: true,
                        "opening «Дополнительно» left its rows below the window edge")
+            guard let notice = firstView(NSTextField.self, in: openedRoot, where: {
+                $0.identifier?.rawValue == "dictor.settings.hotkey-notice"
+            }) else {
+                throw SelfTestFailure.failed("the finish-shortcut notice is missing after opening")
+            }
+            let noticeFrame = notice.convert(notice.bounds, to: openedScroll.contentView)
+            try expect(openedScroll.contentView.bounds.contains(noticeFrame), equals: true,
+                       "the finish-shortcut notice is off screen after opening «Дополнительно»")
             scrollPanel.window = nil
         }
     }

@@ -80,9 +80,17 @@ extension DictorControlPanelApp {
             guard let palette = EdgeGlowPalette(rawValue: raw) else { return }
             self?.settings.edgeGlowPalette = palette
         }
+        // Без света цвет ни на что не влияет — строка приглушена и говорит
+        // об этом, как «Задержка перед Enter» без Enter. Выбрать цвет заранее
+        // можно: включённый потом свет возьмёт его.
+        let glowOn = settings.edgeGlowEnabled
         let paletteRow = SDRowView(title: t("Цвет света", "Glow color"),
+                                   subtitle: glowOn ? nil
+                                       : t("Сейчас свет выключен — цвет пригодится, когда он появится",
+                                           "The glow is off now — the color applies once it is on"),
                                    control: pills,
                                    style: .card)
+        paletteRow.alphaValue = glowOn ? 1 : 0.55
         return paletteRow
     }
 
@@ -111,8 +119,8 @@ extension DictorControlPanelApp {
             subtitle = t("Капсула с волной и таймером у поля, без света",
                          "A capsule with wave and timer by the field, no glow")
         case .custom:
-            subtitle = t("Свой набор: настроен тумблерами ниже",
-                         "Your own mix, set with the switches below")
+            subtitle = t("Свой набор: настроен тумблерами под «Дополнительно»",
+                         "Your own mix, set with the switches under More options")
         }
         let row = SDRowView(title: t("Как показывать запись", "How recording shows"),
                             subtitle: subtitle,
