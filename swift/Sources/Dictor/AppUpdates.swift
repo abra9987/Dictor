@@ -19,8 +19,8 @@ extension DictorApp {
     }
 
     /// Silent update check: failures are recorded in diagnostics but
-    /// never alerted. Manual checks take a different path
-    /// (`quickPanelCheckForUpdates`) and record `.manual` themselves.
+    /// never alerted. A manual check lives in the window (Settings → General →
+    /// «Проверить») and records `.manual` itself.
     private func tickUpdateCheck(source: UpdateCheckSource = .automatic) async {
         guard settings.checkForUpdates else { return }
         let outcome = await UpdateCheck.fetchLatest()
@@ -254,16 +254,6 @@ extension DictorApp {
         }
         reminderPausedUpdateVersion = version
         reminderPausedUntil = until
-    }
-
-    func showUpdateCheckFailedAlert(_ failure: UpdateCheckFailure) {
-        showAppForModal()
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Couldn't check for updates"
-        alert.informativeText = manualUpdateCheckFailureText(failure)
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
     }
 
     /// «Update now…» — единственная кнопка, ради которой писался апдейтер.

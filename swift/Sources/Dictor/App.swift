@@ -101,7 +101,6 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var fallbackSpeechModelProfileAfterStartupFailure: SpeechModelProfile?
     var startupTask: Task<Void, Never>?
     var updateCheckLoopTask: Task<Void, Never>?
-    var manualUpdateCheckTask: Task<Void, Never>?
     var startupStatusTitle = "Loading speech model…"
     var speechModelStartupProgressFraction: Double?
     /// «Проверено N файлов модели из M» — то, чем занята служба первые
@@ -182,7 +181,6 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// Latest release detected by the periodic check. nil = no update,
     /// or user has skipped it.
     var pendingUpdate: DictorRelease?
-    var isCheckingForUpdates = false
     /// Установка, запущенная из «Update now…». Держим задачу, чтобы второй
     /// клик не начал вторую загрузку, и версию — чтобы меню показывало, что
     /// идёт работа, а не молчало на десятках мегабайт скачивания.
@@ -419,8 +417,6 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
         cancelSpeechModelUpdate()
         updateCheckLoopTask?.cancel()
         updateCheckLoopTask = nil
-        manualUpdateCheckTask?.cancel()
-        manualUpdateCheckTask = nil
         stopPermissionReadinessMonitor()
         stopSetupChecklistRefreshTimer()
         removeWorkspacePowerObservers()

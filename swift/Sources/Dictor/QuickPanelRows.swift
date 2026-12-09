@@ -75,8 +75,9 @@ extension DictorQuickPanel {
     }
 
     func recentHeader() -> NSView {
-        // Макет: капс 11/600 с трекингом .05em цвета subtle,
-        // справа «История» 11/500 акцентом.
+        // Макет: капс 11/600 с трекингом .05em цвета subtle. Ссылка
+        // «История» справа ушла: та же кнопка стоит в подвале панели, и два
+        // пути в одно окно на 300 pt — это шум, а не удобство.
         let row = NSView()
         let caption = NSTextField(labelWithString: "")
         caption.attributedStringValue = NSAttributedString(
@@ -87,23 +88,12 @@ extension DictorQuickPanel {
                 .kern: 0.55,
             ]
         )
-        let historyButton = NSButton(title: t("История", "History"),
-                                     target: self,
-                                     action: #selector(historyClicked))
-        historyButton.isBordered = false
-        historyButton.font = NSFont.systemFont(ofSize: 11, weight: .medium)
-        historyButton.contentTintColor = SD.C.voice
-
-        for view in [caption, historyButton] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(view)
-        }
+        caption.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(caption)
         NSLayoutConstraint.activate([
             row.heightAnchor.constraint(equalToConstant: 28),
             caption.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
             caption.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -2),
-            historyButton.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -12),
-            historyButton.centerYAnchor.constraint(equalTo: caption.centerYAnchor),
         ])
         return row
     }
@@ -185,51 +175,44 @@ extension DictorQuickPanel {
         // Слова оцениваются по символам (в хранилище только characterCount).
         let words = approximateWordCount(characters: state.todayCharacters)
         let minutes = state.todayAudioSeconds / 60
-        let wpm = minutes > 0.05 ? Int((Double(words) / minutes).rounded()) : 0
         // Экономия ≈ время печати (40 слов/мин) минус время речи.
         let savedMinutes = max(0, Double(words) / 40 - minutes)
 
-        let stack = NSStackView()
-        stack.orientation = .horizontal
-        stack.distribution = .fillEqually
-        stack.spacing = 8
-        stack.addArrangedSubview(statCell(value: formattedUsageInteger(words),
-                                          caption: t("слов сегодня", "words today")))
-        stack.addArrangedSubview(statCell(value: wpm > 0 ? "\(wpm)" : "—",
-                                          caption: t("WPM средний", "avg WPM")))
-        stack.addArrangedSubview(statCell(value: savedMinutes >= 1
-                                              ? "≈\(Int(savedMinutes.rounded())) \(t("мин", "min"))"
-                                              : "—",
-                                          caption: t("сэкономлено", "saved")))
+        // Одна тихая строка вместо трёх крупных чисел: панель открывают ради
+        // паузы, алфавита и недавнего, а итог дня — справка на полвзгляда.
+        // Подробности — в «Статистике» окна.
+        let summary: String
+        if words == 0 {
+            summary = t("Сегодня ещё не диктовали", "No dictation yet today")
+        } else if savedMinutes >= 1 {
+            let saved = Int(savedMinutes.rounded())
+            summary = t("Сегодня \(formattedUsageInteger(words)) \(pluralizeRU(words, "слово", "слова", "слов")), "
+                        + "≈\(saved) мин сэкономлено",
+                        "Today \(formattedUsageInteger(words)) words, ≈\(saved) min saved")
+        } else {
+            summary = t("Сегодня \(formattedUsageInteger(words)) \(pluralizeRU(words, "слово", "слова", "слов"))",
+                        "Today \(formattedUsageInteger(words)) words")
+        }
+        let text = label(summary, size: 12, color: SD.C.graphite)
+        text.lineBreakMode = .byTruncatingTail
+        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let bars = QuickPanelStatBars(values: state.weekBars)
 
-        for view in [stack, bars] {
+        for view in [text, bars] {
             view.translatesAutoresizingMaskIntoConstraints = false
             row.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 54),
-            stack.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
-            stack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            bars.leadingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 10),
+            row.heightAnchor.constraint(equalToConstant: 38),
+            text.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
+            text.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            bars.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 10),
             bars.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
             bars.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             bars.widthAnchor.constraint(equalToConstant: 40),
-            bars.heightAnchor.constraint(equalToConstant: 22),
+            bars.heightAnchor.constraint(equalToConstant: 18),
         ])
         return row
-    }
-
-    private func statCell(value: String, caption: String) -> NSView {
-        // Макет: значение mono 600 15 ink, подпись 10 subtle.
-        let cell = NSStackView()
-        cell.orientation = .vertical
-        cell.alignment = .leading
-        cell.spacing = 1
-        cell.addArrangedSubview(label(value, size: 15, weight: .semibold,
-                                      color: SD.C.ink, mono: true))
-        cell.addArrangedSubview(label(caption, size: 10, color: SD.C.subtle))
-        return cell
     }
 
     func footerRow() -> NSView {

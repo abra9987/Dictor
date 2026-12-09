@@ -178,46 +178,21 @@ extension DictorQuickPanel {
     /// незаметность означала бы, что обновления снова нет.
     func updateRow() -> NSView {
         let row = PaperBackgroundView()
-        let caption: NSTextField
-        let button: NSButton
-
-        if let version = state.availableUpdateVersion {
-            // Единственная строка панели, которая появляется не всегда, —
-            // и потому единственная, которой позволено быть цветной. Заливка
-            // разбавленная: на плотном оранжевом надпись кнопки тонет, а это
-            // ровно та кнопка, ради которой строка и нужна.
-            row.fill = NSColor(name: nil) { appearance in
-                appearance.isDark
-                    ? NSColor(hex: 0xFF6B47).withAlphaComponent(0.16)
-                    : NSColor(hex: 0xE8502F).withAlphaComponent(0.10)
-            }
-            caption = label(t("Доступна версия \(version)", "Version \(version) is available"),
-                            size: 12.5, weight: .medium, color: SD.C.ink)
-            button = NSButton(title: t("Обновить", "Update"),
-                              target: self, action: #selector(installUpdateClicked))
-            button.contentTintColor = SD.C.voice
-        } else if showsUpToDate {
-            row.fill = .clear
-            caption = label(t("Установлена последняя версия — \(state.installedVersion)",
-                              "You are on the latest version — \(state.installedVersion)"),
-                            size: 12, color: SD.C.graphite)
-            button = NSButton(title: "", target: nil, action: nil)
-            button.isHidden = true
-        } else if state.isCheckingForUpdates {
-            row.fill = .clear
-            caption = label(t("Проверяю обновления…", "Checking for updates…"),
-                            size: 12, color: SD.C.graphite)
-            button = NSButton(title: "", target: nil, action: nil)
-            button.isHidden = true
-        } else {
-            row.fill = .clear
-            caption = label(t("Версия \(state.installedVersion)",
-                              "Version \(state.installedVersion)"),
-                            size: 12, color: SD.C.graphite)
-            button = NSButton(title: t("Проверить", "Check"),
-                              target: self, action: #selector(checkUpdatesClicked))
-            button.contentTintColor = SD.C.ink
+        let version = state.availableUpdateVersion ?? ""
+        // Единственная строка панели, которая появляется не всегда, —
+        // и потому единственная, которой позволено быть цветной. Заливка
+        // разбавленная: на плотном оранжевом надпись кнопки тонет, а это
+        // ровно та кнопка, ради которой строка и нужна.
+        row.fill = NSColor(name: nil) { appearance in
+            appearance.isDark
+                ? NSColor(hex: 0xFF6B47).withAlphaComponent(0.16)
+                : NSColor(hex: 0xE8502F).withAlphaComponent(0.10)
         }
+        let caption = label(t("Доступна версия \(version)", "Version \(version) is available"),
+                            size: 12.5, weight: .medium, color: SD.C.ink)
+        let button = NSButton(title: t("Обновить", "Update"),
+                              target: self, action: #selector(installUpdateClicked))
+        button.contentTintColor = SD.C.voice
         button.isBordered = false
         button.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
 
@@ -239,22 +214,5 @@ extension DictorQuickPanel {
     @objc private func installUpdateClicked() {
         close()
         quickDelegate?.quickPanelInstallUpdate()
-    }
-
-    @objc private func checkUpdatesClicked() {
-        quickDelegate?.quickPanelCheckForUpdates()
-    }
-
-    func flashUpToDate() {
-        upToDateWorkItem?.cancel()
-        showsUpToDate = true
-        rebuildContent()
-        let revert = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.showsUpToDate = false
-            self.rebuildContent()
-        }
-        upToDateWorkItem = revert
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: revert)
     }
 }

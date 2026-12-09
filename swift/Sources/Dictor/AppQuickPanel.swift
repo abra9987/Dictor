@@ -125,7 +125,6 @@ extension DictorApp: QuickPanelDelegate {
         ,
                                availableUpdateVersion: pendingUpdate?.version,
                                installedVersion: currentBundleVersion(),
-                               isCheckingForUpdates: isCheckingForUpdates,
                                serviceStatus: quickPanelServiceStatus())
     }
 
@@ -236,39 +235,5 @@ extension DictorApp: QuickPanelDelegate {
 
     func quickPanelStatusSecondaryAction() {
         openControlPanelFromAgent(section: "settings")
-    }
-
-    func quickPanelCheckForUpdates() {
-        guard !isCheckingForUpdates else { return }
-        isCheckingForUpdates = true
-        refreshQuickPanel()
-        manualUpdateCheckTask = Task { [weak self] in
-            let outcome = await UpdateCheck.fetchLatest()
-            guard !Task.isCancelled, let self, !self.isTerminating else { return }
-            self.manualUpdateCheckTask = nil
-            self.isCheckingForUpdates = false
-            self.recordUpdateCheck(release: try? outcome.get(), source: .manual)
-            switch outcome {
-            case .success(let release):
-                self.handleFetchedRelease(release, source: .manual)
-                self.refreshQuickPanel()
-                if self.pendingUpdate == nil {
-                    self.quickPanel?.flashUpToDate()
-                }
-            case .failure(let error):
-                // Проверка не удалась — и сказать об этом обязательно. Раньше
-                // здесь просто не оказывалось обновления, и панель отвечала
-                // «у вас последняя версия»: человек, у которого не было сети,
-                // получал бодрое подтверждение вместо правды.
-                log("manual update check failed: \(error)")
-                self.refreshQuickPanel()
-                self.showUpdateCheckFailedAlert(error)
-            }
-        }
-    }
-
-    private func refreshQuickPanel() {
-        guard let panel = quickPanel, panel.isVisible else { return }
-        panel.apply(state: quickPanelState())
     }
 }

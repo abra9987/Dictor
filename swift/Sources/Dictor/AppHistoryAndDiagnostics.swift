@@ -300,7 +300,6 @@ extension DictorApp {
             updateLines: [
                 "Update notifications: \(settings.checkForUpdates)",
                 "Last update check: \(lastUpdateCheckText)",
-                "Manual update check active: \(isCheckingForUpdates)",
                 "Pending update: \(pendingUpdateText)",
                 "Reminder paused: \(updateReminderText)",
                 "Update helper log: \((UPDATE_HELPER_LOG_PATH as NSString).abbreviatingWithTildeInPath)",

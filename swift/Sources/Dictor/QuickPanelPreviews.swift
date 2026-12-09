@@ -61,7 +61,6 @@ func exportQuickPanelPreviews(to directory: URL,
             // (`dist/Dictor.app/Contents/MacOS/Dictor`), а не debug-бинарём:
             // у того нет бандла, и версия выйдет 0.0.0.
             installedVersion: currentBundleVersion(),
-            isCheckingForUpdates: false,
             serviceStatus: .ready(latencyMilliseconds: 180, modelUpdate: modelUpdate)
         )
         let panel = DictorQuickPanel(state: state)

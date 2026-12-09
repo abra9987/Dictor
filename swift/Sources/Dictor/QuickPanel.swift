@@ -15,7 +15,6 @@ protocol QuickPanelDelegate: AnyObject {
     func quickPanelOpenHistory()
     func quickPanelQuit()
     func quickPanelInstallUpdate()
-    func quickPanelCheckForUpdates()
     func quickPanelStatusPrimaryAction()
     func quickPanelStatusSecondaryAction()
 }
@@ -38,7 +37,6 @@ struct QuickPanelState {
     /// человек вообще видит; предложение обновиться обязано быть и здесь.
     var availableUpdateVersion: String?
     var installedVersion: String
-    var isCheckingForUpdates: Bool
     /// Состояние службы — одно из девяти (макет 8b). Панель показывает его
     /// теми же словами, что и подвал окна.
     var serviceStatus: ServiceStatusKind
@@ -51,11 +49,6 @@ final class DictorQuickPanel: NSPanel {
     private let contentStack = NSStackView()
     private var waveView: QuickPanelWaveView?
     private var outsideClickMonitor: Any?
-    /// Проверка, которая ничего не нашла, обязана это сказать. Иначе нажатие
-    /// «Проверить» выглядит как нажатие в пустоту — а именно за этим человек
-    /// и нажимал.
-    var showsUpToDate = false
-    var upToDateWorkItem: DispatchWorkItem?
     /// Пересборка, отложенная до конца хода тумблера (см. apply(state:)).
     private var pendingRebuild: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
@@ -200,8 +193,13 @@ final class DictorQuickPanel: NSPanel {
         stack.addArrangedSubview(recentBlock)
         stack.addArrangedSubview(hairline())
         stack.addArrangedSubview(statsRow())
-        stack.addArrangedSubview(hairline(inset: 0))
-        stack.addArrangedSubview(updateRow())
+        // Строка версии — только когда есть что ставить. Ручная проверка
+        // живёт в «Общем»: в панели она была пятой кнопкой ради действия,
+        // которое делается раз в месяц, если вообще делается.
+        if state.availableUpdateVersion != nil {
+            stack.addArrangedSubview(hairline(inset: 0))
+            stack.addArrangedSubview(updateRow())
+        }
         stack.addArrangedSubview(footerRow())
 
         container.addSubview(stack)
