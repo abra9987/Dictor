@@ -38,7 +38,9 @@ before anything is replaced.
 
 The request carries no identifier of you or your machine, and nothing is sent
 back: the app asks for a file and reads a version number out of it. There is no
-account system, advertising, analytics, or telemetry.
+account system, advertising, analytics, or telemetry. The one thing the app
+ever uploads is a report you write and send yourself — see "Reporting a
+problem or an idea" below.
 
 ## The update server's logs
 
@@ -56,20 +58,30 @@ downloads per version, page views, number of distinct addresses — and stores
 only those numbers; no address is written to the summary. The container's own
 log holds at most 30 MB and rotates away on its own.
 
-Nothing in this comes from the app. It reports nothing, and adding a way for it
-to do so would contradict the reason it exists.
+Nothing in this comes from the app on its own. It reports nothing unless you
+write a report and press Send.
 
-## Reporting a problem
+## Reporting a problem or an idea
 
-"Report a Problem…" (in the menu-bar menu and in Settings) packs three things
-into a zip archive: the diagnostics report described above, the tail of the
-app's own log (no dictated text, by construction), and any crash reports for
-Dictor found in `~/Library/Logs/DiagnosticReports`. It then opens a new
-message in your mail app with the archive attached and the recipient filled
-in. Nothing is uploaded by the app itself: the message goes out only if you
-press Send, and you can open the archive and read every file before you do.
-If no mail account is configured, the system share sheet is offered instead,
-and failing that the archive is simply shown in Finder.
+"Report a Problem or Idea…" (in the menu-bar menu and in Settings) opens a
+small form: problem or idea, your text, an optional way to reach you, and a
+checkbox "Attach the log and diagnostics" (ticked for a problem, unticked for
+an idea). Nothing leaves until you press Send. Then it goes over HTTPS to
+`https://dictor.raulgumerov.com/api/feedback`, a server run by the developer:
+
+- always: your text, what you typed to be reached at, and the Dictor and macOS
+  versions;
+- only with the checkbox: a zip archive with the diagnostics report, the tail
+  of the app's own log (no dictated text, by construction), crash reports for
+  Dictor from `~/Library/Logs/DiagnosticReports` and samples of the app's
+  stacks taken when it stopped responding (`~/Library/Logs/Dictor-stalls`),
+  plus the notable lines of that log as text.
+
+The server stores the report for the developer to read. Your IP address is not
+stored: only a salted hash of it, used to limit how many reports one address
+can send. If sending fails, the form offers the old way — a new message in
+your mail app with the archive attached, which goes out only if you press
+Send there.
 
 ## Sharing your dictionary
 

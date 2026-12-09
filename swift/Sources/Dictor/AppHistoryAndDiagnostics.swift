@@ -168,9 +168,9 @@ extension DictorApp {
 
     @objc func reportProblemClicked(_ sender: NSMenuItem) {
         showAppForModal()
-        ProblemReport.share(diagnostics: diagnosticsText(),
-                            anchor: statusItem.button,
-                            language: settings.interfaceLanguage)
+        FeedbackWindowController.show(kind: .problem, language: settings.interfaceLanguage) { [weak self] in
+            self?.diagnosticsText() ?? ""
+        }
     }
 
     private func diagnosticsText() -> String {

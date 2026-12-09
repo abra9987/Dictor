@@ -29,6 +29,9 @@ let UPDATE_REMIND_LATER_SECONDS: TimeInterval = 24 * 3600  // 24h
 // учётных данных.
 let UPDATE_CHANNEL_PAGE = URL(string: "https://dictor.raulgumerov.com/")!
 let UPDATE_MANIFEST_URL = URL(string: "https://dictor.raulgumerov.com/update.json")!
+/// Приём отзывов (server/feedback/feedback.py): окно «Сообщить о проблеме
+/// или идее» отправляет сюда, только по кнопке «Отправить».
+let FEEDBACK_ENDPOINT = URL(string: "https://dictor.raulgumerov.com/api/feedback")!
 
 /// Адрес архива выводится из версии, а не берётся из манифеста: иначе
 /// подменённый манифест мог бы увести загрузку на чужой хост.

@@ -230,6 +230,8 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `CornerCounter.swift` | corner counter (tab, pill, ring) in the screen corner without the Dock: recording time, voice wave and outcome when the draft has nowhere to anchor |
 | `AppLiveText.swift`, `LiveTextRaceTool.swift` | live text: draft passes while the key is held, and the debug race check on the real model |
 | `AppCaptureKeeper.swift` | capture keeper: retries the input while the key is held when it fails to open, stays silent or stops mid-recording after a headphone change |
+| `Feedback.swift` | the "Report a problem or idea" form: problem/idea, text, contact, optional log archive; posts JSON to `FEEDBACK_ENDPOINT`, email stays as the fallback |
+| `server/feedback/feedback.py`, `scripts/deploy-feedback.sh` | the feedback receiver on the personal Hetzner (container `dictor-feedback`, SQLite + archives in `/opt/dictor-feedback/data`); `list` / `show` / `status` read reports |
 | `StallWatchdog.swift` | stall watchdog on its own thread: logs a main-thread stall while it lasts and saves a `sample` of all stacks to ~/Library/Logs/Dictor-stalls (they go into the problem report) |
 | `AudioRouteLog.swift` | logs every default input/output and device-list change with name, transport, sample rate and channels, from its own queue |
 | `HotkeyTapThread.swift`, `HotkeyStallTool.swift` | the hotkey event tap on its own thread (decisions under a lock, actions queued to main), main-thread checkpoints for late-press logging, and the debug stall check |

@@ -72,6 +72,8 @@ enum DictorSelfTest {
             return runSuite("clipboard-paste-live", testClipboardPasteLive)
         case "corrections-cost":
             return runSuite("corrections-cost", testTranscriptCorrectionsCost)
+        case "feedback":
+            return runSuite("feedback", testFeedback)
         case "stall-watchdog":
             return runSuite("stall-watchdog", testStallWatchdog)
         case "hotkey-thread":
@@ -156,6 +158,7 @@ enum DictorSelfTest {
         try testAudioRouteChangeDecision()
         try testHotkeyTapThread()
         try testStallWatchdog()
+        try testFeedback()
         try testRecordingLifecycle()
         try testPowerStateRecoveryDecision()
         try testModelIntegrity()

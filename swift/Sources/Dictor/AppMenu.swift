@@ -262,7 +262,7 @@ extension DictorApp {
         saveDiagnostics.target = self
         sub.addItem(saveDiagnostics)
 
-        let reportProblem = NSMenuItem(title: t("Сообщить о проблеме…", "Report a Problem…"),
+        let reportProblem = NSMenuItem(title: t("Сообщить о проблеме или идее…", "Report a Problem or Idea…"),
                                        action: #selector(reportProblemClicked(_:)),
                                        keyEquivalent: "")
         reportProblem.target = self

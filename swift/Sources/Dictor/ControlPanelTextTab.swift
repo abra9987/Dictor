@@ -276,9 +276,9 @@ extension DictorControlPanelApp {
     }
 
     @objc func reportProblemFromPanel(_ sender: NSButton) {
-        ProblemReport.share(diagnostics: panelDiagnosticsText(),
-                            anchor: sender,
-                            language: settings.interfaceLanguage)
+        FeedbackWindowController.show(kind: .problem, language: settings.interfaceLanguage) { [weak self] in
+            self?.panelDiagnosticsText() ?? ""
+        }
     }
 
     /// Окно — отдельный процесс, полного отчёта службы у него нет. Зато есть

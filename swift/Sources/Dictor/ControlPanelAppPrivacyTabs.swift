@@ -122,12 +122,12 @@ extension DictorControlPanelApp {
                                  action: #selector(openServiceSectionFromPanel(_:))),
             style: .card
         ), SDRowView(
-            title: t("Сообщить о проблеме", "Report a problem"),
-            subtitle: t("Соберёт журнал и отчёты о сбоях в архив и откроет письмо. "
+            title: t("Сообщить о проблеме или идее", "Report a problem or an idea"),
+            subtitle: t("Опишите, что случилось или что улучшить, — по желанию с журналом. "
                         + "Ничего не уходит без вашего «Отправить»",
-                        "Packs the log and crash reports into an archive and opens an email. "
+                        "Describe what happened or what to improve, with the log if you like. "
                         + "Nothing leaves until you press Send"),
-            control: panelButton(t("Собрать архив…", "Build archive…"),
+            control: panelButton(t("Написать…", "Write…"),
                                  action: #selector(reportProblemFromPanel(_:))),
             style: .card
         )]))
