@@ -148,15 +148,15 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "а не про начало диктовки."),
     .init(property: "enterDelayMilliseconds",
           exposure: .settingsRow(tab: "text", title: "Задержка перед Enter",
-                                 toggleTest: false),
+                                 toggleTest: false, advanced: true),
           why: "Пара к «После вставки»: приглушена и не принимает нажатий, пока "
                + "Enter не выбран, и подписью объясняет своё условие."),
     .init(property: "pasteSuffix",
           exposure: .settingsRow(tab: "text", title: "После текста добавлять",
-                                 toggleTest: false),
+                                 toggleTest: false, advanced: true),
           why: "Хвост вставки — последний штрих того же результата."),
     .init(property: "smartInsertionEnabled",
-          exposure: .settingsRow(tab: "text", title: "Умная вставка", toggleTest: true),
+          exposure: .settingsRow(tab: "text", title: "Умная вставка", toggleTest: true, advanced: true),
           why: "Подгонка текста под место вставки стоит рядом с хвостом: пробел "
                + "перед текстом — зеркало пробела после него."),
     .init(property: "removeFillerWords",
@@ -169,7 +169,7 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "два места для одной настройки расходятся сначала подписью, "
                + "потом поведением."),
     .init(property: "latinTermRestorationsEnabled",
-          exposure: .settingsRow(tab: "text", title: "Названия латиницей", toggleTest: true),
+          exposure: .settingsRow(tab: "text", title: "Названия латиницей", toggleTest: true, advanced: true),
           why: "Второй встроенный набор — рядом с первым, тоже без дубля."),
     .init(property: "phoneticTermMatchingEnabled",
           exposure: .internalState,
@@ -177,7 +177,7 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "вместе с ним, а до тех пор оно включается только ключом."),
     .init(property: "transcriptCorrectionsSyncFile",
           exposure: .settingsRow(tab: "text", title: "Синхронизация файлом",
-                                 toggleTest: false),
+                                 toggleTest: false, advanced: true),
           why: "Файл синхронизации — свойство своего словаря, стоит рядом с ним."),
 
     // MARK: Бывшая вкладка «Вид» — теперь «Диктовка»: выбор индикатора и цвет на виду,

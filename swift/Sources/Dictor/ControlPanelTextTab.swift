@@ -5,6 +5,8 @@ extension DictorControlPanelApp {
 
     func addTextTabRows(to root: NSStackView, draft: ControlPanelSettingsDraft) {
         var insertedRows: [NSView] = []
+        // Тонкая настройка вставки — под «Дополнительно» (см. конец функции).
+        var tuningRows: [NSView] = []
 
         let completionPills = SDPills(options: [
             .init(title: t("Ничего", "Nothing"), value: DictationCompletionBehavior.insert.rawValue),
@@ -54,7 +56,7 @@ extension DictorControlPanelApp {
         )
         delayStepper.isEnabled = enterChosen
         delayRow.alphaValue = enterChosen ? 1 : 0.55
-        insertedRows.append(delayRow)
+        tuningRows.append(delayRow)
 
         // «After Pasting» из старого меню: что дописать после вставленного
         // текста. Пробел стоит по умолчанию, чтобы следующая диктовка не
@@ -68,7 +70,7 @@ extension DictorControlPanelApp {
             guard let suffix = PasteSuffix(rawValue: raw) else { return }
             self?.settings.pasteSuffix = suffix
         }
-        insertedRows.append(SDRowView(
+        tuningRows.append(SDRowView(
             title: t("После текста добавлять", "Append after the text"),
             subtitle: t("Чтобы следующая диктовка не склеилась с этой",
                         "So the next dictation doesn't run into this one"),
@@ -84,7 +86,7 @@ extension DictorControlPanelApp {
         smartToggle.onToggle = { [weak self] enabled in
             self?.settings.smartInsertionEnabled = enabled
         }
-        insertedRows.append(SDRowView(
+        tuningRows.append(SDRowView(
             title: t("Умная вставка", "Smart insertion"),
             subtitle: t("Продолжение фразы — со строчной и через пробел, "
                         + "реплика в мессенджере — без точки",
@@ -97,7 +99,14 @@ extension DictorControlPanelApp {
                                               rows: insertedRows))
 
         addTextCleanupGroup(to: root)
-        addTextDictionaryGroup(to: root)
+        addAdvancedSection(to: root, summary: t("Задержка Enter, пробел после текста, умная вставка, словарь",
+                                                "Enter delay, trailing space, smart insertion, dictionary")) {
+            root.addArrangedSubview(settingsGroup(t("Тонкая настройка вставки", "Insertion details"),
+                                                  rows: tuningRows))
+            root.addArrangedSubview(settingsGroup(t("Названия", "Names"),
+                                                  rows: [latinNamesRow()]))
+            addTextDictionaryGroup(to: root)
+        }
     }
 
 
@@ -149,6 +158,15 @@ extension DictorControlPanelApp {
             style: .card
         )
 
+        root.addArrangedSubview(settingsGroup(t("Чистится само", "Cleaned up automatically"),
+                                              rows: [fillerRow, spellingsRow]))
+    }
+
+    /// «Названия латиницей» — вторая половина исправления названий, нужна
+    /// реже первой: под «Дополнительно». Сливать с «Написанием названий» в
+    /// одну строку в 1.15 не стали — у кого ключи разные, слияние поменяло
+    /// бы поведение без его ведома.
+    private func latinNamesRow() -> NSView {
         let latinToggle = SDToggle()
         latinToggle.isOn = settings.latinTermRestorationsEnabled
         latinToggle.onToggle = { [weak self] enabled in
@@ -161,9 +179,7 @@ extension DictorControlPanelApp {
             control: latinToggle,
             style: .card
         )
-
-        root.addArrangedSubview(settingsGroup(t("Чистится само", "Cleaned up automatically"),
-                                              rows: [fillerRow, spellingsRow, latinRow]))
+        return latinRow
     }
 
     /// «Свой словарь» — настройки списка замен и явная дверь в сам список.
