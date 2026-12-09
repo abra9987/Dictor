@@ -43,11 +43,61 @@ extension DictorSelfTest {
             }
 
             var byTab: [String: [(title: String, toggleTest: Bool, property: String)]] = [:]
+            var advancedTitles: [String: Set<String>] = [:]
             for entry in SETTINGS_CATALOG {
-                if case .settingsRow(let tab, let title, let toggleTest) = entry.exposure {
+                if case .settingsRow(let tab, let title, let toggleTest, let advanced) = entry.exposure {
                     byTab[tab, default: []].append((title, toggleTest, entry.property))
+                    if advanced { advancedTitles[tab, default: []].insert(title) }
                 }
             }
+            let savedOpenAdvanced = DictorControlPanelApp.openAdvancedTabs
+            defer { DictorControlPanelApp.openAdvancedTabs = savedOpenAdvanced }
+
+            // «Дополнительно» свёрнуто: основные строки на виду, редкие
+            // спрятаны, а сама раскрывашка есть и принимает клик. Иначе
+            // строка из реестра оказалась бы за дверью без ручки.
+            DictorControlPanelApp.openAdvancedTabs = []
+            for (tab, expectations) in byTab.sorted(by: { $0.key < $1.key }) {
+                panel.settingsTab = tab
+                let view = panel.makeSettingsContentView()
+                view.frame = NSRect(x: 0, y: 0, width: width,
+                                    height: DictorControlPanelApp.settingsContentHeight(
+                                        for: view, width: width))
+                view.layoutSubtreeIfNeeded()
+                let shown = Set(rows(in: view).map(\.rowTitle))
+                let hidden = advancedTitles[tab] ?? []
+                for expectation in expectations {
+                    try expect(shown.contains(expectation.title),
+                               equals: !hidden.contains(expectation.title),
+                               "\(expectation.property): row «\(expectation.title)» in the \(tab) "
+                               + (hidden.contains(expectation.title)
+                                  ? "tab must hide under «Дополнительно» until it is opened"
+                                  : "tab must be visible without opening «Дополнительно»"))
+                }
+                @MainActor
+                func disclosure(in v: NSView) -> SDDisclosureRow? {
+                    if let row = v as? SDDisclosureRow { return row }
+                    for sub in v.subviews { if let found = disclosure(in: sub) { return found } }
+                    return nil
+                }
+                let row = disclosure(in: view)
+                try expect(row != nil, equals: !hidden.isEmpty,
+                           "the \(tab) tab must show «Дополнительно» exactly when it hides rows")
+                if let button = row?.button {
+                    let centre = button.convert(NSPoint(x: button.bounds.midX,
+                                                        y: button.bounds.midY), to: view)
+                    let hit = view.hitTest(centre)
+                    try expect(hit === button || (hit?.isDescendant(of: button) ?? false),
+                               equals: true,
+                               "a click on «Дополнительно» in the \(tab) tab lands on "
+                               + (hit.map { "\(type(of: $0))" } ?? "nothing"))
+                    let receiver = button.target as? NSObject
+                    try expect(button.action.map { receiver?.responds(to: $0) == true } ?? false,
+                               equals: true, "«Дополнительно» in the \(tab) tab has no receiver")
+                }
+            }
+            // Дальше — достижимость каждой строки, с раскрытым «Дополнительно».
+            DictorControlPanelApp.openAdvancedTabs = Set(SETTINGS_TABS.map(\.id))
 
             // Вкладка из реестра обязана существовать. Без этой проверки
             // запись с чужим идентификатором молча получала бы вкладку по

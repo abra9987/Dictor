@@ -25,8 +25,23 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
                           defer: false)
     window.colorSpace = .sRGB
     var exported = 0
+    // Каждая вкладка — свёрнутой, а где есть «Дополнительно», ещё и
+    // раскрытой: спрятанные строки тоже кто-то будет читать.
+    let savedOpenAdvanced = DictorControlPanelApp.openAdvancedTabs
+    defer { DictorControlPanelApp.openAdvancedTabs = savedOpenAdvanced }
+    var frames: [(tab: String, name: String, advanced: Bool)] = []
     for tab in SETTINGS_TABS.map(\.id) {
-        panel.settingsTab = tab
+        frames.append((tab, tab, false))
+        let hasAdvanced = SETTINGS_CATALOG.contains {
+            if case .settingsRow(tab, _, _, true) = $0.exposure { return true }
+            return false
+        }
+        if hasAdvanced { frames.append((tab, tab + "-advanced", true)) }
+    }
+    for frame in frames {
+        let tab = frame.name
+        panel.settingsTab = frame.tab
+        DictorControlPanelApp.openAdvancedTabs = frame.advanced ? [frame.tab] : []
         for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                          ("dark", NSAppearance.Name.darkAqua)] {
             window.appearance = NSAppearance(named: appearanceName)

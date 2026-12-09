@@ -62,7 +62,12 @@ enum SettingsExposure {
     /// строит вкладку и находит строку по нему. `toggleTest: true` — контрол
     /// является тумблером без побочных эффектов, и тест кликает по нему,
     /// сверяя, что значение в Settings действительно перещёлкнулось.
-    case settingsRow(tab: String, title: String, toggleTest: Bool)
+    ///
+    /// `advanced: true` — строка живёт под «Дополнительно» в конце вкладки:
+    /// нужна редко, но удалять её значит делать приложение «деревянным».
+    /// Самотест требует, чтобы свёрнутая вкладка её прятала, а раскрытая —
+    /// показывала.
+    case settingsRow(tab: String, title: String, toggleTest: Bool, advanced: Bool = false)
     /// Показана в другом месте окна — вне вкладок настроек. Самотест вкладок
     /// её не строит; место названо, чтобы читатель знал, куда смотреть.
     case elsewhere(place: String)
@@ -100,17 +105,19 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
           why: "Режим — свойство той же клавиши, что настраивается строкой выше."),
     .init(property: "alternateCompletionEnabled",
           exposure: .settingsRow(tab: "dictation", title: "Отдельное сочетание для завершения",
-                                 toggleTest: false),
+                                 toggleTest: false, advanced: true),
           why: "Тумблер второго сочетания; идёт через черновик с валидацией "
-               + "конфликтов, поэтому кликом в тесте не переключается."),
+               + "конфликтов, поэтому кликом в тесте не переключается. Под "
+               + "«Дополнительно»: второе сочетание нужно немногим, а на виду "
+               + "оно путало с главным."),
     .init(property: "enterHotkeyKeycode",
           exposure: .settingsRow(tab: "dictation", title: "Сочетание завершения",
-                                 toggleTest: false),
+                                 toggleTest: false, advanced: true),
           why: "Вложенная строка под своим тумблером: выключенное сочетание мертво, "
                + "и показывать его в общем потоке не за чем."),
     .init(property: "enterHotkeyModifiers",
           exposure: .settingsRow(tab: "dictation", title: "Сочетание завершения",
-                                 toggleTest: false),
+                                 toggleTest: false, advanced: true),
           why: "Вторая половина сочетания завершения — одна строка на пару ключей."),
     .init(property: "configuredEnterHotkey",
           exposure: .internalState,

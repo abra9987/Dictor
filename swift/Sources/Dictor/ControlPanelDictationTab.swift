@@ -39,36 +39,6 @@ extension DictorControlPanelApp {
             style: .card
         ))
 
-        // Тумблер существовал только как ключ в настройках: выключить
-        // альтернативное завершение из интерфейса было нельзя вовсе.
-        let altToggle = SDToggle()
-        altToggle.isOn = draft.alternateCompletionEnabled
-        altToggle.onToggle = { [weak self] enabled in
-            guard let self else { return }
-            var draft = self.settingsDraft ?? ControlPanelSettingsDraft(settings: self.settings)
-            draft.alternateCompletionEnabled = enabled
-            self.settingsDraft = draft
-            self.hotkeyNotice = self.settingsValidationMessage(draft)
-            self.scheduleSettingsApply(after: 0.15)
-            self.refreshAfterToggle()
-        }
-        startRows.append(SDRowView(
-            title: t("Отдельное сочетание для завершения", "Separate finish shortcut"),
-            subtitle: t("Второе сочетание завершает диктовку противоположным действием",
-                        "A second shortcut finishes dictation with the opposite action"),
-            control: altToggle,
-            style: .card
-        ))
-        // Сочетание — условие тумблера над ним, а не самостоятельная строка:
-        // вложенность видна отступом, и объяснять её словами не приходится.
-        if draft.alternateCompletionEnabled {
-            startRows.append(SDRowView(
-                title: t("Сочетание завершения", "Finish shortcut"),
-                control: hotkeyControl(shortcut: draft.alternateCompletionHotkey,
-                                       kind: .alternateCompletion),
-                style: .cardNested
-            ))
-        }
         root.addArrangedSubview(settingsGroup(t("Как начать", "How it starts"), rows: startRows))
 
         var inputRows: [NSView] = []
@@ -174,6 +144,42 @@ extension DictorControlPanelApp {
         root.addArrangedSubview(settingsFootnote(
             t("Микрофон и алфавит вывода продублированы в панели меню-бара. Это осознанный дубль: их меняют в момент диктовки, а не в момент настройки.",
               "The microphone and the output script are also in the menu-bar panel. That duplicate is deliberate: they get changed while dictating, not while configuring.")))
+        // Редкое — под «Дополнительно» в конце вкладки (SettingsAdvanced.swift).
+        addAdvancedSection(to: root, summary: t("Второе сочетание для завершения",
+                                                "A second shortcut to finish")) {
+            var advancedRows: [NSView] = []
+            // Тумблер существовал только как ключ в настройках: выключить
+            // альтернативное завершение из интерфейса было нельзя вовсе.
+            let altToggle = SDToggle()
+            altToggle.isOn = draft.alternateCompletionEnabled
+            altToggle.onToggle = { [weak self] enabled in
+                guard let self else { return }
+                var draft = self.settingsDraft ?? ControlPanelSettingsDraft(settings: self.settings)
+                draft.alternateCompletionEnabled = enabled
+                self.settingsDraft = draft
+                self.hotkeyNotice = self.settingsValidationMessage(draft)
+                self.scheduleSettingsApply(after: 0.15)
+                self.refreshAfterToggle()
+            }
+            advancedRows.append(SDRowView(
+                title: t("Отдельное сочетание для завершения", "Separate finish shortcut"),
+                subtitle: t("Второе сочетание завершает диктовку противоположным действием",
+                            "A second shortcut finishes dictation with the opposite action"),
+                control: altToggle,
+                style: .card
+            ))
+            // Сочетание — условие тумблера над ним, а не самостоятельная строка:
+            // вложенность видна отступом, и объяснять её словами не приходится.
+            if draft.alternateCompletionEnabled {
+                advancedRows.append(SDRowView(
+                    title: t("Сочетание завершения", "Finish shortcut"),
+                    control: hotkeyControl(shortcut: draft.alternateCompletionHotkey,
+                                           kind: .alternateCompletion),
+                    style: .cardNested
+                ))
+            }
+            root.addArrangedSubview(settingsGroup(t("Завершение", "Finishing"), rows: advancedRows))
+        }
     }
 
     /// Сноска под группами: точка-маркер и приглушённый текст. Место для
