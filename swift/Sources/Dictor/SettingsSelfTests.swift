@@ -166,6 +166,14 @@ extension DictorSelfTest {
                            "the \(tab) tab exploded to \(height) pt — nobody scrolls that")
 
                 let tabRows = rows(in: view)
+                // Тест находит строку по заголовку, первой попавшейся. Две
+                // строки с одним заголовком (а при слиянии вкладок это
+                // легко) — и проверялась бы не та, а вторая молча уходила
+                // из-под надзора.
+                let titles = tabRows.map(\.rowTitle)
+                let duplicates = Set(titles.filter { title in titles.filter { $0 == title }.count > 1 })
+                try expect(duplicates.isEmpty, equals: true,
+                           "the \(tab) tab has rows with the same title: \(duplicates.sorted())")
                 for expectation in expectations {
                     guard let row = tabRows.first(where: { $0.rowTitle == expectation.title })
                     else {
