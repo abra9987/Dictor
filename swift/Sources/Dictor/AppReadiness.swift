@@ -97,7 +97,17 @@ extension DictorApp {
         let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")
         let onDisk = NSDictionary(contentsOf: plist)?["CFBundleVersion"] as? String
         guard agentShouldRestartForBuildOnDisk(running: currentBundleBuild(), onDisk: onDisk),
-              getppid() == 1 else { return }
+              getppid() == 1 else {
+            pendingBuildOnDisk = nil
+            return
+        }
+        // Копирование из Finder может быть ещё в середине: перезапуск — только
+        // когда та же новая сборка видна две проверки подряд (30 с).
+        guard pendingBuildOnDisk == onDisk else {
+            pendingBuildOnDisk = onDisk
+            log("agent: build \(onDisk ?? "?") appeared on disk; restarting on the next check if it stays")
+            return
+        }
         log("agent: running build \(currentBundleBuild()), but the app on disk is build \(onDisk ?? "?"); restarting the service")
         DictorAgentService.restartViaLaunchd()
     }

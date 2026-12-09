@@ -199,6 +199,8 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// Смена входа/выхода и списка аудиоустройств — строками в лог.
     let audioRouteLog = AudioRouteLog()
     var lastBuildOnDiskCheckAt: TimeInterval = 0
+    /// Другая сборка, замеченная на диске в прошлую проверку.
+    var pendingBuildOnDisk: String?
     /// Что служба видела в настройках в прошлый тик. Нужны, чтобы отличать
     /// «человек поменял в окне» от «ничего не изменилось»: без сравнения
     /// перезапуск аудиовхода случался бы раз в секунду.
