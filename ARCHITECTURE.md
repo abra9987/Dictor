@@ -115,7 +115,7 @@ this exists to prevent.
 
 The window says which model is actually transcribing. "Ready" stays "ready" —
 nothing is asked of the person — but the second line and the model card in
-the Service tab name the previous model and the state of the download.
+the Status and diagnostics page name the previous model and the state of the download.
 
 At the next model change `current` becomes `previous` and the model two
 versions back stops being a fallback.
