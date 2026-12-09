@@ -29,14 +29,41 @@ extension DictorControlPanelApp {
     }
 
     @objc func advancedDisclosureClicked(_ sender: NSButton) {
-        if Self.openAdvancedTabs.contains(settingsTab) {
-            Self.openAdvancedTabs.remove(settingsTab)
-        } else {
+        let opening = !Self.openAdvancedTabs.contains(settingsTab)
+        if opening {
             Self.openAdvancedTabs.insert(settingsTab)
+        } else {
+            Self.openAdvancedTabs.remove(settingsTab)
         }
         // Прокрутку вкладки пересборка сохраняет: раскрытие внизу не
         // отбрасывает человека к первой строке.
         refresh(force: true)
+        if opening { revealAdvancedSection() }
+    }
+
+    /// Раскрывашка стоит в самом низу вкладки, и открытые строки ложились
+    /// под край окна: менялся только шеврон, и казалось, что клик не
+    /// сработал. Поэтому после раскрытия вкладка доезжает до них сама —
+    /// ровно настолько, чтобы раскрывашка и строки под ней были на экране.
+    func revealAdvancedSection() {
+        guard let window, let scroll = settingsScrollView(in: window),
+              let document = scroll.documentView else { return }
+        window.contentView?.layoutSubtreeIfNeeded()
+        func disclosure(in view: NSView) -> SDDisclosureRow? {
+            if let row = view as? SDDisclosureRow { return row }
+            for child in view.subviews {
+                if let found = disclosure(in: child) { return found }
+            }
+            return nil
+        }
+        guard let row = disclosure(in: document) else { return }
+        let top = row.convert(row.bounds, to: document).minY - 12
+        let visible = scroll.contentView.bounds.height
+        let target = NSRect(x: 0, y: max(0, top),
+                            width: document.bounds.width,
+                            height: min(visible, document.bounds.height - max(0, top)))
+        document.scrollToVisible(target)
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 }
 

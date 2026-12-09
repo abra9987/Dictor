@@ -325,6 +325,38 @@ extension DictorSelfTest {
             let reset = scrollPanel.settingsScrollView(in: scrollWindow)?
                 .contentView.bounds.origin.y ?? -1
             try expect(reset, equals: 0, "another tab must open from its first row")
+
+            // Раскрытие «Дополнительно» внизу вкладки доезжает до открытых
+            // строк: иначе они ложились под край окна, и менялся один шеврон.
+            DictorControlPanelApp.openAdvancedTabs = []
+            scrollPanel.settingsTab = "dictation"
+            scrollPanel.refresh(force: true)
+            scrollWindow.contentView?.layoutSubtreeIfNeeded()
+            @MainActor
+            func firstView<T: NSView>(_ type: T.Type, in v: NSView,
+                                      where match: (T) -> Bool = { _ in true }) -> T? {
+                if let hit = v as? T, match(hit) { return hit }
+                for sub in v.subviews {
+                    if let found = firstView(type, in: sub, where: match) { return found }
+                }
+                return nil
+            }
+            guard let root = scrollWindow.contentView,
+                  let opener = firstView(SDDisclosureRow.self, in: root) else {
+                throw SelfTestFailure.failed("«Дополнительно» is missing from the dictation tab")
+            }
+            scrollPanel.advancedDisclosureClicked(opener.button)
+            // Пересборка заменила contentView окна: искать — в новом.
+            guard let openedRoot = scrollWindow.contentView,
+                  let openedScroll = scrollPanel.settingsScrollView(in: scrollWindow),
+                  let openedRow = firstView(SDRowView.self, in: openedRoot, where: {
+                      $0.rowTitle == "Отдельное сочетание для завершения"
+                  }) else {
+                throw SelfTestFailure.failed("opening «Дополнительно» showed no advanced rows")
+            }
+            let rowFrame = openedRow.convert(openedRow.bounds, to: openedScroll.contentView)
+            try expect(openedScroll.contentView.bounds.contains(rowFrame), equals: true,
+                       "opening «Дополнительно» left its rows below the window edge")
             scrollPanel.window = nil
         }
     }

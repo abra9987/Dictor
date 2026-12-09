@@ -56,6 +56,8 @@ final class DictorQuickPanel: NSPanel {
     /// и нажимал.
     var showsUpToDate = false
     var upToDateWorkItem: DispatchWorkItem?
+    /// Пересборка, отложенная до конца хода тумблера (см. apply(state:)).
+    private var pendingRebuild: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
     /// Стекло создаётся один раз: панель пересобирается на каждое изменение
     /// состояния, и новое размытие при каждой пересборке мигало бы.
@@ -133,6 +135,22 @@ final class DictorQuickPanel: NSPanel {
 
     func apply(state: QuickPanelState) {
         self.state = state
+        pendingRebuild?.cancel()
+        pendingRebuild = nil
+        // Клик по тумблеру паузы приходит сюда синхронно, из его же onToggle:
+        // мгновенная пересборка подменяла тумблер на полпути, и ход снова
+        // превращался в щелчок. Новое состояние уже записано — показываем
+        // его, когда ручка доедет.
+        if SDToggle.movingKnobs > 0 {
+            let rebuild = DispatchWorkItem { [weak self] in
+                self?.pendingRebuild = nil
+                self?.rebuildContent()
+            }
+            pendingRebuild = rebuild
+            DispatchQueue.main.asyncAfter(deadline: .now() + SDToggle.knobDuration,
+                                          execute: rebuild)
+            return
+        }
         rebuildContent()
     }
 

@@ -335,11 +335,16 @@ extension DictorControlPanelApp {
     func setDictationAutostart(_ enabled: Bool) {
         settings.agentEnabled = enabled
         _ = settings.refreshFromDisk()
+        // Зовётся только тумблером «Запускать диктовку в фоне»: обе ветки
+        // перестраивают окно, поэтому — после хода ручки, иначе тумблер
+        // подменялся на полпути (запуск службы на 0,18 с позже не заметен).
         if enabled {
-            beginServiceOperation(.starting)
+            DispatchQueue.main.asyncAfter(deadline: .now() + SDToggle.knobDuration) { [weak self] in
+                self?.beginServiceOperation(.starting)
+            }
         } else {
             DictorAgentService.disableAutostart()
-            refresh(force: true)
+            refreshAfterToggle()
         }
     }
 }

@@ -66,7 +66,7 @@ extension DictorControlPanelApp {
             // Только что изменённое обязано быть видно сразу, а не через
             // срок годности прошлого ответа.
             self.loginItemStatusReading = nil
-            self.refresh(force: true)
+            self.refreshAfterToggle()
         }
         let loginSubtitle = loginItemStatus == .requiresApproval
             ? t("Ждёт одобрения: Системные настройки → Основные → Объекты входа",
