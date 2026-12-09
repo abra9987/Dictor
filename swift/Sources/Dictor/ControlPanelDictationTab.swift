@@ -50,7 +50,7 @@ extension DictorControlPanelApp {
             self.settingsDraft = draft
             self.hotkeyNotice = self.settingsValidationMessage(draft)
             self.scheduleSettingsApply(after: 0.15)
-            self.refresh(force: true)
+            self.refreshAfterToggle()
         }
         startRows.append(SDRowView(
             title: t("Отдельное сочетание для завершения", "Separate finish shortcut"),

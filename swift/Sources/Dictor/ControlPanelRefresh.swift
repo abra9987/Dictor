@@ -25,6 +25,7 @@ extension DictorControlPanelApp {
         // забытое выделение заморозило бы счётчики и список навсегда.
         if !force, window.isKeyWindow,
            historyDetailTranscriptView?.hasSelection == true { return }
+        if !force, SDToggle.movingKnobs > 0 { return }
         _ = settings.refreshFromDisk()
         if onboardingFlow != nil {
             applyOnboarding()
@@ -37,11 +38,75 @@ extension DictorControlPanelApp {
         // приходится снимать до замены и возвращать после.
         let focusState = capturedSearchFocusState(in: window)
         let historyScroll = capturedHistoryScroll()
+        let settingsScroll = capturedSettingsScroll(in: window)
         // Главное окно по макету 6a: сайдбар + раздел, включая настройки.
         window.title = "Dictor"
         window.contentView = makeMainWindowView()
         restoreSearchFocus(focusState, in: window)
         restoreHistoryScroll(historyScroll, in: window)
+        restoreSettingsScroll(settingsScroll, in: window)
+    }
+
+    /// Пересборка после тумблера — когда ручка уже доехала. Вид меняется
+    /// целиком, и мгновенная пересборка обрывала ход на полпути: тумблер
+    /// снова «щёлкал», а не ездил.
+    func refreshAfterToggle() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + SDToggle.knobDuration) { [weak self] in
+            self?.refresh(force: true)
+        }
+    }
+
+    // MARK: - Прокрутка настроек
+
+    /// Метка скролла вкладок настроек: по ней пересборка находит его до и
+    /// после замены вида. Без этого любой тумблер, который перестраивает
+    /// окно (свет, второе сочетание, история), отбрасывал прокрутку наверх —
+    /// человек терял строку, которую только что переключил. Вкладка вписана
+    /// в метку: к пересборке settingsTab уже новый, а прокрутка принадлежит
+    /// той вкладке, что была на экране.
+    static let settingsScrollPrefix = "dictor.settings.scroll:"
+
+    static func settingsScrollIdentifier(tab: String) -> NSUserInterfaceItemIdentifier {
+        NSUserInterfaceItemIdentifier(settingsScrollPrefix + tab)
+    }
+
+    private struct SettingsScrollState {
+        let tab: String
+        let offset: CGFloat
+    }
+
+    func settingsScrollView(in window: NSWindow) -> NSScrollView? {
+        func find(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView,
+               scroll.identifier?.rawValue.hasPrefix(Self.settingsScrollPrefix) == true {
+                return scroll
+            }
+            for child in view.subviews {
+                if let found = find(child) { return found }
+            }
+            return nil
+        }
+        return window.contentView.flatMap(find)
+    }
+
+    private func capturedSettingsScroll(in window: NSWindow) -> SettingsScrollState? {
+        guard mainSection == .settings,
+              let scroll = settingsScrollView(in: window) else { return nil }
+        let tab = String(scroll.identifier?.rawValue
+            .dropFirst(Self.settingsScrollPrefix.count) ?? "")
+        return SettingsScrollState(tab: tab, offset: scroll.contentView.bounds.origin.y)
+    }
+
+    private func restoreSettingsScroll(_ state: SettingsScrollState?, in window: NSWindow) {
+        // Другая вкладка — другой список: её открывают с начала.
+        guard let state, state.offset > 0, state.tab == settingsTab,
+              mainSection == .settings,
+              let scroll = settingsScrollView(in: window) else { return }
+        window.contentView?.layoutSubtreeIfNeeded()
+        let maxOffset = max(0, (scroll.documentView?.frame.height ?? 0)
+                               - scroll.contentView.bounds.height)
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: min(state.offset, maxOffset)))
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// Запрос и фильтр вместе определяют, какой список показан.

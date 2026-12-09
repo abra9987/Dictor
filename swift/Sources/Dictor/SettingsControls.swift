@@ -150,6 +150,10 @@ final class SDToggle: NSControl {
     /// Как у системного NSSwitch: короче — снова «щелчок», длиннее — тумблер
     /// не успевает за быстрыми кликами.
     static let knobDuration: CFTimeInterval = 0.18
+    /// Сколько ручек сейчас в пути. Фоновая пересборка окна (таймер 0,75 с
+    /// ловит изменённую настройку) ждёт, пока он не обнулится, — иначе она
+    /// подменяла тумблер на полпути, и ход превращался обратно в щелчок.
+    private(set) static var movingKnobs = 0
 
     override var intrinsicContentSize: NSSize { NSSize(width: 36, height: 22) }
 
@@ -211,11 +215,17 @@ final class SDToggle: NSControl {
         }
         knobFrom = knobProgress
         knobStartedAt = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stepKnob() }
+        // Сильная ссылка нарочно: ход длится 0,18 с и всегда кончается
+        // finishKnob (доехала, ушла из окна, новый клик), который гасит
+        // таймер. Со слабой ссылкой тумблер, исчезнувший вместе со старым
+        // видом, оставлял бы таймер тикать вхолостую, а счётчик ручек в
+        // пути — больше нуля навсегда, и окно перестало бы обновляться.
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
+            MainActor.assumeIsolated { self.stepKnob() }
         }
         RunLoop.main.add(timer, forMode: .common)
         knobTimer = timer
+        Self.movingKnobs += 1
     }
 
     private func stepKnob() {
@@ -235,8 +245,10 @@ final class SDToggle: NSControl {
     }
 
     private func stopKnobAnimation() {
-        knobTimer?.invalidate()
+        guard let timer = knobTimer else { return }
+        timer.invalidate()
         knobTimer = nil
+        Self.movingKnobs -= 1
     }
 }
 

@@ -234,10 +234,48 @@ extension DictorSelfTest {
             RunLoop.main.run(until: Date().addingTimeInterval(SDToggle.knobDuration + 0.25))
             try expect(toggle.knobProgress, equals: 1,
                        "the knob did not settle in the on position")
+            try expect(SDToggle.movingKnobs, equals: 0,
+                       "a settled knob is still counted as moving")
             toggle.isOn = false
             try expect(toggle.knobProgress, equals: 0,
                        "a programmatic change must move the knob at once")
+            // Пересборка окна уносит тумблер посреди хода: счётчик ручек в
+            // пути обязан вернуться к нулю, иначе окно больше не обновится.
+            toggle.mouseDown(with: press)
             toggle.removeFromSuperview()
+            try expect(SDToggle.movingKnobs, equals: 0,
+                       "a toggle removed mid-slide left the moving-knob counter raised")
+            try expect(toggle.knobProgress, equals: 1,
+                       "a toggle removed mid-slide must land in its new position")
+
+            // Пересборка окна (тумблер света, второе сочетание, история)
+            // держит прокрутку вкладки: раньше она отбрасывала человека к
+            // первой строке. Другая вкладка открывается с начала.
+            let scrollWindow = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000),
+                                                            size: MAIN_WINDOW_SIZE),
+                                        styleMask: [.titled, .fullSizeContentView],
+                                        backing: .buffered, defer: false)
+            let scrollPanel = DictorControlPanelApp()
+            scrollPanel.window = scrollWindow
+            scrollPanel.mainSection = .settings
+            scrollPanel.settingsTab = "look"
+            scrollPanel.refresh(force: true)
+            scrollWindow.contentView?.layoutSubtreeIfNeeded()
+            guard let scroll = scrollPanel.settingsScrollView(in: scrollWindow) else {
+                throw SelfTestFailure.failed("the settings scroll view is not tagged")
+            }
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: 120))
+            scrollPanel.refresh(force: true)
+            let kept = scrollPanel.settingsScrollView(in: scrollWindow)?
+                .contentView.bounds.origin.y ?? -1
+            try expect(kept, equals: 120, "a rebuild threw the settings scroll back to the top")
+            scrollPanel.settingsTab = "text"
+            scrollPanel.refresh(force: true)
+            scrollWindow.contentView?.layoutSubtreeIfNeeded()
+            let reset = scrollPanel.settingsScrollView(in: scrollWindow)?
+                .contentView.bounds.origin.y ?? -1
+            try expect(reset, equals: 0, "another tab must open from its first row")
+            scrollPanel.window = nil
         }
     }
 }

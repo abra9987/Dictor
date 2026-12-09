@@ -22,7 +22,7 @@ extension DictorControlPanelApp {
         hudToggle.onToggle = { [weak self] enabled in
             self?.settings.showRecordingWaveform = enabled
             // Режим «Как показывать запись» выводится из тумблеров — перерисовать.
-            self?.refresh(force: true)
+            self?.refreshAfterToggle()
         }
         let showRow = SDRowView(
             title: t("Показывать капсулу", "Show the capsule"),

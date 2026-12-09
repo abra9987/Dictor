@@ -95,7 +95,7 @@ extension DictorControlPanelApp {
             guard let self else { return }
             self.settings.checkForUpdates = enabled
             log("update checks \(enabled ? "enabled" : "disabled") from settings")
-            self.refresh(force: true)
+            self.refreshAfterToggle()
         }
         let updatesRow = SDRowView(
             title: t("Проверять обновления", "Check for updates"),
@@ -175,7 +175,7 @@ extension DictorControlPanelApp {
         historyToggle.onToggle = { [weak self] isOn in
             guard let self else { return }
             self.settings.recentTranscriptLimit = isOn ? self.settings.preferredRecentTranscriptLimit : .off
-            self.refresh(force: true)
+            self.refreshAfterToggle()
         }
         // Подпись обещала «стереть» — а выключение только останавливает
         // запись новых текстов; стирает кнопка ниже. И «больше не

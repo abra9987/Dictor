@@ -201,6 +201,7 @@ extension DictorControlPanelApp {
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsetsZero
         scroll.documentView = documentView
+        scroll.identifier = Self.settingsScrollIdentifier(tab: settingsTab)
         scroll.translatesAutoresizingMaskIntoConstraints = false
         documentView.widthAnchor.constraint(equalTo: scroll.widthAnchor).isActive = true
 

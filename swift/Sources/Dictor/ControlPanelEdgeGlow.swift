@@ -10,7 +10,7 @@ extension DictorControlPanelApp {
         toggle.isOn = settings.edgeGlowEnabled
         toggle.onToggle = { [weak self] enabled in
             self?.settings.edgeGlowEnabled = enabled
-            self?.refresh(force: true)
+            self?.refreshAfterToggle()
         }
         let showRow = SDRowView(
             title: t("Свет по краям экрана", "Glow around the screen edges"),
@@ -55,7 +55,7 @@ extension DictorControlPanelApp {
         ghostToggle.isOn = settings.ghostTextEnabled
         ghostToggle.onToggle = { [weak self] enabled in
             self?.settings.ghostTextEnabled = enabled
-            self?.refresh(force: true)
+            self?.refreshAfterToggle()
         }
         let ghostRow = SDRowView(
             title: t("Текст у курсора", "Text at the cursor"),
