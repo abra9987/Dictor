@@ -40,6 +40,9 @@ extension DictorControlPanelApp {
         ))
 
         root.addArrangedSubview(settingsGroup(t("Как начать", "How it starts"), rows: startRows))
+        // Бывшая вкладка «Вид»: как видна запись — главный выбор, остальное
+        // о капсуле и свете — под «Дополнительно» ниже.
+        addRecordingIndicatorGroup(to: root)
 
         var inputRows: [NSView] = []
 
@@ -74,35 +77,6 @@ extension DictorControlPanelApp {
             title: t("Микрофон", "Microphone"),
             subtitle: microphoneSubtitle,
             control: SDFieldButton(popup: microphonePopup),
-            style: .card
-        ))
-
-        // Полный список языков раньше жил только в меню по правому клику.
-        // Подписи ведут с алфавита: настройка ограничивает алфавит вывода,
-        // и «Кириллица» для английской речи означает «инглиш по-русски».
-        let languagePopup = NSPopUpButton()
-        for option in dictationLanguageMenuOrder() {
-            if option == dictationLanguageMenuOrder().dropFirst(3).first {
-                languagePopup.menu?.addItem(.separator())
-            }
-            languagePopup.addItem(withTitle: dictationLanguageMenuTitle(
-                option, interfaceLanguage: language))
-            languagePopup.lastItem?.representedObject = option.rawValue
-        }
-        if let index = languagePopup.itemArray.firstIndex(where: {
-            ($0.representedObject as? String) == settings.dictationLanguage.rawValue
-        }) {
-            languagePopup.selectItem(at: index)
-        }
-        languagePopup.target = self
-        languagePopup.action = #selector(selectDictationLanguageFromPanel(_:))
-        inputRows.append(SDRowView(
-            title: t("Алфавит вывода", "Output script"),
-            subtitle: t("Авто — смешанная речь. Кириллица — английские слова "
-                        + "запишутся по-русски",
-                        "Auto handles mixed speech. Cyrillic makes English words "
-                        + "come out in Russian letters"),
-            control: SDFieldButton(popup: languagePopup),
             style: .card
         ))
 
@@ -141,12 +115,42 @@ extension DictorControlPanelApp {
                 - MAIN_WINDOW_SIDEBAR_WIDTH - 100
             root.addArrangedSubview(noticeLabel)
         }
-        root.addArrangedSubview(settingsFootnote(
-            t("Микрофон и алфавит вывода продублированы в панели меню-бара. Это осознанный дубль: их меняют в момент диктовки, а не в момент настройки.",
-              "The microphone and the output script are also in the menu-bar panel. That duplicate is deliberate: they get changed while dictating, not while configuring.")))
         // Редкое — под «Дополнительно» в конце вкладки (SettingsAdvanced.swift).
-        addAdvancedSection(to: root, summary: t("Второе сочетание для завершения",
-                                                "A second shortcut to finish")) {
+        addAdvancedSection(to: root, summary: t("Алфавит, второе сочетание, капсула, свет",
+                                                "Script, second shortcut, capsule, glow")) {
+            // Алфавит — в панели меню-бара три частых, здесь полный список.
+            var scriptRows: [NSView] = []
+            // Полный список языков раньше жил только в меню по правому клику.
+            // Подписи ведут с алфавита: настройка ограничивает алфавит вывода,
+            // и «Кириллица» для английской речи означает «инглиш по-русски».
+            let languagePopup = NSPopUpButton()
+            for option in dictationLanguageMenuOrder() {
+                if option == dictationLanguageMenuOrder().dropFirst(3).first {
+                    languagePopup.menu?.addItem(.separator())
+                }
+                languagePopup.addItem(withTitle: dictationLanguageMenuTitle(
+                    option, interfaceLanguage: language))
+                languagePopup.lastItem?.representedObject = option.rawValue
+            }
+            if let index = languagePopup.itemArray.firstIndex(where: {
+                ($0.representedObject as? String) == settings.dictationLanguage.rawValue
+            }) {
+                languagePopup.selectItem(at: index)
+            }
+            languagePopup.target = self
+            languagePopup.action = #selector(selectDictationLanguageFromPanel(_:))
+            scriptRows.append(SDRowView(
+                title: t("Алфавит вывода", "Output script"),
+                subtitle: t("Авто — смешанная речь. Кириллица — английские слова "
+                            + "запишутся по-русски",
+                            "Auto handles mixed speech. Cyrillic makes English words "
+                            + "come out in Russian letters"),
+                control: SDFieldButton(popup: languagePopup),
+                style: .card
+            ))
+            root.addArrangedSubview(settingsGroup(t("Распознавание", "Recognition"),
+                                                  rows: scriptRows))
+
             var advancedRows: [NSView] = []
             // Тумблер существовал только как ключ в настройках: выключить
             // альтернативное завершение из интерфейса было нельзя вовсе.
@@ -179,6 +183,7 @@ extension DictorControlPanelApp {
                 ))
             }
             root.addArrangedSubview(settingsGroup(t("Завершение", "Finishing"), rows: advancedRows))
+            addIndicatorDetailRows(to: root)
         }
     }
 

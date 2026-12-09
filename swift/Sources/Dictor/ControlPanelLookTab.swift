@@ -1,10 +1,13 @@
 import AppKit
 
 extension DictorControlPanelApp {
-    // MARK: Вкладка «Вид» — что видно на экране
+    // MARK: Капсула, свет и плавающая капсула — «Дополнительно» во «Диктовке»
+    //
+    // Раньше это была вкладка «Вид». Главный выбор («Как показывать запись»
+    // и цвет) стоит на виду во «Диктовке», а подробности каждого индикатора
+    // живут здесь — под «Дополнительно» той же вкладки.
 
-    func addLookTabRows(to root: NSStackView, draft: ControlPanelSettingsDraft) {
-        addRecordingIndicatorModeRow(to: root)
+    func addIndicatorDetailRows(to root: NSStackView) {
         // Главный шов старой раскладки: капсула записи была разорвана между
         // «Внешним видом» (тумблер, фон, цвет) и «Продвинутыми» (размер,
         // положение). Пять настроек одного объекта теперь стоят вместе, под
@@ -167,6 +170,13 @@ extension DictorControlPanelApp {
             style: .card
         )
 
+        root.addArrangedSubview(settingsGroup(t("На рабочем столе", "On the desktop"),
+                                              rows: [floatingRow]))
+    }
+
+    /// Значок в Dock — про само приложение, а не про запись: живёт во
+    /// вкладке «Общее» (бывшее «Приложение»).
+    func dockIconRow() -> NSView {
         // Настройка существовала всегда, но shouldShowDockIcon жёстко
         // возвращал false — пункт старого меню переключал её впустую.
         // Значок принадлежит службе и показывается, пока это окно закрыто.
@@ -182,8 +192,7 @@ extension DictorControlPanelApp {
             control: dockToggle,
             style: .card
         )
-        root.addArrangedSubview(settingsGroup(t("На рабочем столе", "On the desktop"),
-                                              rows: [floatingRow, dockRow]))
+        return dockRow
     }
 
     @objc func restoreDismissedHintsFromPanel(_ sender: NSButton) {

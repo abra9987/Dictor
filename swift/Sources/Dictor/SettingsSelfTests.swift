@@ -64,6 +64,8 @@ extension DictorSelfTest {
                                     height: DictorControlPanelApp.settingsContentHeight(
                                         for: view, width: width))
                 view.layoutSubtreeIfNeeded()
+                try expect(view.frame.height <= MAIN_WINDOW_SIZE.height * 2, equals: true,
+                           "the folded \(tab) tab exploded to \(view.frame.height) pt")
                 let shown = Set(rows(in: view).map(\.rowTitle))
                 let hidden = advancedTitles[tab] ?? []
                 for expectation in expectations {
@@ -160,9 +162,10 @@ extension DictorSelfTest {
                 view.layoutSubtreeIfNeeded()
 
                 // Вкладки живут в скролле, поэтому «не выше панели» здесь —
-                // потолок на взрыв раскладки, а не пиксельная граница: две
-                // высоты окна с запасом покрывают самую длинную вкладку.
-                try expect(height <= MAIN_WINDOW_SIZE.height * 2, equals: true,
+                // потолок на взрыв раскладки, а не пиксельная граница. Здесь
+                // «Дополнительно» раскрыто, и вкладка законно длиннее: три
+                // высоты окна. Свёрнутую держит проверка выше — две.
+                try expect(height <= MAIN_WINDOW_SIZE.height * 3, equals: true,
                            "the \(tab) tab exploded to \(height) pt — nobody scrolls that")
 
                 let tabRows = rows(in: view)
@@ -316,7 +319,7 @@ extension DictorSelfTest {
             let scrollPanel = DictorControlPanelApp()
             scrollPanel.window = scrollWindow
             scrollPanel.mainSection = .settings
-            scrollPanel.settingsTab = "look"
+            scrollPanel.settingsTab = "dictation"
             scrollPanel.refresh(force: true)
             scrollWindow.contentView?.layoutSubtreeIfNeeded()
             guard let scroll = scrollPanel.settingsScrollView(in: scrollWindow) else {

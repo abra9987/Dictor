@@ -22,17 +22,6 @@ extension DictorControlPanelApp {
             style: .card
         )
 
-        let pills = SDPills(options: EdgeGlowPalette.allCases.map {
-            .init(title: localizedEdgeGlowPaletteName($0), value: $0.rawValue)
-        }, selected: settings.edgeGlowPalette.rawValue)
-        pills.onSelect = { [weak self] raw in
-            guard let palette = EdgeGlowPalette(rawValue: raw) else { return }
-            self?.settings.edgeGlowPalette = palette
-        }
-        let paletteRow = SDRowView(title: t("Цвет света", "Glow color"),
-                                   control: pills,
-                                   style: .card)
-
         let counterPills = SDPills(options: CornerCounterStyle.allCases.map {
             .init(title: localizedCornerCounterStyleName($0), value: $0.rawValue)
         }, selected: settings.cornerCounterStyle.rawValue)
@@ -68,7 +57,7 @@ extension DictorControlPanelApp {
         )
 
         root.addArrangedSubview(settingsGroup(t("Свет по краям", "Edge glow"),
-                                              rows: [showRow, paletteRow, ghostRow, counterRow]))
+                                              rows: [showRow, ghostRow, counterRow]))
     }
 
     func localizedEdgeGlowPaletteName(_ palette: EdgeGlowPalette) -> String {
@@ -81,7 +70,23 @@ extension DictorControlPanelApp {
 
     /// «Как показывать запись»: готовые сочетания в один клик. Выбор пишет
     /// тумблеры ниже, а тумблеры — выбор: оба перерисовывают вкладку.
-    func addRecordingIndicatorModeRow(to root: NSStackView) {
+    /// Цвет света — рядом с выбором индикатора: это единственное, что у
+    /// света меняют, и прятать его под «Дополнительно» незачем.
+    func edgeGlowPaletteRow() -> NSView {
+        let pills = SDPills(options: EdgeGlowPalette.allCases.map {
+            .init(title: localizedEdgeGlowPaletteName($0), value: $0.rawValue)
+        }, selected: settings.edgeGlowPalette.rawValue)
+        pills.onSelect = { [weak self] raw in
+            guard let palette = EdgeGlowPalette(rawValue: raw) else { return }
+            self?.settings.edgeGlowPalette = palette
+        }
+        let paletteRow = SDRowView(title: t("Цвет света", "Glow color"),
+                                   control: pills,
+                                   style: .card)
+        return paletteRow
+    }
+
+    func addRecordingIndicatorGroup(to root: NSStackView) {
         let mode = settings.recordingIndicatorMode
         let pills = SDPills(options: RecordingIndicatorMode.presets.map {
             .init(title: localizedRecordingIndicatorModeName($0), value: $0.rawValue)
@@ -113,7 +118,8 @@ extension DictorControlPanelApp {
                             subtitle: subtitle,
                             control: pills,
                             style: .card)
-        root.addArrangedSubview(settingsGroup(nil, rows: [row]))
+        root.addArrangedSubview(settingsGroup(t("Как видно запись", "How recording shows"),
+                                              rows: [row, edgeGlowPaletteRow()]))
     }
 
     func localizedRecordingIndicatorModeName(_ mode: RecordingIndicatorMode) -> String {

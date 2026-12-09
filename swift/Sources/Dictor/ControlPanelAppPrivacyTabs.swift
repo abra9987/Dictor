@@ -84,6 +84,8 @@ extension DictorControlPanelApp {
         root.addArrangedSubview(settingsFootnote(
             t("Здесь только автозапуск. Приостановить диктовку прямо сейчас — тумблером в панели меню-бара: служба остаётся на месте, хоткей молчит.",
               "Autostart only. To pause dictation right now use the toggle in the menu-bar panel: the service stays, the hotkey goes quiet.")))
+        root.addArrangedSubview(settingsGroup(t("На рабочем столе", "On the desktop"),
+                                              rows: [dockIconRow()]))
 
         // Выключить автопроверку было можно и раньше — но только через меню по
         // правому клику на иконке в строке меню. Первый же человек со стороны

@@ -16,8 +16,8 @@ import AppKit
 
 /// Вкладки настроек — один список на таб-бар, реестр и самотесты.
 /// Правило деления: вкладка отвечает на один вопрос человека, а не на один
-/// кусок кода. «Диктовка» — что происходит до текста, «Текст» — что после,
-/// «Вид» — что видно на экране, «Приватность» — что уходит с этого Mac,
+/// кусок кода. «Диктовка» — что происходит до текста и как видна запись,
+/// «Текст» — что после, «Приватность» — что уходит с этого Mac,
 /// «Приложение» — про сам продукт, «Служба» — работает ли всё это сейчас.
 struct SettingsTab {
     let id: String
@@ -43,7 +43,6 @@ struct SettingsTab {
 let SETTINGS_TABS: [SettingsTab] = [
     .init(id: "dictation", ru: "Диктовка", en: "Dictation"),
     .init(id: "text", ru: "Текст", en: "Text"),
-    .init(id: "look", ru: "Вид", en: "Look"),
     .init(id: "privacy", ru: "Приватность", en: "Privacy"),
     .init(id: "app", ru: "Приложение", en: "App"),
     .init(id: "service", ru: "Служба", en: "Service",
@@ -128,7 +127,7 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "когда читают вкладку про приложение. Дубль в панели меню-бара "
                + "оставлен намеренно — там его меняют в момент диктовки."),
     .init(property: "dictationLanguage",
-          exposure: .settingsRow(tab: "dictation", title: "Алфавит вывода", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Алфавит вывода", toggleTest: false, advanced: true),
           why: "Свойство речи, а не приложения; стоит рядом с микрофоном. "
                + "Дублируется пилюлями в панели меню-бара."),
     .init(property: "muteWhileRecording",
@@ -179,53 +178,55 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                                  toggleTest: false),
           why: "Файл синхронизации — свойство своего словаря, стоит рядом с ним."),
 
-    // MARK: Вкладка «Вид» — что видно на экране
+    // MARK: Бывшая вкладка «Вид» — теперь «Диктовка»: выбор индикатора и цвет на виду,
+    // подробности капсулы и света — под «Дополнительно»
     .init(property: "showRecordingWaveform",
-          exposure: .settingsRow(tab: "look", title: "Показывать капсулу", toggleTest: true),
+          exposure: .settingsRow(tab: "dictation", title: "Показывать капсулу", toggleTest: true, advanced: true),
           why: "Первая строка группы «Капсула записи»: остальные настраивают то, "
                + "что она показывает."),
     .init(property: "recordingHUDSize",
-          exposure: .settingsRow(tab: "look", title: "Размер", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Размер", toggleTest: false, advanced: true),
           why: "Размер капсулы стоит под её же превью — главный шов старой "
                + "раскладки (тумблер во «Внешнем виде», размер в «Продвинутых») закрыт."),
     .init(property: "recordingHUDPlacement",
-          exposure: .settingsRow(tab: "look", title: "Положение", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Положение", toggleTest: false, advanced: true),
           why: "Положение капсулы — соседняя строка к размеру, в той же группе."),
     .init(property: "recordingHUDBackgroundStyle",
-          exposure: .settingsRow(tab: "look", title: "Фон", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Фон", toggleTest: false, advanced: true),
           why: "Вид капсулы записи, в одной группе с её размером и положением."),
     .init(property: "recordingHUDRecordingColor",
-          exposure: .settingsRow(tab: "look", title: "Цвет волны", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Цвет волны", toggleTest: false, advanced: true),
           why: "Один цвет для записи и бренда — рядом с фоном."),
     .init(property: "liveTextEnabled",
-          exposure: .settingsRow(tab: "look", title: "Живой текст", toggleTest: true),
+          exposure: .settingsRow(tab: "dictation", title: "Живой текст", toggleTest: true, advanced: true),
           why: "Живой текст показывает капсула записи — строка в её группе. Владелец "
                + "просил выбор и из меню: там же пункт с галочкой по правому клику."),
     .init(property: "edgeGlowEnabled",
-          exposure: .settingsRow(tab: "look", title: "Свет по краям экрана", toggleTest: true),
+          exposure: .settingsRow(tab: "dictation", title: "Свет по краям экрана", toggleTest: true, advanced: true),
           why: "Второй индикатор записи, независимый от капсулы: своя группа сразу "
                + "под капсулой, чтобы были видны все сочетания — капсула, свет, оба."),
     .init(property: "edgeGlowPalette",
-          exposure: .settingsRow(tab: "look", title: "Цвет света", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Цвет света", toggleTest: false),
           why: "Цвет света — соседняя строка к его тумблеру, в той же группе."),
     .init(property: "recordingIndicatorMode",
-          exposure: .settingsRow(tab: "look", title: "Как показывать запись", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Как показывать запись", toggleTest: false),
           why: "Готовые сочетания капсулы, света и текста у курсора в один клик — первая "
                + "строка вкладки: тумблеры ниже остаются для тонкой настройки."),
     .init(property: "ghostTextEnabled",
-          exposure: .settingsRow(tab: "look", title: "Текст у курсора", toggleTest: true),
+          exposure: .settingsRow(tab: "dictation", title: "Текст у курсора", toggleTest: true, advanced: true),
           why: "Черновик у курсора — пара к свету вместо капсулы: строка в группе света."),
     .init(property: "cornerCounterStyle",
-          exposure: .settingsRow(tab: "look", title: "Счётчик в углу", toggleTest: false),
+          exposure: .settingsRow(tab: "dictation", title: "Счётчик в углу", toggleTest: false, advanced: true),
           why: "Счётчик живёт только вместе со светом — строка в группе света."),
     .init(property: "floatingCapsuleEnabled",
-          exposure: .settingsRow(tab: "look", title: "Постоянная капсула", toggleTest: true),
+          exposure: .settingsRow(tab: "dictation", title: "Постоянная капсула", toggleTest: true, advanced: true),
           why: "Своя группа, а не соседняя строка: из настроек капсулы записи на "
                + "постоянную действует только размер, и соседство в карточке обещало "
                + "бы все."),
     .init(property: "showInDock",
-          exposure: .settingsRow(tab: "look", title: "Значок в Dock", toggleTest: true),
-          why: "Присутствие на рабочем столе — тоже «что видно», рядом с плавающей капсулой."),
+          exposure: .settingsRow(tab: "app", title: "Значок в Dock", toggleTest: true),
+          why: "Значок принадлежит самому приложению, а не записи: место во «Общем», "
+               + "рядом с запуском при входе."),
     .init(property: "recordingHUDTranscribingColor",
           exposure: .internalState,
           why: "Цвет фазы распознавания; контрола нет — фаза длится доли "
