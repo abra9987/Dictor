@@ -28,13 +28,22 @@ struct SettingsTab {
     /// жила «Модель»), поэтому исключение объявляется явно и с причиной:
     /// самотест иначе требует от каждой вкладки хотя бы одну строку реестра.
     let holdsNoSettings: String?
+    /// Вкладка, из которой страница открывается строкой; в полосе вкладок
+    /// такой страницы нет, а вместо полосы у неё «назад» к этой вкладке.
+    /// В SETTINGS_TABS страница остаётся, чтобы экспорт, самотесты и
+    /// память прокрутки покрывали её наравне с вкладками.
+    let parentTab: String?
 
-    init(id: String, ru: String, en: String, holdsNoSettings: String? = nil) {
+    init(id: String, ru: String, en: String, holdsNoSettings: String? = nil,
+         parentTab: String? = nil) {
         self.id = id
         self.ru = ru
         self.en = en
         self.holdsNoSettings = holdsNoSettings
+        self.parentTab = parentTab
     }
+
+    var inStrip: Bool { parentTab == nil }
 
     func title(_ language: InterfaceLanguage) -> String {
         localizedText(ru, en, language: language)
@@ -47,14 +56,18 @@ let SETTINGS_TABS: [SettingsTab] = [
     // id остался «app»: на нём держатся точка обновления и ссылки в коде.
     // Вкладка вобрала «Приватность» и стала про всё приложение целиком.
     .init(id: "app", ru: "Общее", en: "General"),
-    .init(id: "service", ru: "Служба", en: "Service",
+    // Страница, а не вкладка: строка «Состояние и диагностика» в «Общем»
+    // ведёт сюда, подвал сайдбара — тоже. Четвёртая вкладка рядом с тремя
+    // вкладками настроек обещала настройку, которой там нет.
+    .init(id: "service", ru: "Состояние и диагностика", en: "Status and diagnostics",
           holdsNoSettings: "Состояние, а не предпочтения: разрешения, модель, "
                          + "измерения и обслуживание. Переключать нечего, и "
                          + "подпись сверху снимает обещание строки вкладок. "
                          + "Отозванное разрешение зовёт сюда подвалом сайдбара "
                          + "и баннером «текст не вставился», а не точкой на "
                          + "ярлыке: точка приберегается для новости — "
-                         + "доступного обновления во вкладке «Общее»."),
+                         + "доступного обновления во вкладке «Общее».",
+          parentTab: "app"),
 ]
 
 enum SettingsExposure {

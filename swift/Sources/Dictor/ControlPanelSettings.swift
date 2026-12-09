@@ -93,7 +93,7 @@ extension DictorControlPanelApp {
     // MARK: - Вкладки настроек (дизайн 2c, адаптировано)
 
     private func settingsTabBar() -> NSView {
-        // Полоса вкладок — своя поверхность с линией снизу: пять вкладок
+        // Полоса вкладок — своя поверхность с линией снизу: вкладки
         // прижаты к левому краю, как строки под ними, а не парят по центру.
         let wrapper = PaperBackgroundView()
         wrapper.fill = SD.C.listPaper
@@ -106,7 +106,57 @@ extension DictorControlPanelApp {
         // должны уместиться в 767 pt и по-русски, и по-английски.
         let updateAvailable: Bool
         if case .available = updateState { updateAvailable = true } else { updateAvailable = false }
-        for tab in SETTINGS_TABS {
+        if let page = SETTINGS_TABS.first(where: { $0.id == settingsTab }),
+           let parentID = page.parentTab,
+           let parent = SETTINGS_TABS.first(where: { $0.id == parentID }) {
+            // Страница вне полосы: вместо вкладок — путь назад и её имя.
+            // Полоса с тремя неактивными вкладками читалась бы как «ничего
+            // не выбрано», а не как «вы на странице внутри «Общего»».
+            let back = NSButton(title: " " + parent.title(language), target: self,
+                                action: #selector(settingsTabClicked(_:)))
+            back.isBordered = false
+            back.image = NSImage(systemSymbolName: "chevron.left",
+                                 accessibilityDescription: t("Назад", "Back"))
+            back.imagePosition = .imageLeading
+            back.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+            back.contentTintColor = SD.C.graphite
+            back.identifier = NSUserInterfaceItemIdentifier(parent.id)
+            back.toolTip = t("Назад", "Back")
+            let title = NSTextField(labelWithString: page.title(language))
+            title.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+            title.textColor = SD.C.ink
+            let separator = NSTextField(labelWithString: "/")
+            separator.font = NSFont.systemFont(ofSize: 12.5)
+            separator.textColor = SD.C.subtle
+            bar.spacing = 8
+            for view in [back, separator, title] { bar.addArrangedSubview(view) }
+        } else {
+            addStripTabs(to: bar, updateAvailable: updateAvailable)
+        }
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        let hairline = SDHairlineView()
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        wrapper.addSubview(bar)
+        wrapper.addSubview(hairline)
+        NSLayoutConstraint.activate([
+            // Ровно та же высота, что у верхней полосы сайдбара: вкладки —
+            // первое, что есть в панели, и встают вровень с кнопками окна.
+            wrapper.heightAnchor.constraint(equalToConstant: MAIN_WINDOW_HEADER_HEIGHT),
+            bar.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: 16),
+            bar.trailingAnchor.constraint(lessThanOrEqualTo: wrapper.trailingAnchor,
+                                          constant: -16),
+            bar.centerYAnchor.constraint(equalTo: wrapper.centerYAnchor),
+            hairline.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor),
+            hairline.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        return wrapper
+    }
+
+    /// Вкладки полосы. Страницы вне полосы (parentTab) сюда не попадают.
+    private func addStripTabs(to bar: NSStackView, updateAvailable: Bool) {
+        for tab in SETTINGS_TABS where tab.inStrip {
             let (id, title) = (tab.id, tab.title(language))
             let button = SDTabButton(title: title, target: self,
                                      action: #selector(settingsTabClicked(_:)))
@@ -128,25 +178,6 @@ extension DictorControlPanelApp {
                 .isActive = true
             bar.addArrangedSubview(button)
         }
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        let hairline = SDHairlineView()
-        hairline.translatesAutoresizingMaskIntoConstraints = false
-        wrapper.addSubview(bar)
-        wrapper.addSubview(hairline)
-        NSLayoutConstraint.activate([
-            // Ровно та же высота, что у верхней полосы сайдбара: вкладки —
-            // первое, что есть в панели, и встают вровень с кнопками окна.
-            wrapper.heightAnchor.constraint(equalToConstant: MAIN_WINDOW_HEADER_HEIGHT),
-            bar.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: 16),
-            bar.trailingAnchor.constraint(lessThanOrEqualTo: wrapper.trailingAnchor,
-                                          constant: -16),
-            bar.centerYAnchor.constraint(equalTo: wrapper.centerYAnchor),
-            hairline.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor),
-            hairline.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor),
-            hairline.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
-            hairline.heightAnchor.constraint(equalToConstant: 1),
-        ])
-        return wrapper
     }
 
     @objc private func settingsTabClicked(_ sender: NSButton) {

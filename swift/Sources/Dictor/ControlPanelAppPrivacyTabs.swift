@@ -109,16 +109,16 @@ extension DictorControlPanelApp {
         // ли тексты; подробности и факты — под «Дополнительно» ниже.
         root.addArrangedSubview(settingsGroup(t("История", "History"), rows: [historyRow()]))
 
-        // Состояние службы вкладкой не является: переключать там нечего.
-        // Дверь оставляем здесь, где человек ищет «а где всё остальное».
+        // Состояние службы вкладкой не является: переключать там нечего,
+        // поэтому это страница без места в полосе вкладок. Дверь — здесь,
+        // где человек ищет «а где всё остальное».
         // Кнопка «пожаловаться» живёт рядом с диагностикой: человек, у
         // которого что-то сломалось, ищет её именно здесь, а не в меню-баре.
         root.addArrangedSubview(settingsGroup(nil, rows: [SDRowView(
-            title: t("Разрешения, модель, измерения и диагностика",
-                     "Permissions, model, measurements and diagnostics"),
-            subtitle: t("Это состояние, а не настройки — они в разделе «Служба»",
-                        "That is state, not preferences — it lives in the Service section"),
-            control: panelButton(t("Открыть «Службу»", "Open Service"),
+            title: t("Состояние и диагностика", "Status and diagnostics"),
+            subtitle: t("Разрешения macOS, модель речи, измерения — увидеть и починить",
+                        "macOS permissions, the speech model, measurements — to see and fix"),
+            control: panelButton(t("Открыть…", "Open…"),
                                  action: #selector(openServiceSectionFromPanel(_:))),
             style: .card
         ), SDRowView(

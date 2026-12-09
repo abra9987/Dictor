@@ -382,6 +382,50 @@ extension DictorSelfTest {
             let noticeFrame = notice.convert(notice.bounds, to: openedScroll.contentView)
             try expect(openedScroll.contentView.bounds.contains(noticeFrame), equals: true,
                        "the finish-shortcut notice is off screen after opening «Дополнительно»")
+
+            // «Состояние и диагностика» — страница вне полосы вкладок. Путь
+            // туда — строка «Общего», обратно — «назад» в шапке; кнопки
+            // «Разрешить» на странице обязаны куда-то вести.
+            @MainActor
+            func allViews<T: NSView>(_ type: T.Type, in v: NSView) -> [T] {
+                ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { allViews(type, in: $0) }
+            }
+            scrollPanel.hotkeyNotice = nil
+            scrollPanel.settingsTab = "app"
+            scrollPanel.refresh(force: true)
+            guard let appRoot = scrollWindow.contentView else {
+                throw SelfTestFailure.failed("the General tab did not build")
+            }
+            let stripIDs = Set(allViews(SDTabButton.self, in: appRoot)
+                .compactMap { $0.identifier?.rawValue })
+            try expect(stripIDs, equals: Set(SETTINGS_TABS.filter(\.inStrip).map(\.id)),
+                       "the tab strip must hold exactly the in-strip tabs")
+            guard let statusDoor = allViews(NSButton.self, in: appRoot).first(where: {
+                $0.action == #selector(DictorControlPanelApp.openServiceSectionFromPanel(_:))
+                    && $0.target != nil
+            }) else {
+                throw SelfTestFailure.failed("General has no door to «Состояние и диагностика»")
+            }
+            statusDoor.performClick(nil)
+            try expect(scrollPanel.settingsTab, equals: "service",
+                       "the General row did not open the status page")
+            guard let statusRoot = scrollWindow.contentView else {
+                throw SelfTestFailure.failed("the status page did not build")
+            }
+            try expect(allViews(SDTabButton.self, in: statusRoot).isEmpty, equals: true,
+                       "the status page must replace the tab strip with a way back")
+            for grant in allViews(NSButton.self, in: statusRoot) where grant.title == "Разрешить" {
+                try expect(grant.target != nil && grant.action != nil, equals: true,
+                           "a «Разрешить» button on the status page leads nowhere")
+            }
+            guard let back = allViews(NSButton.self, in: statusRoot).first(where: {
+                $0.identifier?.rawValue == "app" && $0.target != nil
+            }) else {
+                throw SelfTestFailure.failed("the status page has no way back to General")
+            }
+            back.performClick(nil)
+            try expect(scrollPanel.settingsTab, equals: "app",
+                       "«назад» on the status page did not return to General")
             scrollPanel.window = nil
         }
     }
