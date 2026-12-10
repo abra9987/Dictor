@@ -470,7 +470,7 @@ extension DictorApp {
             Сеть: загрузка модели, проверка и установка обновлений по желанию.
             Разрешения: микрофон, вставка у курсора, хоткей.
 
-            Открытый код, основан на Dictor Ричарда Кортмана.
+            Открытый код, основан на Dictor автора Richard Courtman.
             \(UPDATE_CHANNEL_PAGE.host ?? "") · лицензия MIT
             """, """
             Lightweight push-to-talk dictation for Apple Silicon Macs.
