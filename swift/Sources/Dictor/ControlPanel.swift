@@ -404,29 +404,6 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         return header
     }
 
-    private func hotkeyRow(title: String,
-                           shortcut: HotkeyChoice,
-                           kind: ControlPanelShortcutKind,
-                           toolTip: String) -> NSView {
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 14
-
-        row.addArrangedSubview(panelLabel(title, size: 13, weight: .semibold))
-        row.addArrangedSubview(NSView())
-        let button = panelButton(localizedHotkeyName(shortcut, language: language),
-                                 action: #selector(recordDictationShortcutClicked(_:)),
-                                 enabled: serviceOperation == nil,
-                                 toolTip: toolTip)
-        button.tag = kind.rawValue
-        button.controlSize = .regular
-        button.setContentHuggingPriority(.required, for: .horizontal)
-        button.widthAnchor.constraint(equalToConstant: 200).isActive = true
-        row.addArrangedSubview(button)
-        return row
-    }
-
     func panelLabel(_ text: String,
                             size: CGFloat,
                             weight: NSFont.Weight = .regular,

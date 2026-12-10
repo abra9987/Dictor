@@ -54,21 +54,6 @@ extension DictorControlPanelApp {
         refresh(force: true)
     }
 
-    /// Кнопка «Диктовать» — само действие делает хоткей в агенте, поэтому
-    /// окно лишь напоминает, какую комбинацию зажать.
-    @objc private func todayDictateHintClicked(_ sender: NSControl) {
-        let caps = keycapLabels(for: settings.configuredHotkey, language: language)
-            .joined(separator: " + ")
-        let alert = NSAlert()
-        alert.messageText = t("Диктовка запускается с клавиатуры",
-                              "Dictation starts from the keyboard")
-        alert.informativeText = t(
-            "Поставьте курсор в любое поле ввода и зажмите \(caps). Текст появится там, где стоит курсор.",
-            "Put the cursor in any text field and hold \(caps). The text lands where your cursor is.")
-        alert.addButton(withTitle: t("Понятно", "Got it"))
-        alert.runModal()
-    }
-
     @objc private func todayRecentRowClicked(_ sender: SDRecentEntryRowView) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
@@ -97,17 +82,26 @@ extension DictorControlPanelApp {
         let root = PaperBackgroundView()
         root.fill = SD.C.settingsPaper
 
-        // Шапка раздела: заголовок + кнопка «Диктовать» с хоткеем.
+        // Шапка раздела: заголовок и подсказка, чем диктовать. Раньше справа
+        // стояла главная кнопка «Диктовать», которая ничего не начинала, а
+        // открывала алерт «диктовка запускается с клавиатуры». Кнопка, чьё
+        // единственное действие — объяснить, что она не кнопка, обманывает;
+        // подсказка говорит то же самое сразу и без клика.
         let header = NSView()
         let headerTitle = panelLabel(MainWindowSection.today.title(language),
                                      size: 14, weight: .semibold)
-        let caps = keycapLabels(for: settings.configuredHotkey, language: language)
-        let dictateButton = SDPrimaryActionButton(
-            title: t("Диктовать", "Dictate"),
-            shortcut: caps.joined(separator: " "),
-            target: self,
-            action: #selector(todayDictateHintClicked(_:)))
-        for view in [headerTitle, dictateButton] {
+        let hintText = panelLabel(settings.triggerMode == .hold
+                                      ? t("Удерживайте в любом поле", "Hold in any text field")
+                                      : t("Нажмите в любом поле", "Press in any text field"),
+                                  size: 12, color: SD.C.graphite)
+        let dictateHint = NSStackView(views: [
+            hintText,
+            SDKeycaps(keys: keycapLabels(for: settings.configuredHotkey, language: language)),
+        ])
+        dictateHint.orientation = .horizontal
+        dictateHint.alignment = .centerY
+        dictateHint.spacing = 8
+        for view in [headerTitle, dictateHint] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -118,8 +112,8 @@ extension DictorControlPanelApp {
             header.heightAnchor.constraint(equalToConstant: MAIN_WINDOW_HEADER_HEIGHT),
             headerTitle.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 28),
             headerTitle.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            dictateButton.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -28),
-            dictateButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            dictateHint.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -28),
+            dictateHint.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             headerHairline.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             headerHairline.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             headerHairline.bottomAnchor.constraint(equalTo: header.bottomAnchor),

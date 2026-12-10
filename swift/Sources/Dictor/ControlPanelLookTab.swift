@@ -205,44 +205,4 @@ extension DictorControlPanelApp {
               let placement = RecordingHUDPlacement(rawValue: raw) else { return }
         settings.recordingHUDPlacement = placement
     }
-
-    /// Строка секции «Капсула» из макета: подпись фиксированной ширины 96,
-    /// сразу за ней контрол, а всё остальное прижато вправо.
-    private func advancedCapsuleRow(title: String,
-                                    control: NSView,
-                                    trailing: NSView) -> NSView {
-        let row = SDAdvancedRowView(rowTitle: title, control: control)
-        let label = panelLabel(title, size: 12.5)
-        label.textColor = SD.C.ink
-        for view in [label, control, trailing] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(view)
-        }
-        let hairline = SDHairlineView()
-        hairline.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(hairline)
-
-        let squeeze = row.heightAnchor.constraint(equalToConstant: 0)
-        squeeze.priority = .defaultLow
-        NSLayoutConstraint.activate([
-            squeeze,
-            label.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            label.widthAnchor.constraint(equalToConstant: 96),
-            label.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            control.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 16),
-            control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            control.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 10),
-            trailing.leadingAnchor.constraint(greaterThanOrEqualTo: control.trailingAnchor,
-                                              constant: 16),
-            trailing.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            trailing.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            trailing.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 10),
-            row.bottomAnchor.constraint(greaterThanOrEqualTo: control.bottomAnchor, constant: 10),
-            row.bottomAnchor.constraint(greaterThanOrEqualTo: trailing.bottomAnchor, constant: 10),
-            hairline.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            hairline.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            hairline.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-        ])
-        return row
-    }
 }

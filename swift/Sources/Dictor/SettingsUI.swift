@@ -363,19 +363,3 @@ func settingsGroup(_ title: String?, rows: [NSView]) -> NSView {
     ])
     return wrapper
 }
-
-/// Строка «Продвинутых»: узкая подпись 96 pt, контрол и живое превью
-/// справа. Класс существует ради самотеста достижимости — раскладку
-/// целиком строит вызывающий (advancedCapsuleRow).
-final class SDAdvancedRowView: NSView, SettingsRowProviding {
-    let rowTitle: String
-    let control: NSView
-
-    init(rowTitle: String, control: NSView) {
-        self.rowTitle = rowTitle
-        self.control = control
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) { nil }
-}
