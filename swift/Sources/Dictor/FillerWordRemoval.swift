@@ -1,4 +1,5 @@
 import AppKit
+import NaturalLanguage
 import AVFoundation
 import AudioToolbox
 import Foundation
@@ -37,12 +38,47 @@ enum FillerWordRemover {
     /// repeat quantifier: "er+" would also match the real word "err".
     private static let fillerPatterns = ["um+", "uh+", "ah+", "er", "erm", "hm+"]
 
-    static func apply(to text: String) -> (text: String, removedCount: Int) {
+    /// Языки, в которых «междометие» — обычное слово: немецкие «er» (он) и
+    /// «um» (в, около), португальское «um» (один), «um» (ум, разум) в
+    /// хорватском, боснийском, сербском, словенском и чешском. Раньше список
+    /// был один на все языки, и немецкая фраза «Er kommt um acht» теряла
+    /// подлежащее и предлог.
+    private static let realWordPatterns: [String: Set<String>] = [
+        "de": ["er", "um+"],
+        "pt": ["um+"],
+        "hr": ["um+"], "bs": ["um+"], "sr": ["um+"], "sl": ["um+"], "cs": ["um+"],
+    ]
+
+    /// Что вычищать в тексте на этом языке. При «Авто» язык определяется по
+    /// самому тексту, но только уверенно и на фразе от пяти слов: на
+    /// коротком «Um, hello.» определитель гадает, и догадка «португальский»
+    /// оставила бы междометие на месте. Не определился — список полный.
+    static func patterns(for language: DictationLanguage, text: String) -> [String] {
+        var code: String?
+        if language == .auto {
+            let wordCount = text.split(whereSeparator: { $0.isWhitespace }).count
+            if wordCount >= 5 {
+                let recognizer = NLLanguageRecognizer()
+                recognizer.processString(text)
+                if let best = recognizer.languageHypotheses(withMaximum: 1).first,
+                   best.value >= 0.85 {
+                    code = best.key.rawValue
+                }
+            }
+        } else {
+            code = language.rawValue
+        }
+        guard let code, let realWords = realWordPatterns[code] else { return fillerPatterns }
+        return fillerPatterns.filter { !realWords.contains($0) }
+    }
+
+    static func apply(to text: String,
+                      language: DictationLanguage = .auto) -> (text: String, removedCount: Int) {
         guard !text.isEmpty else { return (text, 0) }
 
         // Word-boundary lookarounds include `'` (so "it's" stays one
         // token) and `-` (so "uh-huh", "uh-oh" don't get split apart).
-        let alternation = fillerPatterns.joined(separator: "|")
+        let alternation = patterns(for: language, text: text).joined(separator: "|")
         let pattern = #"(?i)(?<![\p{L}\p{N}'\-])("# + alternation + #")(?![\p{L}\p{N}'\-])"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return (text, 0)

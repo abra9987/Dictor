@@ -51,7 +51,7 @@ func processedDictationText(rawTranscript: String,
                                              removedFillerWordCount: 0)
     }
 
-    let stripped = FillerWordRemover.apply(to: corrected.text)
+    let stripped = FillerWordRemover.apply(to: corrected.text, language: language)
     return DictationTextProcessingResult(text: stripped.text,
                                          appliedCorrectionCount: corrected.appliedCount,
                                          removedFillerWordCount: stripped.removedCount)

@@ -9,6 +9,19 @@ extension DictorSelfTest {
         try expect(abbreviation.text, equals: "Отвези его в ER, там посмотрят.",
                    "an all-caps abbreviation must not be removed as a filler")
         try expect(abbreviation.removedCount, equals: 0, "no filler was there to remove")
+        // В немецком «er» и «um» — слова, в португальском «um» — артикль.
+        let german = FillerWordRemover.apply(to: "Er kommt um acht, äh, uh, nach Hause.", language: .german)
+        try expect(german.text, equals: "Er kommt um acht, äh, nach Hause.",
+                   "German «er» and «um» are words; a real filler still goes")
+        let portuguese = FillerWordRemover.apply(to: "Tenho um carro novo.", language: .portuguese)
+        try expect(portuguese.text, equals: "Tenho um carro novo.", "Portuguese «um» is an article")
+        let autoGerman = FillerWordRemover.apply(
+            to: "Er kommt heute um acht Uhr nach Hause und geht dann sofort schlafen.")
+        try expect(autoGerman.removedCount, equals: 0,
+                   "with Auto the language of the text itself decides")
+        let russianWithFiller = FillerWordRemover.apply(to: "Ну, um, давай попробуем.", language: .russian)
+        try expect(russianWithFiller.text, equals: "Ну, давай попробуем.",
+                   "in Russian speech a Latin «um» is still a filler")
         let mixed = FillerWordRemover.apply(to: "Um, the ER is closed, uh, today.")
         try expect(mixed.text, equals: "The ER is closed, today.",
                    "real fillers must still go while the abbreviation stays")
