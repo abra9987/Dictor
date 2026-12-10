@@ -109,6 +109,21 @@ func currentTranscriptHistoryIndex(ofRendered index: Int,
     return current.firstIndex { transcriptHistoryEntryKey($0) == key }
 }
 
+/// Часть отпечатка окна, которая меняется от одного хода времени.
+///
+/// Окно перестраивается, когда меняется отпечаток, а в нём были только
+/// данные. Подписи «только что» и «5 мин назад» считаются от текущего
+/// времени и без новой диктовки не старели; после полуночи «Сегодня»
+/// показывало вчерашние числа до первой диктовки. День — всегда; минута —
+/// только пока свежей записи меньше часа, дальше подпись — время на часах.
+func windowClockFingerprint(now: Date, newestEntryAt: Date?, calendar: Calendar) -> String {
+    let day = dictationUsageDayKey(for: now, calendar: calendar)
+    guard let newestEntryAt else { return day }
+    let elapsed = now.timeIntervalSince(newestEntryAt)
+    guard elapsed >= 0, elapsed < 3600 else { return day }
+    return "\(day)/\(Int(elapsed / 60))"
+}
+
 // ~11 лет дневной статистики; записи крошечные, храним долго — для
 // графиков по месяцам и годам.
 let DICTATION_USAGE_MAX_DAYS = 4000

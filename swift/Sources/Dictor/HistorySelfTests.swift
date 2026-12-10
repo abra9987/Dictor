@@ -3,6 +3,28 @@ import AppKit
 #if DEBUG
 extension DictorSelfTest {
     static func testRecentTranscriptLimit() throws {
+        // Отпечаток времени: подписи «N мин назад» и раздел «Сегодня»
+        // обязаны стареть и без новых диктовок.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        // Полдень по UTC: до полуночи далеко в обе стороны.
+        let noon = Date(timeIntervalSince1970: 1_800_014_400)
+        func clock(_ offset: TimeInterval, newest: TimeInterval?) -> String {
+            var newestEntryAt: Date?
+            if let newest { newestEntryAt = noon.addingTimeInterval(newest) }
+            return windowClockFingerprint(now: noon.addingTimeInterval(offset),
+                                          newestEntryAt: newestEntryAt,
+                                          calendar: utc)
+        }
+        try expect(clock(10, newest: 0) == clock(50, newest: 0), equals: true,
+                   "within one minute the window has nothing to redraw")
+        try expect(clock(50, newest: 0) == clock(70, newest: 0), equals: false,
+                   "«just now» must turn into «1 min ago»")
+        try expect(clock(3 * 3600, newest: 0) == clock(3 * 3600 + 600, newest: 0), equals: true,
+                   "an hour-old entry shows a clock time and needs no minute ticks")
+        try expect(clock(11 * 3600, newest: nil) == clock(13 * 3600, newest: nil), equals: false,
+                   "midnight must redraw Today even with no dictations")
+
         // Позиция из отрисовки → позиция в сегодняшнем архиве. Пока окно не
         // перестроилось, пришла новая диктовка: «Удалить» по старой позиции
         // стирала соседа.

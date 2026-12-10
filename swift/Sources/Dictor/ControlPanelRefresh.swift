@@ -206,6 +206,9 @@ extension DictorControlPanelApp {
                 "history:\(historyEntries.count):" +
                     "\(newestHistory?.createdAt?.timeIntervalSince1970 ?? 0)",
                 "search:\(mainHistorySearch)",
+                "clock:" + windowClockFingerprint(now: Date(),
+                                                  newestEntryAt: newestHistory?.createdAt,
+                                                  calendar: .current),
                 serviceOperation?.rawValue ?? "idle",
                 updateStateFingerprint(),
                 DictorAgentService.isAgentRunning() ? "running" : "stopped",
