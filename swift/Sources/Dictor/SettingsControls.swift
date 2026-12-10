@@ -347,26 +347,35 @@ final class SDKeycaps: NSView {
         ])
         // Макет: mono 600 12px, padding 5px 9px, радиус 7.
         for key in keys {
-            let cap = NSTextField(labelWithString: key)
-            cap.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
-            cap.textColor = SD.C.ink
-            cap.alignment = .center
+            // Рамку рисует контейнер, подпись внутри центрирована по высоте:
+            // NSTextField сам текст не центрирует и прижимал его к верху кейкапа.
+            let cap = NSView()
             cap.wantsLayer = true
             cap.layer?.cornerRadius = 7
             cap.layer?.borderWidth = 1
             cap.translatesAutoresizingMaskIntoConstraints = false
-            cap.heightAnchor.constraint(equalToConstant: 25).isActive = true
+            let label = NSTextField(labelWithString: key)
+            label.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
+            label.textColor = SD.C.ink
+            label.alignment = .center
+            label.translatesAutoresizingMaskIntoConstraints = false
+            cap.addSubview(label)
             let textWidth = ceil(key.size(withAttributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
             ]).width)
-            cap.widthAnchor.constraint(equalToConstant: max(25, textWidth + 18)).isActive = true
+            NSLayoutConstraint.activate([
+                cap.heightAnchor.constraint(equalToConstant: 25),
+                cap.widthAnchor.constraint(equalToConstant: max(25, textWidth + 18)),
+                label.centerXAnchor.constraint(equalTo: cap.centerXAnchor),
+                label.centerYAnchor.constraint(equalTo: cap.centerYAnchor),
+            ])
             capViews.append(cap)
             stack.addArrangedSubview(cap)
         }
         restyle()
     }
 
-    private var capViews: [NSTextField] = []
+    private var capViews: [NSView] = []
 
     required init?(coder: NSCoder) { nil }
 
