@@ -161,7 +161,7 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         // отключены», и до этого guard'а само открытие окна делало обещание
         // ложью. Ручная кнопка «Проверить» работает независимо от тумблера.
         if settings.checkForUpdates {
-            checkForUpdates()
+            checkForUpdates(source: .automatic)
         }
         if Self.shouldStartAgentOnLaunch(
             agentEnabled: settings.agentEnabled,

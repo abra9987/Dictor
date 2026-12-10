@@ -66,7 +66,9 @@ extension DictorControlPanelApp {
         }
     }
 
-    func checkForUpdates() {
+    /// `source` попадает в диагностику («последняя проверка: вручную / сама»).
+    /// Окно при открытии проверяет само — это не нажатие человека.
+    func checkForUpdates(source: UpdateCheckSource = .manual) {
         updateTask?.cancel()
         updateState = .checking
         refresh(force: true)
@@ -77,7 +79,7 @@ extension DictorControlPanelApp {
             switch outcome {
             case .success(let release):
                 self.settings.lastUpdateCheckAt = Date()
-                self.settings.lastUpdateCheckSource = .manual
+                self.settings.lastUpdateCheckSource = source
                 self.settings.lastUpdateCheckVersion = release.version
                 if isNewer(release.version, than: currentBundleVersion()) {
                     self.settings.lastUpdateCheckResult = .available
@@ -88,7 +90,7 @@ extension DictorControlPanelApp {
                 }
             case .failure(let failure):
                 self.settings.lastUpdateCheckAt = Date()
-                self.settings.lastUpdateCheckSource = .manual
+                self.settings.lastUpdateCheckSource = source
                 self.settings.lastUpdateCheckResult = .failed
                 self.updateState = .failed(self.localizedUpdateFailure(failure))
             }
