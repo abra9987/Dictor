@@ -39,11 +39,16 @@ extension DictorApp {
         do {
             recoveryJournal = makeRecoveryJournalIfPossible()
             didTouchAudioEngine = true
-            if !audio.isEngineStarted {
+            let opensEngine = !audio.isEngineStarted
+            if opensEngine {
                 suppressAudioConfigurationChangesFromAppEngineUpdate()
             }
             try audio.startRecording(inputDevicePreference: settings.inputDevice,
                                      recoveryJournal: recoveryJournal)
+            // И от конца открытия: см. `stopAudioEngineImmediately`.
+            if opensEngine {
+                suppressAudioConfigurationChangesFromAppEngineUpdate()
+            }
         } catch {
             recoveryJournal?.finish()
             PendingDictationRecovery.remove(recoveryJournal?.url)

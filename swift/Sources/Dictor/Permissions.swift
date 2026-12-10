@@ -132,6 +132,9 @@ struct StartupFailure {
     let detail: String
     /// Звук не запустился, потому что в системе нет ни одного входа.
     var isMissingAudioInput: Bool = false
+    /// Входы, при которых не запустился звук (только для сбоя звука): с
+    /// другим набором служба пробует снова сама.
+    var inputDeviceUIDsAtFailure: Set<String>?
 
     var statusTitle: String { stage.statusTitle }
     func retryTitle(_ language: InterfaceLanguage) -> String { stage.retryTitle(language) }

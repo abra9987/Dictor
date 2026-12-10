@@ -56,14 +56,34 @@ func serviceStatusForErrorState(failureReason: String?) -> ServiceStatusKind {
     failureReason == AGENT_FAILURE_REASON_NO_MICROPHONE ? .noMicrophone : .failed
 }
 
-/// Перезапускать ли службу после смены списка устройств. Только из сбоя
-/// «нет микрофона»: остальные сбои от нового устройства не лечатся, а
-/// перезапуск поверх идущего запуска оборвал бы его.
+/// Стоит ли вообще спрашивать CoreAudio о списке устройств. Перечисление
+/// при переключении Bluetooth блокирует на секунды, а уведомление о смене
+/// списка приходит на каждое подключение наушников — раньше список читался
+/// на главном потоке всегда, даже когда служба здорова и ответ не нужен.
+func inputDevicesChangeMayNeedRestart(failureIsAudioInput: Bool,
+                                      hasStartupTask: Bool,
+                                      isTerminating: Bool) -> Bool {
+    failureIsAudioInput && !hasStartupTask && !isTerminating
+}
+
+/// Перезапускать ли службу после смены списка устройств.
+///
+/// Из сбоя «нет микрофона» — как только вход появился. Из другого сбоя
+/// звука (попытки запуска кончились, пока наушники переключались) — когда
+/// набор входов стал не тем, при котором запуск не удался: раньше служба
+/// оставалась в ошибке до ручного «Повторить», хотя устройство уже было
+/// готово. Тот же набор не перезапускает: иначе неудачный запуск, сам
+/// шевелящий список, гонял бы службу по кругу. Сбои модели и перехвата
+/// клавиш новым устройством не лечатся (`audioFailureDeviceUIDs == nil`).
 func shouldRestartAfterInputDevicesChanged(failureIsMissingInput: Bool,
+                                           audioFailureDeviceUIDs: Set<String>? = nil,
                                            hasStartupTask: Bool,
                                            isTerminating: Bool,
                                            inputDevices: [AudioInputDevice]) -> Bool {
-    failureIsMissingInput && !hasStartupTask && !isTerminating && !inputDevices.isEmpty
+    guard !hasStartupTask, !isTerminating, !inputDevices.isEmpty else { return false }
+    if failureIsMissingInput { return true }
+    guard let audioFailureDeviceUIDs else { return false }
+    return Set(inputDevices.map(\.uid)) != audioFailureDeviceUIDs
 }
 
 /// Строка для диагностики: какие входы видит CoreAudio прямо сейчас. В отчёте
@@ -174,6 +194,34 @@ extension DictorSelfTest {
                                                          isTerminating: false,
                                                          inputDevices: [microphone]),
                    equals: false, "a restart on top of a running startup would cut it short")
+
+        // Сбой звука при живых устройствах: набор входов изменился —
+        // повторяем сами; тот же набор — ждём, иначе круг.
+        let headset = AudioInputDevice(id: 77, uid: "bt-headset", name: "Наушники")
+        try expect(shouldRestartAfterInputDevicesChanged(failureIsMissingInput: false,
+                                                         audioFailureDeviceUIDs: [microphone.uid],
+                                                         hasStartupTask: false,
+                                                         isTerminating: false,
+                                                         inputDevices: [microphone, headset]),
+                   equals: true, "a new input after an audio failure must retry on its own")
+        try expect(shouldRestartAfterInputDevicesChanged(failureIsMissingInput: false,
+                                                         audioFailureDeviceUIDs: [microphone.uid],
+                                                         hasStartupTask: false,
+                                                         isTerminating: false,
+                                                         inputDevices: [microphone]),
+                   equals: false, "the same inputs that already failed must not loop")
+        try expect(inputDevicesChangeMayNeedRestart(failureIsAudioInput: false,
+                                                    hasStartupTask: false,
+                                                    isTerminating: false),
+                   equals: false, "a healthy service must not even enumerate devices")
+        try expect(inputDevicesChangeMayNeedRestart(failureIsAudioInput: true,
+                                                    hasStartupTask: true,
+                                                    isTerminating: false),
+                   equals: false, "a running startup makes the answer useless")
+        try expect(inputDevicesChangeMayNeedRestart(failureIsAudioInput: true,
+                                                    hasStartupTask: false,
+                                                    isTerminating: false),
+                   equals: true, "an audio failure is the one case worth asking CoreAudio")
 
         // Слушатель устройств действительно встаёт в CoreAudio — иначе
         // автозапуск был бы написан и недостижим.

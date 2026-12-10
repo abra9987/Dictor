@@ -143,6 +143,8 @@ extension DictorApp {
         } catch {
             log("capture keeper: restart failed after \(Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)) ms: \(singleLineLogDetail(audioStartupErrorDescription(error)))")
         }
+        // И от конца перезапуска: см. `stopAudioEngineImmediately`.
+        suppressAudioConfigurationChangesFromAppEngineUpdate()
     }
 }
 

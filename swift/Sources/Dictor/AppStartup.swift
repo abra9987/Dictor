@@ -402,13 +402,17 @@ extension DictorApp {
             stopAudioEngineImmediately()
         }
 
+        let inputDevicesAtFailure = availableAudioInputDevices()
         let isMissingInput = isMissingAudioInputFailure(stage: stage,
-                                                        inputDevices: availableAudioInputDevices())
+                                                        inputDevices: inputDevicesAtFailure)
         let detail = isMissingInput
             ? NO_MICROPHONE_FAILURE_DETAIL
             : startupFailureDetail(stage: stage, error: error)
-        startupFailure = StartupFailure(stage: stage, detail: detail,
-                                        isMissingAudioInput: isMissingInput)
+        startupFailure = StartupFailure(
+            stage: stage, detail: detail,
+            isMissingAudioInput: isMissingInput,
+            inputDeviceUIDsAtFailure: stage == .audioInput
+                ? Set(inputDevicesAtFailure.map(\.uid)) : nil)
         log("startup failed (\(reason), \(stage)): \(startupFailureLogDetail(stage: stage, error: error))")
         setMenuBarState(.error)
         if !missingPermissions().isEmpty {
@@ -434,7 +438,9 @@ extension DictorApp {
             do {
                 didTouchAudioEngine = true
                 suppressAudioConfigurationChangesFromAppEngineUpdate()
-                try audio.startEngine(inputDevicePreference: settings.inputDevice)
+                try MainThreadCheckpoint.section("audio: engine open at startup") {
+                    try audio.startEngine(inputDevicePreference: settings.inputDevice)
+                }
                 stopAudioEngineImmediately()
                 return
             } catch {

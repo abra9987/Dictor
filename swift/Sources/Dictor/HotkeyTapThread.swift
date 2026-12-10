@@ -233,6 +233,17 @@ enum MainThreadCheckpoint {
         StallWatchdog.noteCheckpoint(label)
     }
 
+    /// Участок с меткой: после него возвращается прежняя метка покоя, а
+    /// если прежняя была рабочей — «after …», чтобы её время не слилось с
+    /// временем участка.
+    @MainActor
+    static func section<T>(_ label: String, _ body: () throws -> T) rethrows -> T {
+        let previous = self.label
+        mark(label)
+        defer { mark(restingLabels.contains(previous) ? previous : "after \(label)") }
+        return try body()
+    }
+
     /// Нажатие обработано позже этого — главный поток был занят.
     static let lateActionSeconds: TimeInterval = 0.3
 

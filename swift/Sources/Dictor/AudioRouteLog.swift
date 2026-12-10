@@ -13,6 +13,14 @@ import Foundation
 
 final class AudioRouteLog: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Dictor audio route log")
+    private static let snapshotQueue = DispatchQueue(label: "Dictor audio route snapshot",
+                                                     qos: .utility)
+
+    /// Строка журнала со снимком маршрута — не с вызывающего потока: при
+    /// переключении Bluetooth вопросы к CoreAudio блокируют на секунды.
+    static func logSnapshot(_ prefix: String) {
+        snapshotQueue.async { log("\(prefix); \(snapshot())") }
+    }
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
     func start() {

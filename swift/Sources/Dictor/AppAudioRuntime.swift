@@ -80,15 +80,24 @@ extension DictorApp {
     }
 
     private func handleAudioInputDevicesChanged() {
-        let devices = availableAudioInputDevices()
+        let hasStartupTask = startupTask != nil || isRestartingAudioInput
+        guard inputDevicesChangeMayNeedRestart(
+            failureIsAudioInput: startupFailure?.stage == .audioInput,
+            hasStartupTask: hasStartupTask,
+            isTerminating: isTerminating) else { return }
+        let devices = MainThreadCheckpoint.section("audio: input devices enumeration") {
+            availableAudioInputDevices()
+        }
         let failureIsMissingInput = startupFailure?.isMissingAudioInput == true
         guard shouldRestartAfterInputDevicesChanged(
             failureIsMissingInput: failureIsMissingInput,
-            hasStartupTask: startupTask != nil || isRestartingAudioInput,
+            audioFailureDeviceUIDs: startupFailure?.inputDeviceUIDsAtFailure,
+            hasStartupTask: hasStartupTask,
             isTerminating: isTerminating,
             inputDevices: devices) else { return }
-        log("audio input devices changed: \(devices.count) input(s) now available; restarting after the no-microphone failure")
-        startStartup(reason: "microphone connected")
+        log("audio input devices changed: \(devices.count) input(s) now available; restarting after "
+            + (failureIsMissingInput ? "the no-microphone failure" : "the audio input failure"))
+        startStartup(reason: failureIsMissingInput ? "microphone connected" : "input devices changed")
     }
 
     func installWorkspacePowerObservers() {
@@ -326,10 +335,20 @@ extension DictorApp {
 
     func stopAudioEngineImmediately() {
         cancelAudioIdleStop()
-        if audio.isEngineStarted {
+        let wasEngineStarted = audio.isEngineStarted
+        if wasEngineStarted {
             suppressAudioConfigurationChangesFromAppEngineUpdate()
         }
-        audio.stopEngine()
+        MainThreadCheckpoint.section("audio: engine stop") {
+            audio.stopEngine()
+        }
+        // Окно «это мы сами» отсчитывается и от конца операции: остановка
+        // Bluetooth-входа блокирует дольше самого окна, и уведомление о
+        // нашей же остановке приходило уже после него — служба принимала
+        // его за смену маршрута и перезапускала звук лишний раз.
+        if wasEngineStarted {
+            suppressAudioConfigurationChangesFromAppEngineUpdate()
+        }
     }
 
     private func closeIdleAudioInputIfNeeded(reason: String) {
@@ -342,7 +361,9 @@ extension DictorApp {
     }
 
     func handleAudioConfigurationChange() {
-        log("AudioCapture: engine configuration change; \(AudioRouteLog.snapshot())")
+        // Снимок маршрута идёт только в журнал, а сам спрашивает CoreAudio —
+        // с главного потока он уходит на очередь журнала маршрутов.
+        AudioRouteLog.logSnapshot("AudioCapture: engine configuration change")
         if shouldIgnoreAppOwnedAudioConfigurationChange() {
             log("AudioCapture: app-owned audio configuration change ignored")
             return
