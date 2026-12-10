@@ -21,6 +21,13 @@ final class Logger: @unchecked Sendable {
     static let shared = Logger()
     private let url: URL
     private let q = DispatchQueue(label: "DictorLogger")
+    /// Служба под launchd: её stderr launchd сам пишет во второй файл
+    /// (`Dictor-agent.launchd.log`), и каждая наша строка ложилась туда
+    /// копией — два журнала росли вдвое быстрее без всякой пользы. Сбои
+    /// рантайма по-прежнему попадают туда сами; свои строки туда не шлём.
+    private let mirrorsToStandardError: Bool
+    /// Строк до следующей проверки размера (только на очереди `q`).
+    private var linesUntilSizeCheck = 0
 
     var fileURL: URL { url }
 
@@ -32,25 +39,57 @@ final class Logger: @unchecked Sendable {
         // как настоящие ошибки и уходили в отчёт «Сообщить о проблеме».
         let isSelfTest = CommandLine.arguments.dropFirst().first == "--self-test"
         url = logs.appendingPathComponent(isSelfTest ? "Dictor-selftest.log" : "Dictor.log")
+        let isLaunchdAgent = CommandLine.arguments.contains(AGENT_ARGUMENT)
+            && isatty(STDERR_FILENO) == 0
+        mirrorsToStandardError = !isLaunchdAgent
     }
 
     func log(_ msg: String) {
         let stamp = ISO8601DateFormatter.timeOnly.string(from: Date())
         let line = "[\(stamp)] \(msg)\n"
         let data = Data(line.utf8)
-        FileHandle.standardError.write(data)
-        q.async { [url] in
+        if mirrorsToStandardError {
+            FileHandle.standardError.write(data)
+        }
+        q.async { [self, url] in
+            if linesUntilSizeCheck <= 0 {
+                linesUntilSizeCheck = LOG_ROTATION_CHECK_EVERY_LINES
+                rotateLogIfOversized(url, limit: LOG_ROTATION_MAX_BYTES)
+            }
+            linesUntilSizeCheck -= 1
             do {
                 try appendPrivateLogData(data, to: url)
             } catch {
                 let fallback = "Logger: file write failed: \(error.localizedDescription)\n"
                 FileHandle.standardError.write(Data(fallback.utf8))
+                // Файл недоступен — строка не должна пропасть совсем: у
+                // службы её подберёт launchd-журнал.
+                if !mirrorsToStandardError {
+                    FileHandle.standardError.write(data)
+                }
             }
         }
     }
 }
 
 func log(_ msg: String) { Logger.shared.log(msg) }
+
+/// Журнал рос без предела: за четыре месяца — 5 МБ и 52 тысячи строк.
+/// Перерос предел — уходит в `Dictor.log.1` (прошлый `.1` заменяется), и
+/// запись продолжается с чистого файла. Каждая строка открывает файл заново,
+/// поэтому переименование безопасно и для второго процесса (окна): его
+/// следующая строка ляжет уже в новый файл.
+let LOG_ROTATION_MAX_BYTES: Int64 = 8 * 1024 * 1024
+let LOG_ROTATION_CHECK_EVERY_LINES = 500
+
+@discardableResult
+func rotateLogIfOversized(_ url: URL, limit: Int64) -> Bool {
+    var st = stat()
+    guard lstat(url.path, &st) == 0,
+          (st.st_mode & S_IFMT) == S_IFREG,
+          Int64(st.st_size) > limit else { return false }
+    return rename(url.path, url.path + ".1") == 0
+}
 
 func dictorApplicationSupportDirectory() throws -> URL {
     let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

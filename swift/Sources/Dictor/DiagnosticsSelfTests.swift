@@ -152,6 +152,32 @@ extension DictorSelfTest {
             "diagnostic log tail should return the newest bounded lines"
         )
 
+        // Ротация: журнал меньше предела не трогают; переросший уходит в
+        // `.1`, запись продолжается в новый файл, а диагностика добирает
+        // недостающие строки из прошлого.
+        try expect(rotateLogIfOversized(logFile, limit: 4096), equals: false,
+                   "a log under the limit must stay where it is")
+        try expect(rotateLogIfOversized(logFile, limit: 16), equals: true,
+                   "an oversized log must be rotated")
+        try expect(fm.fileExists(atPath: logFile.path), equals: false,
+                   "rotation must leave no current log behind")
+        try appendPrivateLogData(Data("[10:00:07] line 7\n".utf8), to: logFile)
+        try expect(
+            try recentDiagnosticLogLines(from: logFile, maxBytes: 4096, maxLines: 3),
+            equals: ["[10:00:05] line 5", "[10:00:06] line 6", "[10:00:07] line 7"],
+            "right after rotation the tail must be filled from the previous log"
+        )
+        try appendPrivateLogData(Data(repeating: 0x41, count: 64), to: logFile)
+        try expect(rotateLogIfOversized(logFile, limit: 16), equals: true,
+                   "a second rotation must replace the previous archive")
+        try expect((try? String(contentsOf: URL(fileURLWithPath: logFile.path + ".1"),
+                                encoding: .utf8))?.contains("line 7"),
+                   equals: true, "the archive must hold the log that was just rotated")
+        try fm.removeItem(atPath: logFile.path + ".1")
+        for line in 1...6 {
+            try appendPrivateLogData(Data("[10:00:0\(line)] line \(line)\n".utf8), to: logFile)
+        }
+
         let target = root.appendingPathComponent("target.log")
         try Data("[10:00:00] target\n".utf8).write(to: target)
         let symlink = root.appendingPathComponent("symlink.log")

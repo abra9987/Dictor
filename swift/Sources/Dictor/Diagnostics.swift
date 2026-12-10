@@ -192,9 +192,25 @@ func diagnosticsReportText(from snapshot: DiagnosticsReportSnapshot) -> String {
     """
 }
 
+/// Хвост журнала для диагностики. Сразу после ротации (`rotateLogIfOversized`)
+/// в свежем файле почти пусто, поэтому недостающее добирается из прошлого
+/// файла `.1`: отчёт, отправленный через минуту после ротации, не должен
+/// приходить без истории.
 func recentDiagnosticLogLines(from url: URL = Logger.shared.fileURL,
                               maxBytes: Int = DIAGNOSTICS_LOG_MAX_BYTES,
                               maxLines: Int = DIAGNOSTICS_LOG_MAX_LINES) throws -> [String] {
+    let current = try diagnosticLogLines(inSingleFile: url, maxBytes: maxBytes, maxLines: maxLines)
+    guard current.count < maxLines else { return current }
+    let previousURL = URL(fileURLWithPath: url.path + ".1")
+    let previous = (try? diagnosticLogLines(inSingleFile: previousURL,
+                                            maxBytes: maxBytes,
+                                            maxLines: maxLines - current.count)) ?? []
+    return previous + current
+}
+
+private func diagnosticLogLines(inSingleFile url: URL,
+                                maxBytes: Int,
+                                maxLines: Int) throws -> [String] {
     guard maxBytes > 0, maxLines > 0 else { return [] }
 
     let fd = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
