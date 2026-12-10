@@ -451,6 +451,10 @@ extension DictorControlPanelApp {
     }
 
     private func deleteMainHistoryEntry(at renderedIndex: Int) {
+        // Архив — с диска прямо перед правкой, как делает служба: пока в
+        // окне держат выделение, обновление по таймеру пропускается, и
+        // запись по устаревшей копии стёрла бы только что пришедшую диктовку.
+        _ = settings.refreshFromDisk()
         let entries = settings.recentTranscriptEntries
         guard let index = currentTranscriptHistoryIndex(ofRendered: renderedIndex,
                                                         rendered: historyEntriesBehindRows,

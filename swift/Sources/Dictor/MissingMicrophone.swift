@@ -168,6 +168,13 @@ extension DictorSelfTest {
         let microphone = AudioInputDevice(id: 42, uid: "probe-mic", name: "AirPods")
 
         // Классификация и повторы.
+        // На этом держится автозапуск при подключении микрофона: перед
+        // перечислением устройств обработчик смотрит на стадию сбоя, и
+        // «нет микрофона» с другой стадией до перезапуска бы не дошло.
+        try expect(isMissingAudioInputFailure(stage: .speechModel, inputDevices: []), equals: false,
+                   "«no microphone» is only ever an audio-input failure")
+        try expect(isMissingAudioInputFailure(stage: .hotkeyListener, inputDevices: []), equals: false,
+                   "«no microphone» is only ever an audio-input failure")
         try expect(isMissingAudioInputFailure(stage: .audioInput, inputDevices: []), equals: true,
                    "an audio failure with no inputs at all is the no-microphone case")
         try expect(isMissingAudioInputFailure(stage: .audioInput, inputDevices: [microphone]),
