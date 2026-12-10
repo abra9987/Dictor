@@ -149,7 +149,15 @@ enum UpdateArchiveDownloader {
                 log("update: archive exceeds \(policy.maxBytes) bytes, download stopped")
                 throw DictorUpdateInstallerError.archiveTooLarge
             case .interrupted:
-                break
+                // Связь оборвалась уже после последнего байта: архив у нас
+                // целиком. Повтор попросил бы «с конца», получил 416 и начал
+                // всё заново — ровно на тех линиях, ради которых докачка и
+                // написана. Целость всё равно проверит SHA-256.
+                if let total, Int64(buffer.count) == total {
+                    log("update: archive downloaded, \(buffer.count) bytes in \(attempt) attempt(s), "
+                        + "the connection dropped after the last byte")
+                    return buffer
+                }
             }
 
             if buffer.count > best {
@@ -554,6 +562,13 @@ extension DictorSelfTest {
             }
             try expect(data == payload, equals: true, message)
         }
+
+        // Обрыв после последнего байта: архив уже целиком у нас, второй
+        // запрос не нужен (в сценарии его и нет — он был бы отказом).
+        let droppedAtEnd = try run([Reply(ending: .drop)])
+        try expectPayload(droppedAtEnd, "a drop after the last byte must keep the complete archive")
+        try expect(UpdateDownloadStubProtocol.seenRequests.count, equals: 1,
+                   "a complete archive must not be requested again")
 
         // Обрыв посреди архива: вторая попытка просит ровно недостающее.
         let dropped = try run([Reply(bytes: 120_000, ending: .drop), Reply()])
