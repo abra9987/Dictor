@@ -272,12 +272,14 @@ extension DictorSelfTest {
         var text = ""
         let textDeadline = Date().addingTimeInterval(10)
         repeat {
-            text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            // Без строгого UTF-8: один «не тот» байт в пути образа превратил
+            // бы весь снимок в пустую строку.
+            text = String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self)
             if text.contains("com.apple.main-thread") { break }
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         } while Date() < textDeadline
         try expect(text.contains("com.apple.main-thread"), equals: true,
-                   "the sample must show the main thread; it starts with: \(text.prefix(400))")
+                   "the sample must show the main thread; \(text.count) chars, starts with: \(text.prefix(400))")
         try expect(text.contains("sleep"), equals: true,
                    "the sample must show where the main thread was blocked")
 
