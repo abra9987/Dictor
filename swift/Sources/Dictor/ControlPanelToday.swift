@@ -313,13 +313,16 @@ extension DictorControlPanelApp {
                      "No dictations today yet. Hold the hotkey in any text field and the text lands where your cursor is.")
         }
         let words = formattedUsageInteger(summary.words, language: language)
+        let wordNoun = language == .russian
+            ? pluralizeRU(summary.words, "слово", "слова", "слов")
+            : (summary.words == 1 ? "word" : "words")
         if summary.savedMinutesToday >= 1 {
             let minutes = dictationMinutesLabel(summary.savedMinutesToday, language: language)
-            return t("За сегодня вы наговорили \(words) слов. Это примерно \(minutes), которые не ушли на клавиатуру.",
-                     "You dictated \(words) words today — about \(minutes) that never went to the keyboard.")
+            return t("За сегодня вы наговорили \(words) \(wordNoun). Это примерно \(minutes) без клавиатуры.",
+                     "You dictated \(words) \(wordNoun) today — about \(minutes) that never went to the keyboard.")
         }
-        return t("За сегодня вы наговорили \(words) слов.",
-                 "You dictated \(words) words today.")
+        return t("За сегодня вы наговорили \(words) \(wordNoun).",
+                 "You dictated \(words) \(wordNoun) today.")
     }
 
     private func todaySavedMonthText(_ summary: TodaySummary) -> String {

@@ -187,11 +187,13 @@ extension DictorControlPanelApp {
         let title = panelLabel(statsChartTitle(), size: 12.5, weight: .semibold, color: SD.C.ink)
         var peakText: String?
         if let index = summary.peakBucketIndex, summary.buckets[index].words > 0 {
-            peakText = formattedUsageInteger(summary.buckets[index].words, language: language)
+            let peak = summary.buckets[index].words
+            let number = formattedUsageInteger(peak, language: language)
+            peakText = t("пик — \(number) \(pluralizeRU(peak, "слово", "слова", "слов"))",
+                         "peak — \(number) \(peak == 1 ? "word" : "words")")
         }
         let subtitle = panelLabel(
-            peakText.map { t("пик — \($0) слов", "peak — \($0) words") }
-                ?? t("пока пусто", "no data yet"),
+            peakText ?? t("пока пусто", "no data yet"),
             size: 11.5, color: SD.C.subtle)
 
         let legendCurrent = statsLegendItem(color: SD.C.voice,
@@ -278,7 +280,7 @@ extension DictorControlPanelApp {
         let title = panelLabel(t("Привычка", "Habit"), size: 12.5, weight: .semibold, color: SD.C.ink)
         let streakText: String
         if summary.currentStreak > 0 {
-            streakText = t("\(summary.currentStreak) дней подряд · лучший результат \(summary.bestStreak)",
+            streakText = t("\(summary.currentStreak) \(pluralizeRU(summary.currentStreak, "день", "дня", "дней")) подряд · лучший результат \(summary.bestStreak)",
                            "\(summary.currentStreak)-day streak · best \(summary.bestStreak)")
         } else {
             streakText = t("серии пока нет", "no streak yet")
@@ -437,7 +439,7 @@ extension DictorControlPanelApp {
         }
         let hoursText = String(format: "%.1f", hours)
             .replacingOccurrences(of: ".", with: language == .russian ? "," : ".")
-        return t("\(formattedUsageInteger(words, language: language)) слов голосом — это \(hoursText) часа, которые не ушли на клавиатуру.",
+        return t("\(formattedUsageInteger(words, language: language)) \(pluralizeRU(words, "слово", "слова", "слов")) голосом — это \(hoursText) часа, которые не ушли на клавиатуру.",
                  "\(formattedUsageInteger(words, language: language)) words by voice — \(hoursText) hours that never went to the keyboard.")
     }
 

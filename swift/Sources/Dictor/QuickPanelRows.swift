@@ -181,10 +181,10 @@ extension DictorQuickPanel {
             let saved = Int(savedMinutes.rounded())
             summary = t("Сегодня \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(pluralizeRU(words, "слово", "слова", "слов")), "
                         + "≈\(saved) мин сэкономлено",
-                        "Today \(formattedUsageInteger(words, language: state.interfaceLanguage)) words, ≈\(saved) min saved")
+                        "Today \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(words == 1 ? "word" : "words"), ≈\(saved) min saved")
         } else {
             summary = t("Сегодня \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(pluralizeRU(words, "слово", "слова", "слов"))",
-                        "Today \(formattedUsageInteger(words, language: state.interfaceLanguage)) words")
+                        "Today \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(words == 1 ? "word" : "words")")
         }
         let text = label(summary, size: 12, color: SD.C.graphite)
         text.lineBreakMode = .byTruncatingTail
