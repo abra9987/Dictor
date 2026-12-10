@@ -24,7 +24,10 @@ func shouldPressEnterAfterDictation(
     return behavior.pressesEnter
 }
 
-func formattedUsageInteger(_ value: Int) -> String {
+/// Разряды — по языку интерфейса: в английском окне «1 240 words» с
+/// русским пробелом выглядело опечаткой.
+func formattedUsageInteger(_ value: Int, language: InterfaceLanguage) -> String {
+    if language != .russian { return groupedNumberLabel(max(0, value), language: language) }
     let formatter = NumberFormatter()
     formatter.locale = Locale(identifier: "ru_RU")
     formatter.numberStyle = .decimal

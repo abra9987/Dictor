@@ -126,7 +126,7 @@ extension DictorControlPanelApp {
                             subtitle: subtitle,
                             control: pills,
                             style: .card)
-        root.addArrangedSubview(settingsGroup(t("Как видно запись", "How recording shows"),
+        root.addArrangedSubview(settingsGroup(t("Как видно запись", "On screen while recording"),
                                               rows: [row, edgeGlowPaletteRow()]))
     }
 

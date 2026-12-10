@@ -80,6 +80,7 @@ extension DictorControlPanelApp {
             let item = SDSidebarItemView(section: section,
                                          title: section.title(language),
                                          count: count,
+                                         language: language,
                                          isSelected: section == mainSection,
                                          target: self,
                                          action: #selector(sidebarItemClicked(_:)))

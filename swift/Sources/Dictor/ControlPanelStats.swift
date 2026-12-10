@@ -136,14 +136,14 @@ extension DictorControlPanelApp {
     private func statsHeadlineCards(_ summary: StatsSummary) -> NSView {
         let wordsCard = SDStatCardView(
             caption: t("Слов за период", "Words this period"),
-            value: formattedUsageInteger(summary.words),
+            value: formattedUsageInteger(summary.words, language: language),
             delta: summary.deltaPercent.map {
                 SDStatCardView.Delta(text: $0 >= 0 ? "+\($0)%" : "\($0)%",
                                      isPositive: $0 >= 0)
             },
             footnote: summary.previousWords > 0
-                ? t("было \(formattedUsageInteger(summary.previousWords))",
-                    "was \(formattedUsageInteger(summary.previousWords))")
+                ? t("было \(formattedUsageInteger(summary.previousWords, language: language))",
+                    "was \(formattedUsageInteger(summary.previousWords, language: language))")
                 : t("не с чем сравнить", "nothing to compare with"))
 
         let savedValue = String(format: "%.1f", summary.savedHours)
@@ -166,7 +166,7 @@ extension DictorControlPanelApp {
 
         let countCard = SDStatCardView(
             caption: t("Диктовок", "Dictations"),
-            value: formattedUsageInteger(summary.dictationCount),
+            value: formattedUsageInteger(summary.dictationCount, language: language),
             footnote: summary.averageDictationSeconds > 0
                 ? t("в среднем \(statsDurationText(summary.averageDictationSeconds))",
                     "\(statsDurationText(summary.averageDictationSeconds)) on average")
@@ -187,7 +187,7 @@ extension DictorControlPanelApp {
         let title = panelLabel(statsChartTitle(), size: 12.5, weight: .semibold, color: SD.C.ink)
         var peakText: String?
         if let index = summary.peakBucketIndex, summary.buckets[index].words > 0 {
-            peakText = formattedUsageInteger(summary.buckets[index].words)
+            peakText = formattedUsageInteger(summary.buckets[index].words, language: language)
         }
         let subtitle = panelLabel(
             peakText.map { t("пик — \($0) слов", "peak — \($0) words") }
@@ -220,10 +220,10 @@ extension DictorControlPanelApp {
         // ряда, значит и плашка обязана называть оба, иначе серый сегмент
         // остаётся без единого числа во всём разделе.
         chart.calloutFormatter = { [language] bucket in
-            let words = formattedUsageInteger(bucket.words)
+            let words = formattedUsageInteger(bucket.words, language: language)
             var text = "\(bucket.calloutLabel): \(words)"
             if bucket.previousWords > 0 {
-                let previous = formattedUsageInteger(bucket.previousWords)
+                let previous = formattedUsageInteger(bucket.previousWords, language: language)
                 text += localizedText(" · было \(previous)", " · was \(previous)",
                                       language: language)
             }
@@ -437,8 +437,8 @@ extension DictorControlPanelApp {
         }
         let hoursText = String(format: "%.1f", hours)
             .replacingOccurrences(of: ".", with: language == .russian ? "," : ".")
-        return t("\(formattedUsageInteger(words)) слов голосом — это \(hoursText) часа, которые не ушли на клавиатуру.",
-                 "\(formattedUsageInteger(words)) words by voice — \(hoursText) hours that never went to the keyboard.")
+        return t("\(formattedUsageInteger(words, language: language)) слов голосом — это \(hoursText) часа, которые не ушли на клавиатуру.",
+                 "\(formattedUsageInteger(words, language: language)) words by voice — \(hoursText) hours that never went to the keyboard.")
     }
 
     private func statsDurationText(_ seconds: Double) -> String {

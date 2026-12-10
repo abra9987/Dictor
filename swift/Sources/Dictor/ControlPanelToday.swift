@@ -137,7 +137,7 @@ extension DictorControlPanelApp {
 
         let wordsCard = SDStatCardView(
             caption: t("Слов сегодня", "Words today"),
-            value: formattedUsageInteger(summary.words),
+            value: formattedUsageInteger(summary.words, language: language),
             delta: summary.deltaPercent.map {
                 SDStatCardView.Delta(text: $0 >= 0 ? "+\($0)%" : "\($0)%",
                                      isPositive: $0 >= 0)
@@ -312,7 +312,7 @@ extension DictorControlPanelApp {
             return t("Сегодня вы ещё не диктовали. Зажмите хоткей в любом поле ввода — текст появится там, где стоит курсор.",
                      "No dictations today yet. Hold the hotkey in any text field and the text lands where your cursor is.")
         }
-        let words = formattedUsageInteger(summary.words)
+        let words = formattedUsageInteger(summary.words, language: language)
         if summary.savedMinutesToday >= 1 {
             let minutes = dictationMinutesLabel(summary.savedMinutesToday, language: language)
             return t("За сегодня вы наговорили \(words) слов. Это примерно \(minutes), которые не ушли на клавиатуру.",

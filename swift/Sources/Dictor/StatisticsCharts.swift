@@ -341,7 +341,7 @@ final class SDQuarterBarsView: NSView {
                     .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold),
                     .foregroundColor: NSColor.white,
                 ]
-                (formattedUsageInteger(quarter.words) as NSString)
+                (formattedUsageInteger(quarter.words, language: language) as NSString)
                     .draw(at: NSPoint(x: trackRect.minX + 11, y: y + 6),
                           withAttributes: valueAttributes)
             }
