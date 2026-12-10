@@ -312,9 +312,13 @@ enum StatsCalculator {
                 let dayWords = usageFor(cursor).map {
                     approximateWordCount(characters: $0.characterCount)
                 } ?? 0
+                // Прошлый месяц бывает короче текущего: 29–31 марта против
+                // 28 дней февраля. Раньше счёт шёл дальше, в 1–3 марта, и
+                // «прошлый период» показывал дни самого текущего.
+                let currentStart = calendar.startOfDay(for: start)
                 let previousDay = previousStart.flatMap {
                     calendar.date(byAdding: .day, value: index, to: $0)
-                }
+                }.flatMap { $0 < currentStart ? $0 : nil }
                 let previousWords = previousDay.flatMap(usageFor).map {
                     approximateWordCount(characters: $0.characterCount)
                 } ?? 0

@@ -252,6 +252,24 @@ extension DictorSelfTest {
     }
 
     static func testDictationUsageStatistics() throws {
+        // Прошлый месяц короче текущего: у 29–31 марта нет пары в феврале,
+        // и столбик прошлого периода там пуст, а не показывает 1–3 марта.
+        var statsCalendar = Calendar(identifier: .gregorian)
+        statsCalendar.timeZone = TimeZone(identifier: "UTC")!
+        let marchEnd = statsCalendar.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 12))!
+        let marchSummary = StatsCalculator.summary(
+            period: .month,
+            usage: [DailyDictationUsage(day: "2026-03-01", dictationCount: 3, characterCount: 5_800),
+                    DailyDictationUsage(day: "2026-02-28", dictationCount: 1, characterCount: 580)],
+            entries: [],
+            language: .english,
+            calendar: statsCalendar,
+            now: marchEnd)
+        try expect(marchSummary.buckets.count, equals: 31, "March has thirty-one day buckets")
+        try expect(marchSummary.buckets[27].previousWords, equals: 100,
+                   "28 March is paired with 28 February")
+        try expect(marchSummary.buckets[28].previousWords, equals: 0,
+                   "29 March has no day in February; 1 March is not «the previous period»")
         try testPerformanceMetrics()
 
         var calendar = Calendar(identifier: .gregorian)
