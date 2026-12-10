@@ -108,7 +108,13 @@ struct HotkeyShortcutState {
         }
         if shortcutDown, !isNowDown {
             shortcutDown = false
+            // Хвост сочетания съедается, только пока хоть одна его клавиша
+            // ещё зажата. Если к этому событию отпущены уже все (отпускание
+            // дослано после простоя перехвата или пришло одним событием),
+            // ждать нечего — иначе флаг висел бы до следующего нажатия и
+            // оно пропадало без звука.
             suppressingChordRelease = !shortcut.requiredModifiers.isEmpty
+                && !event.flags.intersection(expectedModifiers).isEmpty
             return .release
         }
         if shortcutDown || isRequiredModifierEvent {

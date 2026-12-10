@@ -365,6 +365,49 @@ extension DictorSelfTest {
                    equals: 0,
                    "a release is replayed once")
 
+        // Сочетание из двух модификаторов (Command + правый Option). Обе
+        // клавиши отпущены, пока перехват был выключен: после досланного
+        // отпускания ждать настоящих событий «отпущено» не от кого, и
+        // следующее нажатие обязано начать запись, а не быть проглоченным.
+        let chordCore = HotkeyTapCore(config: HotkeyTapCore.Config(
+            hotkey: hotkeyChoice(forKeycode: RIGHT_OPTION_KEYCODE, modifiers: .maskCommand),
+            enterHotkey: hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE),
+            alternateCompletionEnabled: false,
+            triggerMode: .hold))
+        let chordBox = HoldBox()
+        chordCore.setDeliver { actions, _ in chordBox.actions += actions }
+        func chordEvent(_ keycode: CGKeyCode, _ flags: CGEventFlags) -> HotkeyEventSnapshot {
+            HotkeyEventSnapshot(typeRawValue: CGEventType.flagsChanged.rawValue,
+                                keycode: keycode,
+                                flagsRawValue: flags.rawValue,
+                                isAutoRepeat: false)
+        }
+        let bothDown: CGEventFlags = [.maskCommand, .maskAlternate]
+        _ = chordCore.handle(chordEvent(LEFT_COMMAND_KEYCODE, .maskCommand))
+        _ = chordCore.handle(chordEvent(RIGHT_OPTION_KEYCODE, bothDown))
+        try expect(chordBox.actions, equals: [.press], "the chord starts recording")
+        chordCore.setAppGate(isRecording: true, canStartRecording: false)
+        try expect(chordCore.reconcileAfterTapGap(isPhysicallyDown: { _ in false }, flags: []),
+                   equals: 1,
+                   "a chord released during a tap gap must be replayed")
+        chordCore.setAppGate(isRecording: false, canStartRecording: true)
+        _ = chordCore.handle(chordEvent(LEFT_COMMAND_KEYCODE, .maskCommand))
+        _ = chordCore.handle(chordEvent(RIGHT_OPTION_KEYCODE, bothDown))
+        try expect(chordBox.actions, equals: [.press, .release, .press],
+                   "the next press of the chord after a replayed release must start recording")
+        // Обычный порядок не меняется: Option отпущен, Command ещё зажат —
+        // его отпускание нажатием не считается.
+        chordCore.setAppGate(isRecording: true, canStartRecording: false)
+        _ = chordCore.handle(chordEvent(RIGHT_OPTION_KEYCODE, .maskCommand))
+        chordCore.setAppGate(isRecording: false, canStartRecording: true)
+        _ = chordCore.handle(chordEvent(LEFT_COMMAND_KEYCODE, []))
+        try expect(chordBox.actions, equals: [.press, .release, .press, .release],
+                   "the trailing modifier release of a chord is not a press")
+        _ = chordCore.handle(chordEvent(LEFT_COMMAND_KEYCODE, .maskCommand))
+        _ = chordCore.handle(chordEvent(RIGHT_OPTION_KEYCODE, bothDown))
+        try expect(chordBox.actions, equals: [.press, .release, .press, .release, .press],
+                   "after an ordinary release the chord works again")
+
         // Настоящий C-колбэк на настоящих CGEvent, с фонового потока: если
         // компилятор привязал бы его к главному актору, здесь был бы крах.
         core.setAppGate(isRecording: false, canStartRecording: true)
