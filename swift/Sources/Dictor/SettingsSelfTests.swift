@@ -362,6 +362,15 @@ extension DictorSelfTest {
                   let opener = firstView(SDDisclosureRow.self, in: root) else {
                 throw SelfTestFailure.failed("«Дополнительно» is missing from the dictation tab")
             }
+            // Свёрнуто: группы «Завершение» нет на экране, сообщение — наверху,
+            // одно. Раскрыто: под своей группой, и снова одно.
+            @MainActor
+            func noticeCount(in v: NSView) -> Int {
+                ((v as? NSTextField)?.identifier?.rawValue == "dictor.settings.hotkey-notice" ? 1 : 0)
+                    + v.subviews.reduce(0) { $0 + noticeCount(in: $1) }
+            }
+            try expect(noticeCount(in: root), equals: 1,
+                       "with «Дополнительно» collapsed the finish-shortcut notice must show once, at the top")
             scrollPanel.advancedDisclosureClicked(opener.button)
             // Пересборка заменила contentView окна: искать — в новом.
             guard let openedRoot = scrollWindow.contentView,
@@ -379,6 +388,8 @@ extension DictorSelfTest {
             }) else {
                 throw SelfTestFailure.failed("the finish-shortcut notice is missing after opening")
             }
+            try expect(noticeCount(in: openedRoot), equals: 1,
+                       "after opening «Дополнительно» the finish-shortcut notice must show once")
             let noticeFrame = notice.convert(notice.bounds, to: openedScroll.contentView)
             try expect(openedScroll.contentView.bounds.contains(noticeFrame), equals: true,
                        "the finish-shortcut notice is off screen after opening «Дополнительно»")

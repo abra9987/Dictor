@@ -484,8 +484,14 @@ extension DictorSelfTest {
             }
             let subItems = sub.items.filter { !$0.isSeparatorItem }
             try expect(subItems.count, equals: 3, "«Диагностика» must hold copy, save and cache reset")
-            for item in menu.items.filter({ !$0.isSeparatorItem && $0.isEnabled && $0.submenu == nil })
-                + subItems where item.action != nil {
+            // Каждый листовой пункт обязан что-то делать: пункт без действия
+            // в меню выглядит рабочим, но молча не отвечает.
+            // Первая строка — состояние службы: выключена и без действия намеренно.
+            let statusRow = menu.items.first
+            try expect(statusRow?.isEnabled, equals: false, "the first menu row must be the status line")
+            for item in menu.items.dropFirst().filter({ !$0.isSeparatorItem && $0.submenu == nil })
+                + subItems {
+                try expect(item.action != nil, equals: true, "menu item «\(item.title)» has no action")
                 try expect(item.target != nil, equals: true, "menu item «\(item.title)» has no target")
             }
 
