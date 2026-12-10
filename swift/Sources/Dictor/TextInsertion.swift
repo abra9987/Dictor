@@ -225,3 +225,10 @@ enum DirectUnicodeInserter {
     }
 }
 
+/// Сменилась ли программа на переднем плане между отпусканием клавиши и
+/// вставкой. Неизвестный PID с любой стороны — «не сменилась»: без данных
+/// поведение остаётся прежним, а не становится осторожнее наугад.
+func insertionFocusMoved(releasePID: pid_t?, currentPID: pid_t?) -> Bool {
+    guard let releasePID, let currentPID else { return false }
+    return releasePID != currentPID
+}

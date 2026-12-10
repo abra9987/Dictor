@@ -223,15 +223,27 @@ extension DictorControlPanelApp {
         // созревшая пауза не доживёт до экрана. Отпечаток к этому моменту уже
         // не меняется, и refresh вышел бы на раннем `return`.
         let statusToken: String = "status:\(currentServiceStatus().fingerprint)"
+        // Время перестраивает окно только там, где оно на экране. Пересборка
+        // меняет вид целиком, и в «Словаре» с «Настройками» минутный тик
+        // выбивал бы фокус из поля, в которое человек печатает.
+        let clockToken: String
+        switch mainSection {
+        case .today, .history:
+            clockToken = windowClockFingerprint(now: Date(),
+                                                newestEntryAt: newestHistory?.createdAt,
+                                                calendar: .current)
+        case .stats:
+            clockToken = windowClockFingerprint(now: Date(), newestEntryAt: nil, calendar: .current)
+        case .dictionary, .settings:
+            clockToken = ""
+        }
         let parts: [String] = [statusToken,
                 language.rawValue,
                 "section:\(mainSection.rawValue):\(statsPeriod.rawValue)",
                 "history:\(historyEntries.count):" +
                     "\(newestHistory?.createdAt?.timeIntervalSince1970 ?? 0)",
                 "search:\(mainHistorySearch)",
-                "clock:" + windowClockFingerprint(now: Date(),
-                                                  newestEntryAt: newestHistory?.createdAt,
-                                                  calendar: .current),
+                "clock:" + clockToken,
                 serviceOperation?.rawValue ?? "idle",
                 updateStateFingerprint(),
                 agentRunningForWindow() ? "running" : "stopped",
