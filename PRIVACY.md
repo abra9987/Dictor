@@ -77,6 +77,11 @@ an idea). Nothing leaves until you press Send. Then it goes over HTTPS to
   stacks taken when it stopped responding (`~/Library/Logs/Dictor-stalls`),
   plus the notable lines of that log as text.
 
+Crash reports and stack samples are written by macOS, not by Dictor, and are
+attached as they are: they can contain your macOS account name inside file
+paths, the Mac model and the macOS build. They hold no dictated text and no
+audio. Untick the checkbox to send the report without them.
+
 The server stores the report for the developer to read. Your IP address is not
 stored: only a salted hash of it, used to limit how many reports one address
 can send. If sending fails, the form offers the old way — a new message in
