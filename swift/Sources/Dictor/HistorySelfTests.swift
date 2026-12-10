@@ -3,6 +3,25 @@ import AppKit
 #if DEBUG
 extension DictorSelfTest {
     static func testRecentTranscriptLimit() throws {
+        // Позиция из отрисовки → позиция в сегодняшнем архиве. Пока окно не
+        // перестроилось, пришла новая диктовка: «Удалить» по старой позиции
+        // стирала соседа.
+        let base = Date(timeIntervalSince1970: 1_800_000_000)
+        let rendered = (0..<3).map {
+            TranscriptHistoryEntry(text: "запись \($0)", createdAt: base.addingTimeInterval(Double(-$0)))
+        }
+        let arrived = TranscriptHistoryEntry(text: "новая диктовка", createdAt: base.addingTimeInterval(5))
+        try expect(currentTranscriptHistoryIndex(ofRendered: 1, rendered: rendered, current: rendered),
+                   equals: 1, "an unchanged archive keeps positions")
+        try expect(currentTranscriptHistoryIndex(ofRendered: 1, rendered: rendered,
+                                                 current: [arrived] + rendered),
+                   equals: 2, "a dictation that arrived meanwhile shifts the entry, not the target")
+        try expect(currentTranscriptHistoryIndex(ofRendered: 1, rendered: rendered,
+                                                 current: [rendered[0], rendered[2]]),
+                   equals: nil, "an entry that is gone must not resolve to its neighbour")
+        try expect(currentTranscriptHistoryIndex(ofRendered: 7, rendered: rendered, current: rendered),
+                   equals: nil, "a position outside the rendered archive resolves to nothing")
+
         let transcripts = ["newest", "second", "third", "fourth", "fifth", "sixth"]
 
         // Проверяется именно limitedRecentTranscriptEntries — то, чем живёт

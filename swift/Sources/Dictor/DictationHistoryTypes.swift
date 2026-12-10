@@ -85,6 +85,30 @@ func transcriptHistoryArchive(_ entries: [TranscriptHistoryEntry],
     return next
 }
 
+/// Ключ записи: переживает пересборку вида и сдвиг индексов.
+func transcriptHistoryEntryKey(_ entry: TranscriptHistoryEntry) -> String {
+    "\(entry.createdAt?.timeIntervalSince1970 ?? 0)|\(entry.text.prefix(64))"
+}
+
+/// Где в сегодняшнем архиве запись, которая при отрисовке окна стояла на
+/// месте `index`.
+///
+/// Строки и кнопки окна помнят позицию записи на момент отрисовки, а окно
+/// перестраивается не всегда: пока человек держит выделение в тексте,
+/// обновление пропускается. Диктовка, пришедшая в это время, сдвигает архив
+/// на одну запись, и по старой позиции лежит уже сосед — «Удалить» стирала
+/// его. Запись ищется по ключу; `nil` — её больше нет.
+func currentTranscriptHistoryIndex(ofRendered index: Int,
+                                   rendered: [TranscriptHistoryEntry],
+                                   current: [TranscriptHistoryEntry]) -> Int? {
+    guard rendered.indices.contains(index) else { return nil }
+    let key = transcriptHistoryEntryKey(rendered[index])
+    if current.indices.contains(index), transcriptHistoryEntryKey(current[index]) == key {
+        return index
+    }
+    return current.firstIndex { transcriptHistoryEntryKey($0) == key }
+}
+
 // ~11 лет дневной статистики; записи крошечные, храним долго — для
 // графиков по месяцам и годам.
 let DICTATION_USAGE_MAX_DAYS = 4000

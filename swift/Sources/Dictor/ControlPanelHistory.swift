@@ -7,7 +7,8 @@ extension DictorControlPanelApp {
     /// детальный просмотр. Аудио и «как было сказано» из макета не
     /// показываем — запись удаляется сразу, сырой текст не сохраняется.
     func makeMainHistoryView() -> NSView {
-        let entries = filteredMainHistory()
+        renderedHistoryEntries = settings.recentTranscriptEntries
+        let entries = filteredMainHistory(from: renderedHistoryEntries)
         let selected = selectedHistoryEntry(among: entries)
 
         let list = makeHistoryListColumn(entries: entries, selected: selected)
@@ -374,7 +375,7 @@ extension DictorControlPanelApp {
 
     /// Ключ выбора переживает пересборку вида и сдвиг индексов.
     func historyEntryKey(_ entry: TranscriptHistoryEntry) -> String {
-        "\(entry.createdAt?.timeIntervalSince1970 ?? 0)|\(entry.text.prefix(64))"
+        transcriptHistoryEntryKey(entry)
     }
 
     private func selectedHistoryEntry(among entries: [(Int, TranscriptHistoryEntry)])
@@ -387,9 +388,10 @@ extension DictorControlPanelApp {
     }
 
     @objc fileprivate func historyResultRowClicked(_ sender: SDHistoryResultRow) {
-        let entries = settings.recentTranscriptEntries
-        guard entries.indices.contains(sender.entryIndex) else { return }
-        historySelectionKey = historyEntryKey(entries[sender.entryIndex])
+        // Позиция строки — из отрисовки, а архив мог сдвинуться.
+        let rendered = historyEntriesBehindRows
+        guard rendered.indices.contains(sender.entryIndex) else { return }
+        historySelectionKey = historyEntryKey(rendered[sender.entryIndex])
         refresh(force: true)
     }
 
@@ -423,11 +425,12 @@ extension DictorControlPanelApp {
         deleteMainHistoryEntry(at: sender.tag)
     }
 
-    private func filteredMainHistory() -> [(Int, TranscriptHistoryEntry)] {
+    private func filteredMainHistory(from source: [TranscriptHistoryEntry]? = nil)
+        -> [(Int, TranscriptHistoryEntry)] {
         let query = mainHistorySearch
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        var indexed = Array(settings.recentTranscriptEntries.enumerated())
+        var indexed = Array((source ?? settings.recentTranscriptEntries).enumerated())
         if historyShowsPinnedOnly {
             let pinned = Set(settings.pinnedTranscripts)
             indexed = indexed.filter { pinned.contains($0.1.text) }
@@ -447,9 +450,16 @@ extension DictorControlPanelApp {
         refresh(force: true)
     }
 
-    private func deleteMainHistoryEntry(at index: Int) {
+    private func deleteMainHistoryEntry(at renderedIndex: Int) {
         let entries = settings.recentTranscriptEntries
-        guard entries.indices.contains(index) else { return }
+        guard let index = currentTranscriptHistoryIndex(ofRendered: renderedIndex,
+                                                        rendered: historyEntriesBehindRows,
+                                                        current: entries) else {
+            // Записи уже нет (её стёрли или вытеснил предел) — окно просто
+            // показывает актуальный архив.
+            refresh(force: true)
+            return
+        }
         let removed = entries[index]
         // Удаление — через ту же transcriptHistoryArchive, что и самотест:
         // раньше тест проверял функцию без единого продакшн-вызывающего, а

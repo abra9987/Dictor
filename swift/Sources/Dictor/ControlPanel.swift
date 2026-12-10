@@ -112,6 +112,14 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     /// Не private: самотест `today-actions` проверяет, что переход из
     /// «Сегодня» выбирает именно ту запись, по которой щёлкнули.
     var historySelectionKey: String?
+    /// Архив, по которому нарисованы строки «Истории» и «Сегодня»: позиции в
+    /// строках и кнопках — из него (см. `currentTranscriptHistoryIndex`).
+    var renderedHistoryEntries: [TranscriptHistoryEntry] = []
+    /// Архив для разбора позиции из строки: отрисованный, а пока ничего не
+    /// рисовали — сегодняшний.
+    var historyEntriesBehindRows: [TranscriptHistoryEntry] {
+        renderedHistoryEntries.isEmpty ? settings.recentTranscriptEntries : renderedHistoryEntries
+    }
     var pendingSettingsApply: DispatchWorkItem?
     /// Выбранный период в «Статистике» (макет 7a).
     var statsPeriod: StatsPeriod = .month

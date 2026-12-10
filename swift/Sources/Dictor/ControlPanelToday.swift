@@ -63,7 +63,8 @@ extension DictorControlPanelApp {
     /// Из «Сегодня» — в «Историю», на ту же самую запись. В строке текст
     /// обрезан одной строкой, и длинную диктовку прочесть больше негде.
     @objc private func todayRecentRowOpen(_ sender: SDRecentEntryRowView) {
-        let entries = settings.recentTranscriptEntries
+        // Позиция строки — из отрисовки, а архив мог сдвинуться.
+        let entries = historyEntriesBehindRows
         guard entries.indices.contains(sender.entryIndex) else { return }
         // Поиск в «Истории» мог остаться набранным с прошлого раза — с ним
         // выбранная запись не попадёт в список и выбор будет не виден.
@@ -77,7 +78,8 @@ extension DictorControlPanelApp {
 
     func makeTodayView() -> NSView {
         let summary = TodaySummary.make(usage: settings.dailyDictationUsage)
-        let entries = settings.recentTranscriptEntries
+        renderedHistoryEntries = settings.recentTranscriptEntries
+        let entries = renderedHistoryEntries
 
         let root = PaperBackgroundView()
         root.fill = SD.C.settingsPaper
