@@ -15,6 +15,14 @@
 частота ограничены, архив сохраняется как есть и никогда не распаковывается
 здесь, база и файлы лежат вне веб-корня. Сырой IP не хранится — только
 солёный хеш для ограничения частоты.
+
+Пределы (все — константы ниже):
+  - частота: 5 отчётов за 10 минут и 30 за сутки с одного адреса, 300 за
+    сутки всего (суточный счёт идёт по базе и переживает перезапуск);
+  - диск: архивы вместе не больше MAX_TOTAL_ATTACHMENTS, дальше — 507;
+  - соединения: не больше MAX_CONNECTIONS сразу, тело читается с пределом
+    простоя READ_IDLE_SECONDS между кусками — медленная, но живая отправка
+    доходит, молчащее соединение закрывается.
 """
 
 import base64
@@ -46,10 +54,26 @@ PER_IP_WINDOW = 600                  # 10 минут
 PER_IP_MAX = 5
 PER_IP_DAY_MAX = 30
 GLOBAL_DAY_MAX = 300
+MAX_TOTAL_ATTACHMENTS = int(os.environ.get("FEEDBACK_MAX_TOTAL", str(1024 * 1024 * 1024)))
+MAX_CONNECTIONS = 24                 # контейнеру разрешено 64 потока
+MAX_BODIES = 4                       # одновременно разбираемых тел: до ~35 МБ памяти на каждое
+READ_IDLE_SECONDS = float(os.environ.get("FEEDBACK_READ_IDLE", "20"))
+READ_CHUNK = 64 * 1024
+# Срок на всё тело считается от объявленного размера: минута плюс время
+# передачи на самой медленной скорости, которую ещё считаем живой.
+READ_GRACE_SECONDS = float(os.environ.get("FEEDBACK_READ_GRACE", "60"))
+READ_MIN_BYTES_PER_SECOND = 4 * 1024
 
 _lock = threading.Lock()
+_store_lock = threading.Lock()
 _hits: dict[str, list[float]] = {}
-_day_hits: list[float] = []
+_connections = threading.BoundedSemaphore(MAX_CONNECTIONS)
+_bodies = threading.BoundedSemaphore(MAX_BODIES)
+_in_flight: set[str] = set()         # адреса, чьё тело читается прямо сейчас
+
+
+class StorageFull(Exception):
+    pass
 
 
 def salt() -> bytes:
@@ -85,18 +109,66 @@ def db() -> sqlite3.Connection:
     return conn
 
 
-def rate_limited(ip_hash: str, now: float) -> bool:
+def client_ip(forwarded_for: str, peer: str) -> str:
+    """Адрес, по которому считается частота.
+
+    Прокси перед нами один (Traefik), и он дописывает адрес того, кто к нему
+    подключился, в КОНЕЦ X-Forwarded-For. Всё, что левее, прислал сам клиент
+    и может быть выдумано — раньше бралось именно оно, и ограничение частоты
+    обходилось одним заголовком.
+    """
+    last = forwarded_for.split(",")[-1].strip()
+    return last or peer
+
+
+def rate_limited(ip_hash: str, now: float, stored_today: int = 0) -> bool:
+    """True — отказать. `stored_today` — сколько отчётов за сутки уже в базе."""
     with _lock:
         day_ago = now - 86400
-        _day_hits[:] = [t for t in _day_hits if t > day_ago]
+        # Выметаем адреса, от которых за сутки ничего не осталось: иначе
+        # словарь растёт на запись с каждого нового адреса и не убывает.
+        for key in [k for k, v in _hits.items() if not v or v[-1] <= day_ago]:
+            del _hits[key]
         hits = [t for t in _hits.get(ip_hash, []) if t > day_ago]
-        _hits[ip_hash] = hits
         recent = [t for t in hits if t > now - PER_IP_WINDOW]
-        if len(recent) >= PER_IP_MAX or len(hits) >= PER_IP_DAY_MAX or len(_day_hits) >= GLOBAL_DAY_MAX:
+        total = sum(len(v) for v in _hits.values())
+        if (len(recent) >= PER_IP_MAX or len(hits) >= PER_IP_DAY_MAX
+                or max(total, stored_today) >= GLOBAL_DAY_MAX):
+            if hits:
+                _hits[ip_hash] = hits
             return True
         hits.append(now)
-        _day_hits.append(now)
+        _hits[ip_hash] = hits
         return False
+
+
+def stored_since(seconds: int) -> int:
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with db() as conn:
+        return conn.execute("SELECT COUNT(*) FROM reports WHERE created_at > ?", (since,)).fetchone()[0]
+
+
+def body_deadline_seconds(length: int) -> float:
+    return READ_GRACE_SECONDS + length / READ_MIN_BYTES_PER_SECOND
+
+
+def read_body(stream, connection, length: int, idle_seconds: float) -> bytes:
+    """Тело запроса кусками. Главный предел — на тишину между кусками:
+    медленный канал не равен мёртвому. Общий срок есть, но он растёт с
+    размером и отсекает только того, кто шлёт по байту, чтобы занять место."""
+    connection.settimeout(idle_seconds)
+    deadline = time.monotonic() + body_deadline_seconds(length)
+    chunks = []
+    left = length
+    while left > 0:
+        if time.monotonic() > deadline:
+            raise TimeoutError("body slower than the minimum rate")
+        chunk = stream.read1(min(READ_CHUNK, left))
+        if not chunk:
+            raise ConnectionError("body ended early")
+        chunks.append(chunk)
+        left -= len(chunk)
+    return b"".join(chunks)
 
 
 def clean(value, limit: int) -> str:
@@ -124,26 +196,36 @@ def store(payload: dict, ip_hash: str) -> int:
         raise ValueError("empty")
     fields = {k: clean(payload.get(k), LIMITS[k]) for k in ("contact", "version", "build", "os", "summary", "language")}
     created = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with db() as conn:
-        cur = conn.execute(
-            "INSERT INTO reports (created_at, kind, text, contact, version, build, os, language, summary,"
-            " attachment_bytes, ip_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (created, kind, text, fields["contact"], fields["version"], fields["build"], fields["os"],
-             fields["language"], fields["summary"], len(attachment), ip_hash))
-        report_id = cur.lastrowid
-    if attachment:
-        folder = os.path.join(REPORTS, str(report_id))
-        os.makedirs(folder, mode=0o700, exist_ok=True)
-        path = os.path.join(folder, "report.zip")
-        with open(path, "wb") as fh:
-            fh.write(attachment)
-        os.chmod(path, 0o600)
+    # Проверка места и запись — под одним замком: иначе несколько больших
+    # отчётов сразу прошли бы проверку вместе.
+    with _store_lock:
+        with db() as conn:
+            used = conn.execute("SELECT COALESCE(SUM(attachment_bytes), 0) FROM reports").fetchone()[0]
+            if attachment and used + len(attachment) > MAX_TOTAL_ATTACHMENTS:
+                # Без архива отчёт всё равно ценен: текст и сводка весят мало.
+                raise StorageFull()
+            cur = conn.execute(
+                "INSERT INTO reports (created_at, kind, text, contact, version, build, os, language, summary,"
+                " attachment_bytes, ip_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (created, kind, text, fields["contact"], fields["version"], fields["build"], fields["os"],
+                 fields["language"], fields["summary"], len(attachment), ip_hash))
+            report_id = cur.lastrowid
+        if attachment:
+            folder = os.path.join(REPORTS, str(report_id))
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            path = os.path.join(folder, "report.zip")
+            with open(path, "wb") as fh:
+                fh.write(attachment)
+            os.chmod(path, 0o600)
     return report_id
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "dictor-feedback"
     sys_version = ""
+    # Предел простоя сокета: заголовки, которые не приходят, и тело, которое
+    # замолчало, закрывают соединение, а не держат поток.
+    timeout = READ_IDLE_SECONDS
 
     def log_message(self, fmt, *args):  # без IP в журнале контейнера
         sys.stderr.write("%s %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
@@ -170,20 +252,69 @@ class Handler(BaseHTTPRequestHandler):
             length = 0
         if length <= 0 or length > MAX_BODY:
             return self.reply(413, {"error": "too large"})
-        forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        ip = forwarded or self.client_address[0]
+        ip = client_ip(self.headers.get("X-Forwarded-For", ""), self.client_address[0])
         ip_hash = hashlib.sha256(SALT + ip.encode()).hexdigest()[:16]
-        if rate_limited(ip_hash, time.time()):
+        if rate_limited(ip_hash, time.time(), stored_since(86400)):
             return self.reply(429, {"error": "too many reports, try later"})
+        # Одно тело с адреса за раз: иначе один адрес занял бы все места
+        # медленными отправками и остальные получали бы 503.
+        with _lock:
+            busy = ip_hash in _in_flight
+            _in_flight.add(ip_hash)
+        if busy:
+            return self.reply(429, {"error": "one report at a time"})
+        if not _bodies.acquire(blocking=False):
+            with _lock:
+                _in_flight.discard(ip_hash)
+            return self.reply(503, {"error": "busy, try again in a minute"})
         try:
-            payload = json.loads(self.rfile.read(length))
-            if not isinstance(payload, dict):
-                raise ValueError("payload")
-            report_id = store(payload, ip_hash)
-        except (ValueError, json.JSONDecodeError, base64.binascii.Error) as exc:
-            return self.reply(400, {"error": "bad report", "field": str(exc)[:40]})
+            try:
+                body = read_body(self.rfile, self.connection, length, READ_IDLE_SECONDS)
+            except (OSError, ConnectionError):
+                # Замолчало или оборвалось: отвечать некому, поток освобождаем.
+                self.close_connection = True
+                sys.stderr.write("body read gave up after %d of the announced bytes\n" % length)
+                return
+            try:
+                payload = json.loads(body)
+                del body
+                if not isinstance(payload, dict):
+                    raise ValueError("payload")
+                report_id = store(payload, ip_hash)
+            except StorageFull:
+                sys.stderr.write("storage full: report with an archive refused\n")
+                return self.reply(507, {"error": "storage full, send without the archive"})
+            except (ValueError, json.JSONDecodeError, base64.binascii.Error) as exc:
+                return self.reply(400, {"error": "bad report", "field": str(exc)[:40]})
+        finally:
+            _bodies.release()
+            with _lock:
+                _in_flight.discard(ip_hash)
         sys.stderr.write("report %d stored (%s)\n" % (report_id, payload.get("kind")))
         self.reply(200, {"id": report_id})
+
+
+class Server(ThreadingHTTPServer):
+    """Не больше MAX_CONNECTIONS потоков: контейнеру отпущено 64, и без
+    предела десятки молчащих соединений заняли бы их все."""
+    daemon_threads = True
+    request_queue_size = 32
+
+    def process_request(self, request, client_address):
+        if not _connections.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.0 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            _connections.release()
 
 
 def cmd_list(show_all: bool):
@@ -230,7 +361,7 @@ def main(argv: list[str]):
         SALT = salt()
         db().close()
         print(f"dictor-feedback on :{PORT}, data in {DATA}", flush=True)
-        ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+        Server(("0.0.0.0", PORT), Handler).serve_forever()
     elif command == "list":
         cmd_list("--all" in argv)
     elif command == "show":

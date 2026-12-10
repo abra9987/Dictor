@@ -19,7 +19,14 @@ if [[ "$name" != "raulgumerov" ]]; then
     exit 1
 fi
 
+python3 "$HERE/server/feedback/test_feedback.py" >/dev/null 2>&1 || {
+    echo "Тесты сервера не проходят: python3 server/feedback/test_feedback.py" >&2
+    exit 1
+}
+
 ssh "$HOST" "mkdir -p $ROOT/app $ROOT/data && chmod 700 $ROOT/data"
+# Прежний файл остаётся рядом: откат — вернуть его и запустить скрипт снова.
+ssh "$HOST" "[ ! -f $ROOT/app/feedback.py ] || cp -p $ROOT/app/feedback.py $ROOT/feedback.py.previous"
 scp -q "$HERE/server/feedback/feedback.py" "$HOST:$ROOT/app/feedback.py"
 
 ssh "$HOST" bash -s <<REMOTE

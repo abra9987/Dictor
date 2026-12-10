@@ -348,5 +348,12 @@ if problems:
     sys.exit(1)
 PY
 
+# Приём отзывов открыт всему интернету: пределы частоты, диска и соединений
+# проверяются на живом сервере на 127.0.0.1.
+python3 server/feedback/test_feedback.py >/dev/null 2>&1 || {
+    printf 'Feedback server tests failed: python3 server/feedback/test_feedback.py\n' >&2
+    exit 1
+}
+
 git diff --check
 printf 'Dictor checks passed (v%s).\n' "$app_version"
