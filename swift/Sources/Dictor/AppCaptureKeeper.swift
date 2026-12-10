@@ -129,13 +129,13 @@ extension DictorApp {
             } else {
                 // Запуск при нажатии не удался: записи в захвате ещё нет,
                 // журнал восстановления заводится заново.
-                let journal = try PendingDictationRecovery.createJournal()
+                let journal = makeRecoveryJournalIfPossible()
                 do {
                     try audio.startRecording(inputDevicePreference: settings.inputDevice,
                                              recoveryJournal: journal)
                 } catch {
-                    journal.finish()
-                    PendingDictationRecovery.remove(journal.url)
+                    journal?.finish()
+                    PendingDictationRecovery.remove(journal?.url)
                     throw error
                 }
             }

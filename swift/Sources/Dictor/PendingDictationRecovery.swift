@@ -78,6 +78,15 @@ enum PendingDictationRecovery {
         return samples
     }
 
+    /// Ошибка чтения, которая не пройдёт сама: файл короче шапки, длиннее
+    /// предела или с чужой шапкой. Отказ доступа и сбой диска сюда не входят —
+    /// они могут пройти, и запись ждёт следующего запуска.
+    static func isUnreadableForGood(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSPOSIXErrorDomain
+            && (error.code == Int(EFBIG) || error.code == Int(EINVAL))
+    }
+
     static func remove(_ url: URL?) {
         guard let url else { return }
         do {

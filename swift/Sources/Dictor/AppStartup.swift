@@ -92,7 +92,18 @@ extension DictorApp {
         for url in pendingURLs {
             guard !Task.isCancelled, !isTerminating else { return }
             do {
-                let samples = try PendingDictationRecovery.loadSamples(from: url)
+                let samples: [Float]
+                do {
+                    samples = try PendingDictationRecovery.loadSamples(from: url)
+                } catch where PendingDictationRecovery.isUnreadableForGood(error) {
+                    // Пустой файл или битая шапка (сбой между созданием и
+                    // первой записью) не станут читаемыми никогда. Раньше
+                    // такой файл оставался навсегда и перечитывался при
+                    // каждом запуске.
+                    log("pending dictation dropped: the file is not a recording (\(error.localizedDescription))")
+                    PendingDictationRecovery.remove(url)
+                    continue
+                }
                 guard !samples.isEmpty else {
                     PendingDictationRecovery.remove(url)
                     continue

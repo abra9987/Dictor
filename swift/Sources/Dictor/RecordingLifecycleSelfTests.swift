@@ -174,6 +174,28 @@ extension DictorSelfTest {
             equals: expectedSamples,
             "pending dictation recovery should ignore a partial trailing sample after a crash"
         )
+        // Файл, который записью не станет никогда, отличается от того, что
+        // просто не прочитался сейчас: первый удаляют, второй ждёт.
+        func loadFailure(_ url: URL) -> Error? {
+            do { _ = try PendingDictationRecovery.loadSamples(from: url); return nil } catch { return error }
+        }
+        let brokenURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dictor-recovery-broken-\(UUID().uuidString)")
+            .appendingPathExtension("sdaudio")
+        defer { try? FileManager.default.removeItem(at: brokenURL) }
+        try Data().write(to: brokenURL)
+        try expect(loadFailure(brokenURL).map(PendingDictationRecovery.isUnreadableForGood),
+                   equals: true,
+                   "an empty journal (crash before the header) can never be recovered")
+        try Data(repeating: 0x41, count: 64).write(to: brokenURL)
+        try expect(loadFailure(brokenURL).map(PendingDictationRecovery.isUnreadableForGood),
+                   equals: true,
+                   "a journal with a foreign header can never be recovered")
+        try FileManager.default.removeItem(at: brokenURL)
+        try expect(loadFailure(brokenURL).map(PendingDictationRecovery.isUnreadableForGood),
+                   equals: false,
+                   "a file that could not be opened may be readable next time and must be kept")
+
         let recoveryAttributes = try FileManager.default.attributesOfItem(atPath: recoveryURL.path)
         guard let recoveryMode = recoveryAttributes[.posixPermissions] as? NSNumber else {
             throw SelfTestFailure.failed("pending dictation journal should expose POSIX permissions")

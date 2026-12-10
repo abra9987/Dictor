@@ -37,7 +37,7 @@ extension DictorApp {
         var startFailed = false
         let audioStartRequestedAt = ProcessInfo.processInfo.systemUptime
         do {
-            recoveryJournal = try PendingDictationRecovery.createJournal()
+            recoveryJournal = makeRecoveryJournalIfPossible()
             didTouchAudioEngine = true
             if !audio.isEngineStarted {
                 suppressAudioConfigurationChangesFromAppEngineUpdate()
@@ -81,6 +81,19 @@ extension DictorApp {
 
         scheduleMaxDurationAutoRelease()
         rebuildMenu()
+    }
+
+    /// Журнал восстановления — страховка на случай сбоя, а не условие записи.
+    /// Раньше его неудача (диск полон, папка недоступна) шла в общий `catch`
+    /// вместе с отказом микрофона: диктовка не работала вовсе, а капсула
+    /// шесть секунд показывала запись, которой не было.
+    func makeRecoveryJournalIfPossible() -> PendingDictationJournal? {
+        do {
+            return try PendingDictationRecovery.createJournal()
+        } catch {
+            log("recovery journal unavailable, recording without it: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     func handleRelease(shortcut: DictationReleaseShortcut = .standard,
