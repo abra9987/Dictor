@@ -10,6 +10,7 @@ extension DictorControlPanelApp {
         renderedHistoryEntries = settings.recentTranscriptEntries
         let entries = filteredMainHistory(from: renderedHistoryEntries)
         let selected = selectedHistoryEntry(among: entries)
+        renderedHistoryDetailKey = selected.map { historyEntryKey($0.1) }
 
         let list = makeHistoryListColumn(entries: entries, selected: selected)
         list.translatesAutoresizingMaskIntoConstraints = false
@@ -387,6 +388,18 @@ extension DictorControlPanelApp {
         return entries.first
     }
 
+    /// Запись, которая сейчас показана справа, — для «Копировать» и
+    /// «Закрепить». Пока выбор не сделан явно, показана самая новая, а
+    /// окно, в котором держат выделение, не перестраивается: пришла
+    /// диктовка — и кнопки действовали уже на неё, а не на текст перед
+    /// глазами. Записи больше нет — действия нет.
+    private func displayedHistoryEntry() -> TranscriptHistoryEntry? {
+        guard let key = renderedHistoryDetailKey else {
+            return selectedHistoryEntry(among: filteredMainHistory())?.1
+        }
+        return settings.recentTranscriptEntries.first { historyEntryKey($0) == key }
+    }
+
     @objc fileprivate func historyResultRowClicked(_ sender: SDHistoryResultRow) {
         // Позиция строки — из отрисовки, а архив мог сдвинуться.
         let rendered = historyEntriesBehindRows
@@ -396,7 +409,7 @@ extension DictorControlPanelApp {
     }
 
     @objc private func copySelectedHistoryEntry(_ sender: NSControl) {
-        guard let (_, entry) = selectedHistoryEntry(among: filteredMainHistory()) else {
+        guard let entry = displayedHistoryEntry() else {
             log("history copy from window: nothing selected")
             return
         }
@@ -410,7 +423,7 @@ extension DictorControlPanelApp {
     }
 
     @objc private func togglePinSelectedHistoryEntry(_ sender: NSControl) {
-        guard let (_, entry) = selectedHistoryEntry(among: filteredMainHistory()) else { return }
+        guard let entry = displayedHistoryEntry() else { return }
         var pinned = settings.pinnedTranscripts
         if let existing = pinned.firstIndex(of: entry.text) {
             pinned.remove(at: existing)

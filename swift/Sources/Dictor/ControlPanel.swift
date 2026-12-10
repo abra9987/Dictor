@@ -117,6 +117,8 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     /// Архив, по которому нарисованы строки «Истории» и «Сегодня»: позиции в
     /// строках и кнопках — из него (см. `currentTranscriptHistoryIndex`).
     var renderedHistoryEntries: [TranscriptHistoryEntry] = []
+    /// Ключ записи, показанной в правой колонке «Истории» при отрисовке.
+    var renderedHistoryDetailKey: String?
     /// Архив для разбора позиции из строки: отрисованный, а пока ничего не
     /// рисовали — сегодняшний.
     var historyEntriesBehindRows: [TranscriptHistoryEntry] {

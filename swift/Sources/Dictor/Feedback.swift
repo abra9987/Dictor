@@ -304,9 +304,9 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
                 } catch {
                     // Раньше отчёт молча уходил без журнала, хотя галочка
                     // стояла. Теперь это хотя бы видно в самом отчёте.
-                    log("feedback: report archive failed: \(error.localizedDescription)")
                     // Без текста ошибки: в нём бывает путь с именем человека.
                     let nsError = error as NSError
+                    log("feedback: report archive failed (\(nsError.domain) \(nsError.code))")
                     archiveNote = "\nArchive: not attached, building it failed (\(nsError.domain) \(nsError.code))"
                 }
             }
