@@ -81,6 +81,8 @@ extension DictorApp {
 
     private func handleAudioInputDevicesChanged() {
         let hasStartupTask = startupTask != nil || isRestartingAudioInput
+        // Служба здорова — счёт автоповторов начинается заново.
+        if startupFailure == nil, !hasStartupTask { audioFailureAutoRetries = 0 }
         guard inputDevicesChangeMayNeedRestart(
             failureIsAudioInput: startupFailure?.stage == .audioInput,
             hasStartupTask: hasStartupTask,
@@ -92,11 +94,13 @@ extension DictorApp {
         guard shouldRestartAfterInputDevicesChanged(
             failureIsMissingInput: failureIsMissingInput,
             audioFailureDeviceUIDs: startupFailure?.inputDeviceUIDsAtFailure,
+            audioFailureRetriesUsed: audioFailureAutoRetries,
             hasStartupTask: hasStartupTask,
             isTerminating: isTerminating,
             inputDevices: devices) else { return }
         log("audio input devices changed: \(devices.count) input(s) now available; restarting after "
             + (failureIsMissingInput ? "the no-microphone failure" : "the audio input failure"))
+        if !failureIsMissingInput { audioFailureAutoRetries += 1 }
         startStartup(reason: failureIsMissingInput ? "microphone connected" : "input devices changed")
     }
 

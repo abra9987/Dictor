@@ -56,6 +56,11 @@ enum FillerWordRemover {
     static func patterns(for language: DictationLanguage, text: String) -> [String] {
         var code: String?
         if language == .auto {
+            // Определитель языка стоит на пути к вставке, поэтому зовётся,
+            // только когда от него что-то зависит: в тексте есть само
+            // спорное слово. Русская диктовка сюда не доходит.
+            guard text.range(of: #"(?i)(?<![\p{L}\p{N}'\-])(um+|er)(?![\p{L}\p{N}'\-])"#,
+                             options: .regularExpression) != nil else { return fillerPatterns }
             let wordCount = text.split(whereSeparator: { $0.isWhitespace }).count
             if wordCount >= 5 {
                 let recognizer = NLLanguageRecognizer()

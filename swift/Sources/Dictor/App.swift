@@ -112,6 +112,9 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var totalModelFiles: Int?
     var lastDownloadPhase: DownloadPhase?
     var startupFailure: StartupFailure?
+    /// Сколько раз подряд служба сама перезапускалась из сбоя звука по смене
+    /// списка устройств (см. `shouldRestartAfterInputDevicesChanged`).
+    var audioFailureAutoRetries = 0
     var didTouchAudioEngine = false
     var permissionReadinessTimer: Timer?
     var lastPermissionReadinessMissingKey: String?

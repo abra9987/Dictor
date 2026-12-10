@@ -75,16 +75,23 @@ func inputDevicesChangeMayNeedRestart(failureIsAudioInput: Bool,
 /// готово. Тот же набор не перезапускает: иначе неудачный запуск, сам
 /// шевелящий список, гонял бы службу по кругу. Сбои модели и перехвата
 /// клавиш новым устройством не лечатся (`audioFailureDeviceUIDs == nil`).
+/// Такой повтор заново проходит весь запуск вместе с моделью, поэтому их
+/// не больше `AUDIO_FAILURE_DEVICE_CHANGE_MAX_RETRIES` подряд: дальше —
+/// «Повторить» руками, как раньше.
 func shouldRestartAfterInputDevicesChanged(failureIsMissingInput: Bool,
                                            audioFailureDeviceUIDs: Set<String>? = nil,
+                                           audioFailureRetriesUsed: Int = 0,
                                            hasStartupTask: Bool,
                                            isTerminating: Bool,
                                            inputDevices: [AudioInputDevice]) -> Bool {
     guard !hasStartupTask, !isTerminating, !inputDevices.isEmpty else { return false }
     if failureIsMissingInput { return true }
-    guard let audioFailureDeviceUIDs else { return false }
+    guard let audioFailureDeviceUIDs,
+          audioFailureRetriesUsed < AUDIO_FAILURE_DEVICE_CHANGE_MAX_RETRIES else { return false }
     return Set(inputDevices.map(\.uid)) != audioFailureDeviceUIDs
 }
+
+let AUDIO_FAILURE_DEVICE_CHANGE_MAX_RETRIES = 3
 
 /// Строка для диагностики: какие входы видит CoreAudio прямо сейчас. В отчёте
 /// папы её не хватило — «нет ни одного входа» пришлось выяснять по SSH.
@@ -210,6 +217,14 @@ extension DictorSelfTest {
                                                          isTerminating: false,
                                                          inputDevices: [microphone]),
                    equals: false, "the same inputs that already failed must not loop")
+        try expect(shouldRestartAfterInputDevicesChanged(
+                       failureIsMissingInput: false,
+                       audioFailureDeviceUIDs: [microphone.uid],
+                       audioFailureRetriesUsed: AUDIO_FAILURE_DEVICE_CHANGE_MAX_RETRIES,
+                       hasStartupTask: false,
+                       isTerminating: false,
+                       inputDevices: [microphone, headset]),
+                   equals: false, "a device list that keeps changing must not restart the service forever")
         try expect(inputDevicesChangeMayNeedRestart(failureIsAudioInput: false,
                                                     hasStartupTask: false,
                                                     isTerminating: false),
