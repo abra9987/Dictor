@@ -379,6 +379,26 @@ final class HotkeyListener {
         return true
     }
 
+    /// Сторож перехвата. Система выключает перехват и обычно присылает об
+    /// этом событие (его разбирает `HotkeyTapCore.handle`), но событие может
+    /// и не дойти — тогда хоткей молча мёртв до перезапуска службы. Раз в
+    /// секунду служба спрашивает сама; выключенный перехват включается, и
+    /// машине досылаются отпускания, пропущенные за это время.
+    @discardableResult
+    func reviveTapIfSilentlyDisabled() -> Bool {
+        guard let tap,
+              hotkeyTapNeedsRevival(hasTap: true, isEnabled: CGEvent.tapIsEnabled(tap: tap)) else {
+            return false
+        }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        let released = core.reconcileAfterTapGap(
+            isPhysicallyDown: { CGEventSource.keyState(.hidSystemState, key: $0) },
+            flags: CGEventSource.flagsState(.hidSystemState))
+        log("HotkeyListener: event tap was found disabled and re-enabled by the watchdog"
+            + (released > 0 ? "; \(released) key release(s) replayed" : ""))
+        return true
+    }
+
     func stop() {
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)

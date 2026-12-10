@@ -207,6 +207,12 @@ func hotkeyTapRunLoop() -> CFRunLoop? {
     return HotkeyTapThread.shared.runLoop
 }
 
+/// Нужно ли сторожу включать перехват: он создан (служба его не
+/// останавливала — `stop()` перехват уничтожает), но система его выключила.
+func hotkeyTapNeedsRevival(hasTap: Bool, isEnabled: Bool) -> Bool {
+    hasTap && !isEnabled
+}
+
 /// Где главный поток был в последний раз — подпись к строке лога о
 /// запоздавшем нажатии. Пишут и читают только на главном потоке: если он
 /// завис, последняя метка и называет то, на чём.
@@ -330,6 +336,12 @@ extension DictorSelfTest {
         final class HoldBox: @unchecked Sendable { var actions: [HotkeyTransitionAction] = [] }
         let holdBox = HoldBox()
         holdCore.setDeliver { actions, _ in holdBox.actions += actions }
+        try expect(hotkeyTapNeedsRevival(hasTap: true, isEnabled: false), equals: true,
+                   "a tap the system switched off must be revived")
+        try expect(hotkeyTapNeedsRevival(hasTap: true, isEnabled: true), equals: false,
+                   "a working tap is left alone")
+        try expect(hotkeyTapNeedsRevival(hasTap: false, isEnabled: false), equals: false,
+                   "a tap the service stopped on purpose must stay off")
         try expect(holdCore.reconcileAfterTapGap(isPhysicallyDown: { _ in false }, flags: .maskCommand),
                    equals: 0,
                    "an idle hotkey must not be touched after a tap gap, whatever the other keys do")

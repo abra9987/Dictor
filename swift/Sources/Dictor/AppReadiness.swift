@@ -77,6 +77,9 @@ extension DictorApp {
         if isRecording || isBusy {
             lastDictationActivityUptime = ProcessInfo.processInfo.systemUptime
         }
+        // До проверки «не идёт запись»: перехват, умерший посреди записи в
+        // режиме удержания, — как раз тот случай, когда отпускание теряется.
+        if !isTerminating { hotkey.reviveTapIfSilentlyDisabled() }
         guard !isRecording, !isBusy, !isTerminating else { return }
         restartIfAppOnDiskChanged()
         _ = settings.refreshFromDisk()
