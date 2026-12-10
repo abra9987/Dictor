@@ -297,7 +297,8 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "под «Дополнительно» во «Общем»."),
     .init(property: "recentTranscriptHistory",
           exposure: .userData,
-          why: "Строковое зеркало архива для обратной совместимости."),
+          why: "Строковый архив старых версий: читается, если нового нет, "
+               + "и убирается при первой записи."),
     .init(property: "recentTranscriptEntriesStoredData",
           exposure: .internalState,
           why: "Сырые байты архива для дешёвого сравнения «изменилось ли снаружи»."),

@@ -111,10 +111,22 @@ extension Settings {
                 return
             }
 
-            if let data = try? JSONEncoder().encode(cleaned) {
-                defaults.set(data, forKey: Self.keyRecentTranscriptEntries)
+            guard let data = try? JSONEncoder().encode(cleaned) else { return }
+            defaults.set(data, forKey: Self.keyRecentTranscriptEntries)
+            // Строковое зеркало архива больше не пишется. Оно дублировало
+            // каждый текст вторым ключом — вдвое больше данных на запись при
+            // каждой диктовке — ради версий, которые не знали архива с
+            // метками времени. Оставшееся от них зеркало убирается: иначе в
+            // настройках лежала бы устаревшая копия текстов.
+            if defaults.object(forKey: Self.keyRecentTranscriptHistory) != nil {
+                defaults.removeObject(forKey: Self.keyRecentTranscriptHistory)
             }
-            defaults.set(cleaned.map(\.text), forKey: Self.keyRecentTranscriptHistory)
+            // Следующее чтение увидит ровно эти байты — разбирать их заново
+            // незачем: разобранный вид у нас в руках.
+            let pinned = pinnedTranscripts
+            historyCacheLock.lock()
+            historyCache = (data, pinned, cleaned)
+            historyCacheLock.unlock()
         }
     }
 
