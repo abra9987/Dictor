@@ -55,7 +55,13 @@ extension DictorControlPanelApp {
         ))
 
         root.addArrangedSubview(settingsGroup(t("Как начать", "How it starts"), rows: startRows))
-        if Self.hotkeyNoticeKind == .dictation { addHotkeyNotice(to: root) }
+        // Сообщение о втором сочетании живёт под его группой, но при
+        // свёрнутом «Дополнительно» его группы нет на экране — тогда оно
+        // здесь, иначе пропало бы совсем.
+        if Self.hotkeyNoticeKind == .dictation
+            || !Self.openAdvancedTabs.contains("dictation") {
+            addHotkeyNotice(to: root)
+        }
         // Бывшая вкладка «Вид»: как видна запись — главный выбор, остальное
         // о капсуле и свете — под «Дополнительно» ниже.
         addRecordingIndicatorGroup(to: root)
