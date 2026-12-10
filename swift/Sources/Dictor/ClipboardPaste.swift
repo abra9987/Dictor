@@ -10,6 +10,29 @@ enum ClipboardPasteInserter {
     /// И сколько ждать, если он не забрал текст вовсе: буфер человека нельзя
     /// оставлять занятым навсегда из-за приложения, которое не отвечает.
     static let restoreTimeout: TimeInterval = 10
+    /// Раньше какого момента после ⌘V буфер не возвращается, кто бы ни прочитал
+    /// обещание. Первым за текстом может прийти не приёмник, а менеджер буфера
+    /// или Universal Clipboard; отсчёт только от первого чтения возвращал
+    /// прежнее содержимое через 0,12 с, и медленный приёмник (Electron,
+    /// удалённый стол) вставлял уже его — а Enter это отправлял.
+    static let restoreFloorAfterKeystroke: TimeInterval = 0.4
+    /// Метка nspasteboard.org: содержимое положено программой на мгновение.
+    /// Менеджеры буфера, которые её уважают, не читают такой текст и не
+    /// кладут диктовку в свою историю.
+    static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    /// Снимок, который мы сами вернули в буфер, и номер изменения после
+    /// возврата. Пока номер тот же, в буфере лежит ровно этот снимок, и
+    /// следующей диктовке незачем читать его заново. Чтение — синхронное, на
+    /// главном потоке и без предела: картинка или таблица в буфере стоит
+    /// сотни миллисекунд, а так она стоит их один раз.
+    fileprivate static var restoredSnapshot: (pasteboardName: NSPasteboard.Name,
+                                              changeCount: Int,
+                                              snapshot: PasteboardSnapshot)?
+    static let reusableSnapshotByteLimit = 64 * 1024 * 1024
+    /// Для самотеста: последняя вставка обошлась без чтения прежнего буфера.
+    static fileprivate(set) var lastSnapshotWasReused = false
+    /// Подготовка вставки дольше этого попадает в журнал с раскладкой по шагам.
+    static let slowSetupLogThreshold: TimeInterval = 0.1
     /// Незавершённая вставка. Диктовок может быть две подряд, и вторая обязана
     /// вернуть буфер за первую, иначе прежнее содержимое потеряется совсем.
     fileprivate static var pending: ClipboardPasteTransaction?
@@ -64,12 +87,28 @@ enum ClipboardPasteInserter {
     static func insert(_ text: String,
                        into pasteboard: NSPasteboard,
                        postingKeystroke: Bool) -> Bool {
+        let startedAt = ProcessInfo.processInfo.systemUptime
         pending?.restoreNow(reason: "superseded by another dictation")
         lastPasteWasRead = false
+        let supersededAt = ProcessInfo.processInfo.systemUptime
+        let previous: PasteboardSnapshot
+        let reusedSnapshot: Bool
+        if let kept = restoredSnapshot,
+           kept.pasteboardName == pasteboard.name,
+           kept.changeCount == pasteboard.changeCount {
+            previous = kept.snapshot
+            reusedSnapshot = true
+        } else {
+            previous = PasteboardSnapshot.capture(from: pasteboard)
+            reusedSnapshot = false
+        }
+        restoredSnapshot = nil
+        lastSnapshotWasReused = reusedSnapshot
+        let capturedAt = ProcessInfo.processInfo.systemUptime
         let transaction = ClipboardPasteTransaction(
             text: text,
             pasteboard: pasteboard,
-            previous: PasteboardSnapshot.capture(from: pasteboard),
+            previous: previous,
             restoreDelayAfterRead: restoreDelayAfterRead,
             restoreTimeout: restoreTimeout)
         transaction.onFinish = {
@@ -80,6 +119,7 @@ enum ClipboardPasteInserter {
             return false
         }
         pending = transaction
+        let installedAt = ProcessInfo.processInfo.systemUptime
 
         guard postingKeystroke else { return true }
         let steps = clipboardPasteKeyboardEventSteps(commandKey: virtualKeyCommand,
@@ -89,7 +129,26 @@ enum ClipboardPasteInserter {
             transaction.restoreNow(reason: "paste event creation failed")
             return false
         }
+        let postedAt = ProcessInfo.processInfo.systemUptime
+        transaction.earliestRestoreAt = postedAt + restoreFloorAfterKeystroke
+        if postedAt - startedAt >= slowSetupLogThreshold {
+            func ms(_ seconds: TimeInterval) -> String { String(format: "%.1f ms", seconds * 1000) }
+            log("slow paste setup: prior_restore=\(ms(supersededAt - startedAt)) "
+                + "snapshot=\(ms(capturedAt - supersededAt)) "
+                + "(\(reusedSnapshot ? "reused" : "read"), \(previous.typeCount) types, \(previous.byteCount / 1024) KB) "
+                + "write=\(ms(installedAt - capturedAt)) keystroke=\(ms(postedAt - installedAt))")
+        }
         return true
+    }
+
+    /// Транзакция вернула прежнее содержимое: если оно не огромное, его
+    /// снимок пригодится следующей диктовке (см. `restoredSnapshot`).
+    fileprivate static func noteRestored(_ snapshot: PasteboardSnapshot, to pasteboard: NSPasteboard) {
+        guard snapshot.byteCount <= reusableSnapshotByteLimit else {
+            restoredSnapshot = nil
+            return
+        }
+        restoredSnapshot = (pasteboard.name, pasteboard.changeCount, snapshot)
     }
 
     private static func post(_ steps: [KeyboardEventStep]) -> Bool {
@@ -118,6 +177,10 @@ final class ClipboardPasteTransaction: NSObject, NSPasteboardItemDataProvider {
     private(set) var didProvideText = false
     private(set) var isFinished = false
 
+    /// Раньше этого момента (по systemUptime) буфер не возвращается, даже
+    /// если текст уже прочитан: см. `restoreFloorAfterKeystroke`.
+    var earliestRestoreAt: TimeInterval?
+
     private var ownedChangeCount: Int?
     private var restoreWork: DispatchWorkItem?
 
@@ -139,6 +202,7 @@ final class ClipboardPasteTransaction: NSObject, NSPasteboardItemDataProvider {
             finish()
             return false
         }
+        item.setData(Data(), forType: ClipboardPasteInserter.transientType)
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else {
             previous.restore(to: pasteboard)
@@ -159,7 +223,8 @@ final class ClipboardPasteTransaction: NSObject, NSPasteboardItemDataProvider {
         MainActor.assumeIsolated {
             didProvideText = true
             ClipboardPasteInserter.noteTextProvided(by: self)
-            scheduleRestore(after: restoreDelayAfterRead, reason: "text was read")
+            let untilFloor = (earliestRestoreAt ?? 0) - ProcessInfo.processInfo.systemUptime
+            scheduleRestore(after: max(restoreDelayAfterRead, untilFloor), reason: "text was read")
         }
     }
 
@@ -172,6 +237,7 @@ final class ClipboardPasteTransaction: NSObject, NSPasteboardItemDataProvider {
         // не наш, и возвращать в него старое — значит стереть его работу.
         if let owned = ownedChangeCount, pasteboard.changeCount == owned {
             previous.restore(to: pasteboard)
+            ClipboardPasteInserter.noteRestored(previous, to: pasteboard)
             log("pasteboard restored (\(reason))")
         } else {
             log("pasteboard restore skipped (\(reason)): clipboard changed meanwhile")
@@ -245,6 +311,9 @@ struct PasteboardSnapshot {
     }
 
     private let items: [Item]
+
+    var typeCount: Int { items.reduce(0) { $0 + $1.values.count } }
+    var byteCount: Int { items.reduce(0) { $0 + $1.values.reduce(0) { $0 + $1.data.count } } }
 
     static func capture(from pasteboard: NSPasteboard) -> PasteboardSnapshot {
         let items = (pasteboard.pasteboardItems ?? []).map { item in
