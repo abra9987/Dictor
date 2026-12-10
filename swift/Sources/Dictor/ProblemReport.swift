@@ -49,8 +49,10 @@ enum ProblemReport {
         if !crashes.isEmpty {
             let crashFolder = folder.appendingPathComponent("crashes", isDirectory: true)
             try FileManager.default.createDirectory(at: crashFolder, withIntermediateDirectories: true)
+            // Отчёт о сбое, исчезнувший между списком и копированием, — не
+            // повод остаться без всего архива: журнал и диагностика важнее.
             for report in crashes {
-                try FileManager.default.copyItem(
+                try? FileManager.default.copyItem(
                     at: report,
                     to: crashFolder.appendingPathComponent(report.lastPathComponent))
             }

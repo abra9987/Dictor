@@ -296,11 +296,23 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
         let language = self.language
         Task.detached(priority: .userInitiated) {
             var archiveData: Data?
-            if attach, let archive = try? ProblemReport.build(diagnostics: diagnosticsText) {
-                archiveData = try? Data(contentsOf: archive.url)
+            var archiveNote = ""
+            if attach {
+                do {
+                    let archive = try ProblemReport.build(diagnostics: diagnosticsText)
+                    archiveData = try Data(contentsOf: archive.url)
+                } catch {
+                    // Раньше отчёт молча уходил без журнала, хотя галочка
+                    // стояла. Теперь это хотя бы видно в самом отчёте.
+                    log("feedback: report archive failed: \(error.localizedDescription)")
+                    // Без текста ошибки: в нём бывает путь с именем человека.
+                    let nsError = error as NSError
+                    archiveNote = "\nArchive: not attached, building it failed (\(nsError.domain) \(nsError.code))"
+                }
             }
             let lines = (try? recentDiagnosticLogLines(maxBytes: 400_000, maxLines: 4000)) ?? []
             let summary = Feedback.summary(logLines: attach ? lines : [], serviceLine: serviceLine)
+                + archiveNote
             let payload = Feedback.payload(kind: kind, text: text, contact: contact,
                                            language: language, summary: summary, archive: archiveData)
             let result = await Feedback.submit(payload)
