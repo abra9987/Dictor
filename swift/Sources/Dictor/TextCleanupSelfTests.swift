@@ -3,6 +3,16 @@ import Foundation
 #if DEBUG
 extension DictorSelfTest {
     static func testFillerWordRemoval() throws {
+        // Сокращение прописными — не междометие: «ER» в русской диктовке —
+        // это приёмный покой или ER-диаграмма, а не «э-э».
+        let abbreviation = FillerWordRemover.apply(to: "Отвези его в ER, там посмотрят.")
+        try expect(abbreviation.text, equals: "Отвези его в ER, там посмотрят.",
+                   "an all-caps abbreviation must not be removed as a filler")
+        try expect(abbreviation.removedCount, equals: 0, "no filler was there to remove")
+        let mixed = FillerWordRemover.apply(to: "Um, the ER is closed, uh, today.")
+        try expect(mixed.text, equals: "The ER is closed, today.",
+                   "real fillers must still go while the abbreviation stays")
+
         // Mid-sentence filler with surrounding commas → orphan comma
         // gets collapsed.
         let mid = FillerWordRemover.apply(to: "So, um, I was going.")

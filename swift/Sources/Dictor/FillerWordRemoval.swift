@@ -49,7 +49,14 @@ enum FillerWordRemover {
         }
 
         let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
-        let matches = regex.matches(in: text, range: fullRange)
+        // «ER», «UM», «AH» прописными — сокращения (приёмный покой,
+        // ER-диаграмма), а не междометия: модель пишет междометие строчными
+        // или с одной заглавной в начале фразы.
+        let matches = regex.matches(in: text, range: fullRange).filter { match in
+            guard let range = Range(match.range, in: text) else { return true }
+            let token = text[range]
+            return !(token.count >= 2 && token.allSatisfy(\.isUppercase))
+        }
         guard !matches.isEmpty else { return (text, 0) }
 
         // Preserve sentence-start casing when the removed filler carried
