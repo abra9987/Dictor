@@ -309,19 +309,6 @@ extension DictorApp {
                         )
                         let insertionCompletedAt = ProcessInfo.processInfo.systemUptime
                         var enterDelaySeconds: Double?
-                        // Текст в буфере лежит обещанием, и приёмник приходит
-                        // за ним на главный поток. Тяжёлая запись сразу после
-                        // ⌘V задержала бы саму вставку, поэтому без Enter она
-                        // ждёт, пока текст заберут; с Enter — идёт после него.
-                        if inserted, !shouldPressEnterAfterInsertion,
-                           TextInserter.lastSuccessfulStrategy == .clipboardPaste {
-                            _ = await ClipboardPasteInserter.waitUntilPasteRead(
-                                timeout: HISTORY_AFTER_PASTE_READ_WAIT_SECONDS,
-                                pollMilliseconds: 10)
-                        }
-                        if !shouldPressEnterAfterInsertion {
-                            persistDictation()
-                        }
                         if inserted {
                             insertedWordsForHUD = cleaned
                                 .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
@@ -372,6 +359,20 @@ extension DictorApp {
                             }
                             log("text insertion failed")
                             dictationFailed = true
+                        }
+                        // Текст в буфере лежит обещанием, и приёмник приходит
+                        // за ним на главный поток. Тяжёлая запись сразу после
+                        // ⌘V задержала бы саму вставку, поэтому без Enter она
+                        // ждёт, пока текст заберут; с Enter — идёт после него
+                        // (выше). Звук готовности уже прозвучал: он отвечает
+                        // на вставку, а не на запись в архив.
+                        if !shouldPressEnterAfterInsertion {
+                            if inserted, TextInserter.lastSuccessfulStrategy == .clipboardPaste {
+                                _ = await ClipboardPasteInserter.waitUntilPasteRead(
+                                    timeout: HISTORY_AFTER_PASTE_READ_WAIT_SECONDS,
+                                    pollMilliseconds: 10)
+                            }
+                            persistDictation()
                         }
 
                         log(DictationLatencyMetrics(
