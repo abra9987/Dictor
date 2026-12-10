@@ -400,10 +400,21 @@ final class HotkeyListener {
         let released = core.reconcileAfterTapGap(
             isPhysicallyDown: { CGEventSource.keyState(.hidSystemState, key: $0) },
             flags: CGEventSource.flagsState(.hidSystemState))
-        log("HotkeyListener: event tap was found disabled and re-enabled by the watchdog"
-            + (released > 0 ? "; \(released) key release(s) replayed" : ""))
-        return true
+        // Перехват мог и не включиться (например, отозвано разрешение). Тогда
+        // сторож пробует каждую секунду, а пишет об этом один раз: иначе
+        // журнал наполнялся бы строкой в секунду.
+        let revived = CGEvent.tapIsEnabled(tap: tap)
+        if revived {
+            log("HotkeyListener: event tap was found disabled and re-enabled by the watchdog"
+                + (released > 0 ? "; \(released) key release(s) replayed" : ""))
+            reportedStuckTap = false
+        } else if !reportedStuckTap {
+            log("HotkeyListener: event tap is disabled and does not come back; the watchdog keeps trying")
+            reportedStuckTap = true
+        }
+        return revived
     }
+    private var reportedStuckTap = false
 
     func stop() {
         if let tap {
