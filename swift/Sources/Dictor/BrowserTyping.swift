@@ -183,19 +183,43 @@ enum BrowserTyping {
             return nil
         }
         let role = string(focused, kAXRoleAttribute)
-        var isInsideWebArea = false
-        var ancestor = element(focused, kAXParentAttribute)
-        // Глубина ограничена: поле Gemini лежит в дереве на пару десятков
-        // уровней, а битое дерево не должно зациклить вставку.
-        for _ in 0..<60 {
-            guard let current = ancestor else { break }
-            if string(current, kAXRoleAttribute) == webAreaRole {
-                isInsideWebArea = true
-                break
-            }
-            ancestor = element(current, kAXParentAttribute)
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let walk = hasWebAreaAncestor(
+            of: focused,
+            parent: { element($0, kAXParentAttribute) },
+            role: { string($0, kAXRoleAttribute) },
+            deadline: startedAt + focusWalkBudgetSeconds,
+            now: { ProcessInfo.processInfo.systemUptime })
+        if walk.ranOutOfTime {
+            log("browser typing: focus walk stopped after \(Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)) ms, pasting instead")
         }
-        return FocusReading(role: role, isInsideWebArea: isInsideWebArea)
+        return FocusReading(role: role, isInsideWebArea: walk.found)
+    }
+
+    /// Сколько всего можно идти по дереву вверх. У каждого запроса свой
+    /// таймаут в четверть секунды, а шагов до шестидесяти по два запроса:
+    /// браузер, который отвечает медленно, но отвечает, держал бы главный
+    /// поток до тридцати секунд — прямо перед вставкой.
+    static let focusWalkBudgetSeconds: TimeInterval = 0.4
+
+    /// Есть ли над элементом веб-страница. Глубина ограничена: поле Gemini
+    /// лежит в дереве на пару десятков уровней, а битое дерево не должно
+    /// зациклить вставку. Время тоже: не успели — считаем, что страницы
+    /// нет, и текст уходит обычной вставкой.
+    static func hasWebAreaAncestor<Node>(of start: Node,
+                                         parent: (Node) -> Node?,
+                                         role: (Node) -> String?,
+                                         maxDepth: Int = 60,
+                                         deadline: TimeInterval,
+                                         now: () -> TimeInterval) -> (found: Bool, ranOutOfTime: Bool) {
+        var ancestor = parent(start)
+        for _ in 0..<maxDepth {
+            guard let current = ancestor else { return (false, false) }
+            if role(current) == webAreaRole { return (true, false) }
+            guard now() < deadline else { return (false, true) }
+            ancestor = parent(current)
+        }
+        return (false, false)
     }
 
     private static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
@@ -224,6 +248,29 @@ extension DictorSelfTest {
     /// вход `insert(_:)`, и выбор способа живёт внутри него — обе точки
     /// вставки (диктовка и быстрая панель) проходят через выбор.
     static func testBrowserTyping() throws {
+        // Подъём по дереву: узел — его глубина, страница — на глубине 5;
+        // каждый запрос «стоит» 0,1 с по подставным часам.
+        var clock: TimeInterval = 0
+        func walk(webAreaAt: Int?, budget: TimeInterval) -> (found: Bool, ranOutOfTime: Bool) {
+            clock = 0
+            return BrowserTyping.hasWebAreaAncestor(
+                of: 0,
+                parent: { clock += 0.1; return $0 < 100 ? $0 + 1 : nil },
+                role: { clock += 0.1; return $0 == webAreaAt ? "AXWebArea" : "AXGroup" },
+                deadline: budget,
+                now: { clock })
+        }
+        let near = walk(webAreaAt: 2, budget: 5)
+        try expect(near.found, equals: true, "a web area two levels up must be found")
+        let slow = walk(webAreaAt: 40, budget: 0.4)
+        try expect(slow.found, equals: false, "a slow tree must not be walked past the budget")
+        try expect(slow.ranOutOfTime, equals: true, "running out of time must be reported")
+        try expect(clock < 1.0, equals: true,
+                   "the walk must stop near the budget, not after sixty hops: \(clock)")
+        let absent = walk(webAreaAt: nil, budget: 1000)
+        try expect(absent.found, equals: false, "a tree without a page has no web area")
+        try expect(absent.ranOutOfTime, equals: false, "an exhausted tree is not a timeout")
+
         let chrome = "com.google.Chrome"
         let webField = BrowserTyping.FocusReading(role: "AXTextArea", isInsideWebArea: true)
 
