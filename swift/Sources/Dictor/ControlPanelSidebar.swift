@@ -216,9 +216,9 @@ extension DictorControlPanelApp {
 
         let detail = panelLabel(view.subtitle, size: 11,
                                 color: kind == .off ? SD.C.hintText : SD.C.subtle)
-        // Две строки и перенос по словам: «Parakeet · локально · отклик 180 мс»
-        // в 188 px одной строкой не помещается, а многоточие вместо числа —
-        // ровно та подпись, ради которой строка и нужна.
+        // Две строки и перенос по словам: подписи о загрузке модели и об
+        // отказах в 188 px одной строкой не помещаются, а многоточие съело
+        // бы ровно то, ради чего строка нужна.
         detail.maximumNumberOfLines = 2
         detail.preferredMaxLayoutWidth = 188
 
