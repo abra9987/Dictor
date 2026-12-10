@@ -364,6 +364,25 @@ extension DictorSelfTest {
         try expect(run("запустил кла удкод", user: twoWords), equals: "запустил кла удкод",
                    "a multi-word entry must not be re-split")
 
+        // Запись человека, в которой пробел или дефис стоит по делу, — не
+        // разорванное название: служебное слово внутри неё не повод молчать.
+        // До правки все четыре замены не срабатывали вовсе.
+        func own(_ source: String, _ replacement: String) -> [TranscriptCorrection] {
+            [TranscriptCorrection(source: source, replacement: replacement)]
+        }
+        try expect(run("говорю по русски", user: own("по русски", "по-русски")),
+                   equals: "говорю по-русски",
+                   "an entry with a function word inside must apply as written")
+        try expect(run("там что то есть", user: own("что то", "что-то")),
+                   equals: "там что-то есть",
+                   "an entry made only of function words must apply as written")
+        try expect(run("купил i phone вчера", user: own("i phone", "iPhone")),
+                   equals: "купил iPhone вчера",
+                   "a one-letter word inside an entry must not block it")
+        try expect(run("пришли e-mail", user: own("e-mail", "email")),
+                   equals: "пришли email",
+                   "a hyphen inside an entry is part of the entry")
+
         // Правило разрыва закрыто так же, как окончания: ни один кусок короче
         // двух букв и ни одно служебное слово.
         try expect(TranscriptCorrector.splitMatchAllowed("антро пик"), equals: true,

@@ -197,7 +197,13 @@ enum TranscriptCorrector {
                 if text[found] == correction.replacement {
                     return
                 }
-                guard splitMatchAllowed(text[found]) else { return }
+                // Фильтр разрыва — только для правил, которым разрыв разрешён.
+                // Раньше он стоял на всех: запись из двух слов или с дефисом
+                // («по русски → по-русски», «что то → что-то», «e-mail →
+                // email») сама содержит пробел, поэтому её точное совпадение
+                // принималось за разорванное название и молча отбрасывалось
+                // из-за служебного слова внутри.
+                if rule.splitTolerant, !splitMatchAllowed(text[found]) { return }
                 matches.append(Match(range: range, replacement: correction.replacement))
             }
         }
@@ -235,6 +241,8 @@ enum TranscriptCorrector {
         struct Rule {
             let regex: NSRegularExpression
             let correction: TranscriptCorrection
+            /// Шаблон допускает разрыв внутри слова (см. `pattern(for:)`).
+            let splitTolerant: Bool
         }
 
         static let shared = CompiledRules()
@@ -266,7 +274,9 @@ enum TranscriptCorrector {
                       let regex = try? NSRegularExpression(pattern: pattern,
                                                            options: [.caseInsensitive])
                 else { return nil }
-                return Rule(regex: regex, correction: correction)
+                return Rule(regex: regex,
+                            correction: correction,
+                            splitTolerant: TranscriptCorrector.isSplitTolerant(correction))
             }
             return (ordered, rules)
         }
@@ -279,9 +289,16 @@ enum TranscriptCorrector {
         guard !parts.isEmpty else { return nil }
         if russianInflectionAllowed(for: correction), let last = parts.last {
             parts[parts.count - 1] = inflectedWordPattern(for: last,
-                                                          splitTolerant: parts.count == 1)
+                                                          splitTolerant: isSplitTolerant(correction))
         }
         return #"(?<![\p{L}\p{N}_])"# + parts.joined(separator: #"\s+"#) + #"(?![\p{L}\p{N}_])"#
+    }
+
+    /// Разрыв внутри названия разрешён только записи из одного слова с правом
+    /// на падежи: в записи из нескольких слов пробел уже несёт смысл.
+    fileprivate static func isSplitTolerant(_ correction: TranscriptCorrection) -> Bool {
+        russianInflectionAllowed(for: correction)
+            && correction.source.split(whereSeparator: { $0.isWhitespace }).count == 1
     }
 
     /// Разрыв, который модель ставит внутри названия: пробел или дефис.
