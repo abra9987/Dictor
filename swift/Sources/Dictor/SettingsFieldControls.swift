@@ -148,18 +148,15 @@ final class SDFlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// Капс-заголовок группы настроек. Он делает работу подвкладки: называет
-/// тему, под которой лежат строки, и позволяет держать навигацию плоской.
+/// Заголовок группы настроек. Он делает работу подвкладки: называет тему,
+/// под которой лежат строки, и позволяет держать навигацию плоской.
+/// Обычным регистром и системным шрифтом: моноширинный капс с разрядкой
+/// кричал громче самих строк, а на вкладке из трёх групп — трижды.
 @MainActor
 func settingsGroupHeaderLabel(_ text: String) -> NSTextField {
-    let label = NSTextField(labelWithString: "")
-    label.attributedStringValue = NSAttributedString(
-        string: text.uppercased(),
-        attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold),
-            .foregroundColor: SD.C.subtle,
-            .kern: 0.6,
-        ])
+    let label = NSTextField(labelWithString: text)
+    label.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    label.textColor = SD.C.graphite
     return label
 }
 

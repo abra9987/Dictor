@@ -75,19 +75,12 @@ extension DictorQuickPanel {
     }
 
     func recentHeader() -> NSView {
-        // Макет: капс 11/600 с трекингом .05em цвета subtle. Ссылка
-        // «История» справа ушла: та же кнопка стоит в подвале панели, и два
-        // пути в одно окно на 300 pt — это шум, а не удобство.
+        // Подпись обычным регистром, как заголовки групп в настройках.
+        // Ссылка «История» справа ушла: та же кнопка стоит в подвале панели,
+        // и два пути в одно окно на 300 pt — это шум, а не удобство.
         let row = NSView()
-        let caption = NSTextField(labelWithString: "")
-        caption.attributedStringValue = NSAttributedString(
-            string: t("НЕДАВНЕЕ", "RECENT"),
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                .foregroundColor: SD.C.subtle,
-                .kern: 0.55,
-            ]
-        )
+        let caption = label(t("Недавнее", "Recent"), size: 11.5, weight: .semibold,
+                            color: SD.C.subtle)
         caption.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(caption)
         NSLayoutConstraint.activate([
