@@ -105,6 +105,8 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     var mainHistoryScrollContext = ""
     /// Состояние объекта входа и момент, когда его спрашивали.
     var loginItemStatusReading: (status: SMAppService.Status, readAt: TimeInterval)?
+    /// Последний ответ поиска службы по процессам (см. `agentRunningForWindow`).
+    var agentProcessSearchReading: (running: Bool, readAt: TimeInterval)?
     weak var historyDetailTranscriptView: SDSelectableTranscriptView?
     /// Раздел главного окна (макет 6a): «Сегодня» открывается первым.
     var mainSection: MainWindowSection = .today

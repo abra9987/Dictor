@@ -379,6 +379,7 @@ extension DictorControlPanelApp {
                 await self.waitForServiceResult(operation: operation, startedAt: operationStartedAt)
             }
             self.serviceOperation = nil
+            self.agentProcessSearchReading = nil
             self.lastRenderFingerprint = ""
             self.refresh(force: true)
             if let failure {

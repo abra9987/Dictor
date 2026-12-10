@@ -138,7 +138,7 @@ extension DictorControlPanelApp {
 
     private func rawServiceStatus() -> ServiceStatusKind {
         let state = AgentRuntimeStateStore.read()
-        let running = DictorAgentService.isAgentRunning()
+        let running = agentRunningForWindow()
 
         if state?.isUpdating == true { return .updating }
         if let operation = serviceOperation, operation != .stopping { return .starting }

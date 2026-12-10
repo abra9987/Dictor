@@ -179,6 +179,29 @@ extension DictorControlPanelApp {
         return status
     }
 
+    /// «Служба запущена» для окна.
+    ///
+    /// Пока служба остановлена, полная проверка каждый раз запускает
+    /// `pgrep` и ждёт его на главном потоке, а окно спрашивало дважды за
+    /// тик (статус и отпечаток) — два дочерних процесса каждые 0,75 с всё
+    /// время, что окно открыто. Отрицательный ответ поиска живёт две
+    /// секунды; запустившаяся служба видна сразу — по записанному ею PID.
+    /// Во время запуска и остановки ответ всегда свежий.
+    func agentRunningForWindow() -> Bool {
+        if DictorAgentService.isAgentAliveByRuntimeState() {
+            agentProcessSearchReading = nil
+            return true
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if serviceOperation == nil,
+           let reading = agentProcessSearchReading, now - reading.readAt < 2 {
+            return reading.running
+        }
+        let running = !DictorAgentService.agentProcessIDs().isEmpty
+        agentProcessSearchReading = (running, now)
+        return running
+    }
+
     private func renderFingerprint() -> String {
         let state = AgentRuntimeStateStore.read()
         let permissions = Permission.allCases.map { Permissions.isGranted($0) ? "1" : "0" }.joined()
@@ -211,7 +234,7 @@ extension DictorControlPanelApp {
                                                   calendar: .current),
                 serviceOperation?.rawValue ?? "idle",
                 updateStateFingerprint(),
-                DictorAgentService.isAgentRunning() ? "running" : "stopped",
+                agentRunningForWindow() ? "running" : "stopped",
                 stateToken,
                 permissions,
                 settings.configuredHotkey.name,

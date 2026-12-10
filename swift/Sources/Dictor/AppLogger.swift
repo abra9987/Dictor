@@ -320,13 +320,15 @@ enum DictorAgentService {
     }
 
     static func isAgentRunning() -> Bool {
-        if let state = AgentRuntimeStateStore.read(),
-           state.pid > 0,
-           state.pid != getpid(),
-           processIsAlive(pid: state.pid) {
-            return true
-        }
-        return !agentProcessIDs().isEmpty
+        isAgentAliveByRuntimeState() || !agentProcessIDs().isEmpty
+    }
+
+    /// Дешёвая половина проверки: служба сама записала свой PID, и процесс
+    /// жив. Отрицательный ответ ещё не значит «не запущена» — служба могла
+    /// не успеть записать состояние; тогда остаётся поиск по процессам.
+    static func isAgentAliveByRuntimeState() -> Bool {
+        guard let state = AgentRuntimeStateStore.read() else { return false }
+        return state.pid > 0 && state.pid != getpid() && processIsAlive(pid: state.pid)
     }
 
     static func agentProcessIDs() -> [Int32] {
