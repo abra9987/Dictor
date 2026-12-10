@@ -267,9 +267,17 @@ extension DictorSelfTest {
             throw NSError(domain: "stall-watchdog", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "no stall sample was saved: \(events)"])
         }
-        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        // Файл появляется в списке раньше, чем `sample` допишет его до конца:
+        // на нагруженной машине тест изредка читал его пустым.
+        var text = ""
+        let textDeadline = Date().addingTimeInterval(10)
+        repeat {
+            text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            if text.contains("com.apple.main-thread") { break }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < textDeadline
         try expect(text.contains("com.apple.main-thread"), equals: true,
-                   "the sample must show the main thread")
+                   "the sample must show the main thread; it starts with: \(text.prefix(400))")
         try expect(text.contains("sleep"), equals: true,
                    "the sample must show where the main thread was blocked")
 

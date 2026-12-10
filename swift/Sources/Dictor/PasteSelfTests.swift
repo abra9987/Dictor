@@ -102,6 +102,16 @@ extension DictorSelfTest {
             func wait(_ seconds: TimeInterval) {
                 RunLoop.current.run(until: Date().addingTimeInterval(seconds))
             }
+            // Возврат буфера ждём по факту, а не по часам: на нагруженной
+            // машине фиксированные 0,2 с изредка не хватало, и тест падал
+            // без всякой ошибки в коде. Чего «не должно случиться» —
+            // по-прежнему ждём фиксированной паузой.
+            func waitForClipboard(_ expected: String) {
+                let deadline = Date().addingTimeInterval(3)
+                while pasteboard.string(forType: .string) != expected, Date() < deadline {
+                    wait(0.02)
+                }
+            }
 
             @MainActor
             func makeTransaction(_ text: String,
@@ -127,7 +137,7 @@ extension DictorSelfTest {
                        "a reader must get the dictated text, not the previous clipboard")
             try expect(first.didProvideText, equals: true,
                        "reading the pasteboard must go through the provider")
-            wait(0.2)
+            waitForClipboard("прежнее содержимое")
             try expect(pasteboard.string(forType: .string), equals: "прежнее содержимое",
                        "the previous clipboard must come back once the text was read")
             try expect(first.isFinished, equals: true, "a restored transaction is over")
@@ -180,7 +190,7 @@ extension DictorSelfTest {
                                               postingKeystroke: false)
             try expect(pasteboard.string(forType: .string), equals: "вторая диктовка",
                        "the second dictation must own the clipboard")
-            wait(0.3)
+            waitForClipboard("исходное")
             try expect(pasteboard.string(forType: .string), equals: "исходное",
                        "after both dictations the original clipboard must be back")
             try expect(neverReadSignals, equals: [true, false],
@@ -199,7 +209,7 @@ extension DictorSelfTest {
             try expect(marked.didProvideText, equals: false,
                        "looking at the types must not count as reading the text")
             _ = pasteboard.string(forType: .string)
-            wait(0.2)
+            waitForClipboard("до метки")
             try expect(pasteboard.types?.contains(ClipboardPasteInserter.transientType) ?? false,
                        equals: false,
                        "the restored clipboard is the person's own and must not be marked")
@@ -218,7 +228,7 @@ extension DictorSelfTest {
                        "an early read must not bring the old clipboard back before the floor")
             try expect(pasteboard.string(forType: .string), equals: "держится до пола",
                        "a slow receiver must still get the dictation after an early read")
-            wait(0.4)
+            waitForClipboard("до пола")
             try expect(pasteboard.string(forType: .string), equals: "до пола",
                        "after the floor the previous clipboard must come back")
 
@@ -231,12 +241,12 @@ extension DictorSelfTest {
             try expect(ClipboardPasteInserter.lastSnapshotWasReused, equals: false,
                        "a clipboard we have not seen must be read")
             _ = pasteboard.string(forType: .string)
-            wait(0.3)
+            waitForClipboard("тяжёлое содержимое")
             _ = ClipboardPasteInserter.insert("два", into: pasteboard, postingKeystroke: false)
             try expect(ClipboardPasteInserter.lastSnapshotWasReused, equals: true,
                        "an untouched clipboard we restored ourselves must not be read again")
             _ = pasteboard.string(forType: .string)
-            wait(0.3)
+            waitForClipboard("тяжёлое содержимое")
             try expect(pasteboard.string(forType: .string), equals: "тяжёлое содержимое",
                        "a reused snapshot must restore the same content")
             pasteboard.clearContents()
@@ -245,7 +255,7 @@ extension DictorSelfTest {
             try expect(ClipboardPasteInserter.lastSnapshotWasReused, equals: false,
                        "a clipboard the person changed must be read again")
             _ = pasteboard.string(forType: .string)
-            wait(0.3)
+            waitForClipboard("человек скопировал новое")
             try expect(pasteboard.string(forType: .string), equals: "человек скопировал новое",
                        "the person's new clipboard must come back after the dictation")
         }
