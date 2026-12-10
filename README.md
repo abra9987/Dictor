@@ -71,7 +71,7 @@ patterns, quarters and years. Exports to CSV. No targets, no streak-shaming.
 
 ![Dictionary](docs/screenshots/en/dictionary-light.png)
 
-**Settings** — six tabs inside the window, no separate preferences panel.
+**Settings** — three tabs inside the window (Dictation, Text, General); rarer options fold under "More options" at the bottom of each.
 
 ![Settings](docs/screenshots/en/settings-light.png)
 
