@@ -358,18 +358,8 @@ extension DictorControlPanelApp {
     /// перестанет работать до следующего запуска, и потому что рядом есть
     /// «Закрыть окно» — ровно для случая «уберите с глаз, но не выключайте».
     @objc func quitEverythingClicked(_ sender: Any?) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = t("Выйти из Dictor?", "Quit Dictor?")
-        alert.informativeText = t(
-            "Диктовка по \(settings.configuredHotkey.name) перестанет работать, пока вы не "
-            + "откроете Dictor снова. Чтобы убрать окно и оставить диктовку — "
-            + "«Закрыть окно» (⌘W).",
-            "Dictation on \(settings.configuredHotkey.name) will stop until you open Dictor "
-            + "again. To hide the window and keep dictation running, use Close "
-            + "Window (⌘W).")
-        alert.addButton(withTitle: t("Оставить работать", "Keep Running"))
-        alert.addButton(withTitle: t("Выйти", "Quit"))
+        let alert = makeQuitConfirmationAlert(hotkeyName: settings.configuredHotkey.name,
+                                              language: language)
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         log("control panel: quitting the app and the dictation service")
         // Здесь ждать можно: это окно, а не агент. Дедлок ловил только сам
@@ -413,4 +403,24 @@ extension DictorControlPanelApp {
         mainSection = sender.section
         refresh(force: true)
     }
+}
+
+/// Один вопрос перед выходом, откуда бы ни вышли: ⌘Q в окне, «Выйти» в
+/// панели меню-бара, «Выйти из Dictor» в меню значка. Служба спрашивала
+/// по-английски и другими словами, окно — по-русски: одно приложение
+/// задавало два разных вопроса об одном и том же.
+@MainActor
+func makeQuitConfirmationAlert(hotkeyName: String, language: InterfaceLanguage) -> NSAlert {
+    func t(_ ru: String, _ en: String) -> String { localizedText(ru, en, language: language) }
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = t("Выйти из Dictor?", "Quit Dictor?")
+    alert.informativeText = t(
+        "Диктовка по \(hotkeyName) перестанет работать, пока вы не откроете Dictor "
+        + "снова. Чтобы убрать окно и оставить диктовку, закройте его (⌘W).",
+        "Dictation on \(hotkeyName) will stop until you open Dictor again. To hide "
+        + "the window and keep dictation running, close it (⌘W).")
+    alert.addButton(withTitle: t("Оставить работать", "Keep Running"))
+    alert.addButton(withTitle: t("Выйти", "Quit"))
+    return alert
 }

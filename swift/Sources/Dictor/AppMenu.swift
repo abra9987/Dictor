@@ -137,7 +137,7 @@ extension DictorApp {
         }
 
         if let failure = startupFailure {
-            let retry = NSMenuItem(title: failure.retryTitle,
+            let retry = NSMenuItem(title: failure.retryTitle(settings.interfaceLanguage),
                                    action: #selector(retryStartupClicked(_:)),
                                    keyEquivalent: "")
             retry.target = self
@@ -400,11 +400,16 @@ extension DictorApp {
         showAppForModal()
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Reset Speech Model Cache?"
+        alert.messageText = t("Сбросить кэш модели речи?", "Reset Speech Model Cache?")
         let profile = settings.speechModelProfile
-        alert.informativeText = profile.cacheResetDetail
-        alert.addButton(withTitle: "Reset")
-        alert.addButton(withTitle: "Cancel")
+        alert.informativeText = t(
+            "Dictor удалит локальную копию модели \(SpeechModelProfile.productionDefault.shortName), "
+            + "выгрузит текущую и скачает свежую проверенную копию. До конца загрузки диктовка "
+            + "недоступна — если только на этом Mac не осталась прошлая модель: тогда Dictor "
+            + "продолжит на ней.",
+            profile.cacheResetDetail)
+        alert.addButton(withTitle: t("Сбросить", "Reset"))
+        alert.addButton(withTitle: t("Отмена", "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         isResettingSpeechModelCache = true
@@ -440,7 +445,8 @@ extension DictorApp {
         showAppForModal()
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Speech model cache couldn't be reset"
+        alert.messageText = t("Не удалось сбросить кэш модели речи",
+                              "Speech model cache couldn't be reset")
         alert.informativeText = "\(error)"
         alert.addButton(withTitle: "OK")
         alert.runModal()
@@ -452,11 +458,25 @@ extension DictorApp {
         showAppForModal()
         let alert = NSAlert()
         alert.messageText = "Dictor \(currentBundleVersion())"
-        alert.informativeText = """
+        let mode = TRIGGER_DISPLAY[settings.triggerMode] ?? settings.triggerMode.rawValue
+        alert.informativeText = t("""
+            Локальная диктовка по клавише для Mac на Apple Silicon.
+
+            Сочетание:  \(hotkey.hotkey.name)
+            Режим:      \(settings.triggerMode == .hold ? "удерживать" : "переключать")
+            Модель:     \(settings.speechModelProfile.aboutModelText)
+
+            Распознавание целиком на этом Mac: без облака и без телеметрии.
+            Сеть: загрузка модели, проверка и установка обновлений по желанию.
+            Разрешения: микрофон, вставка у курсора, хоткей.
+
+            Открытый код, основан на Dictor Ричарда Кортмана.
+            \(UPDATE_CHANNEL_PAGE.host ?? "") · лицензия MIT
+            """, """
             Lightweight push-to-talk dictation for Apple Silicon Macs.
 
             Hotkey:  \(hotkey.hotkey.name)
-            Mode:    \(TRIGGER_DISPLAY[settings.triggerMode] ?? settings.triggerMode.rawValue)
+            Mode:    \(mode)
             Model:   \(settings.speechModelProfile.aboutModelText)
 
             Local-only dictation. No cloud transcription, no telemetry.
@@ -465,7 +485,7 @@ extension DictorApp {
 
             Open source, based on Dictor by Richard Courtman.
             \(UPDATE_CHANNEL_PAGE.host ?? "") · MIT licensed
-            """
+            """)
         // Use our app icon instead of NSAlert's default exclamation
         // mark. .icns lives in Contents/Resources/Dictor.icns;
         // NSImage(named:) on Bundle.main resolves it by filename
@@ -474,7 +494,7 @@ extension DictorApp {
             alert.icon = icon
         }
         alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Open Download Page")
+        alert.addButton(withTitle: t("Открыть страницу загрузки", "Open Download Page"))
         if alert.runModal() == .alertSecondButtonReturn {
             NSWorkspace.shared.open(UPDATE_CHANNEL_PAGE)
         }

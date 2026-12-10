@@ -36,15 +36,23 @@ func refuseHostileRegistryEnvironmentAndExit() {
     log("refusing to start: registry override env var(s) set: \(names)")
     let alert = NSAlert()
     alert.alertStyle = .critical
-    alert.messageText = "Dictor refused to start"
-    alert.informativeText = """
+    let language = Settings.shared.interfaceLanguage
+    alert.messageText = localizedText("Dictor отказался запускаться", "Dictor refused to start",
+                                      language: language)
+    alert.informativeText = localizedText("""
+        В окружении процесса Dictor заданы переменные: \(names).
+
+        FluidAudio через них подменяет адрес загрузки модели речи. Dictor этого не поддерживает и считает признаком того, что окружение запуска подменили.
+
+        Проверьте ~/Library/LaunchAgents/, файлы настройки оболочки и родительский процесс. Когда переменных не станет, запустите Dictor снова.
+        """, """
         These environment variable(s) are set in Dictor's process: \(names).
 
         FluidAudio uses them to override the speech-model download URL. Dictor does not support this and treats it as a sign that the launch environment has been tampered with.
 
         Check ~/Library/LaunchAgents/, your shell rc files, and any parent process. Once the variables are gone, launch Dictor again.
-        """
-    alert.addButton(withTitle: "Quit")
+        """, language: language)
+    alert.addButton(withTitle: localizedText("Выйти", "Quit", language: language))
     alert.runModal()
     exit(EXIT_FAILURE)
 }

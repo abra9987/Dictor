@@ -111,12 +111,8 @@ extension DictorApp {
     }
 
     private func confirmStopDictation() -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Stop Dictor?"
-        alert.informativeText = "The \(hotkey.hotkey.name) dictation shortcut will stop until you open Dictor again. Use Close to hide windows while keeping dictation running."
-        alert.addButton(withTitle: "Keep Running")
-        alert.addButton(withTitle: "Stop Dictation")
+        let alert = makeQuitConfirmationAlert(hotkeyName: hotkey.hotkey.name,
+                                              language: settings.interfaceLanguage)
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -139,9 +135,10 @@ extension DictorApp {
     @objc func saveDiagnosticsClicked(_ sender: NSMenuItem) {
         showAppForModal()
         let panel = NSSavePanel()
-        panel.title = "Save Diagnostics"
-        panel.message = "Save a privacy-safe diagnostics report for a GitHub issue."
-        panel.prompt = "Save"
+        panel.title = t("Сохранить диагностику", "Save Diagnostics")
+        panel.message = t("Отчёт без личных данных — для сообщения о проблеме.",
+                          "A privacy-safe diagnostics report for a problem report.")
+        panel.prompt = t("Сохранить", "Save")
         panel.nameFieldStringValue = "Dictor Diagnostics.txt"
         panel.allowedContentTypes = [.plainText]
         panel.canCreateDirectories = true
@@ -160,7 +157,7 @@ extension DictorApp {
         showAppForModal()
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Diagnostics couldn't be saved"
+        alert.messageText = t("Не удалось сохранить диагностику", "Diagnostics couldn't be saved")
         alert.informativeText = error.localizedDescription
         alert.addButton(withTitle: "OK")
         alert.runModal()

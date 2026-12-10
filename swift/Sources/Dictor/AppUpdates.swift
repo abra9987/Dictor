@@ -170,11 +170,17 @@ extension DictorApp {
         let alert = NSAlert()
         alert.messageText = "Dictor v\(release.version)"
         var body = release.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        if body.isEmpty { body = "(No release notes available for this version.)" }
+        if body.isEmpty {
+            body = localizedText("(У этой версии нет описания изменений.)",
+                                 "(No release notes available for this version.)",
+                                 language: settings.interfaceLanguage)
+        }
         else if body.count > 1500 { body = String(body.prefix(1500)) + "\n\n…" }
         alert.informativeText = body
-        alert.addButton(withTitle: "Close")
-        alert.addButton(withTitle: "Open in Browser")
+        alert.addButton(withTitle: localizedText("Закрыть", "Close",
+                                                 language: settings.interfaceLanguage))
+        alert.addButton(withTitle: localizedText("Открыть в браузере", "Open in Browser",
+                                                 language: settings.interfaceLanguage))
         let response = alert.runModal()
         if response == .alertSecondButtonReturn,
            let url = URL(string: release.htmlURL) {
@@ -324,15 +330,24 @@ extension DictorApp {
         showAppForModal()
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Dictor v\(version) was not installed"
-        alert.informativeText = """
+        let language = settings.interfaceLanguage
+        alert.messageText = localizedText("Dictor v\(version) не установлен",
+                                          "Dictor v\(version) was not installed",
+                                          language: language)
+        alert.informativeText = localizedText("""
+        \(detail)
+
+        Установленная версия не тронута. Можно попробовать позже или \
+        скачать новую версию самому: \(UPDATE_CHANNEL_PAGE.absoluteString)
+        """, """
         \(detail)
 
         The version you have is untouched. You can try again later, or \
         download the new version yourself from \(UPDATE_CHANNEL_PAGE.absoluteString)
-        """
+        """, language: language)
         alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Open Download Page")
+        alert.addButton(withTitle: localizedText("Открыть страницу загрузки", "Open Download Page",
+                                                 language: language))
         if alert.runModal() == .alertSecondButtonReturn {
             NSWorkspace.shared.open(UPDATE_CHANNEL_PAGE)
         }

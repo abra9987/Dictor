@@ -110,11 +110,19 @@ enum StartupFailureStage {
         }
     }
 
-    var retryTitle: String {
+    /// Пункт меню, а не протокольная строка: в отличие от statusTitle его
+    /// никто не разбирает, и показывается он на языке интерфейса.
+    func retryTitle(_ language: InterfaceLanguage) -> String {
         switch self {
-        case .speechModel: return "Retry Loading Speech Model"
-        case .audioInput: return "Retry Audio Startup"
-        case .hotkeyListener: return "Retry Hotkey Startup"
+        case .speechModel:
+            return localizedText("Загрузить модель речи заново", "Retry Loading Speech Model",
+                                 language: language)
+        case .audioInput:
+            return localizedText("Запустить звук заново", "Retry Audio Startup",
+                                 language: language)
+        case .hotkeyListener:
+            return localizedText("Запустить хоткей заново", "Retry Hotkey Startup",
+                                 language: language)
         }
     }
 }
@@ -126,7 +134,7 @@ struct StartupFailure {
     var isMissingAudioInput: Bool = false
 
     var statusTitle: String { stage.statusTitle }
-    var retryTitle: String { stage.retryTitle }
+    func retryTitle(_ language: InterfaceLanguage) -> String { stage.retryTitle(language) }
 }
 
 enum PreviousExitNoticeAction: Equatable {
