@@ -27,7 +27,11 @@ final class Logger: @unchecked Sendable {
     init() {
         let logs = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Logs", isDirectory: true)
-        url = logs.appendingPathComponent("Dictor.log")
+        // Самотесты разыгрывают обрывы загрузки, отказы и сбои и пишут о них
+        // теми же строками, что и живая служба. В общем журнале они выглядели
+        // как настоящие ошибки и уходили в отчёт «Сообщить о проблеме».
+        let isSelfTest = CommandLine.arguments.dropFirst().first == "--self-test"
+        url = logs.appendingPathComponent(isSelfTest ? "Dictor-selftest.log" : "Dictor.log")
     }
 
     func log(_ msg: String) {
