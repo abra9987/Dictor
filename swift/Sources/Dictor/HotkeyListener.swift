@@ -135,6 +135,10 @@ struct HotkeyTransitionState {
         toggleActive = false
     }
 
+    /// Машина считает, что основное или альтернативное сочетание зажато.
+    var standardShortcutEngaged: Bool { standardShortcutState.isEngaged }
+    var enterShortcutEngaged: Bool { enterShortcutState.isEngaged }
+
     /// `canStartRecording` mirrors the app-side guard on handlePress
     /// (ready, not recording, not busy, not terminating). Toggle mode
     /// consults it before flipping state — see the `.toggle` case.

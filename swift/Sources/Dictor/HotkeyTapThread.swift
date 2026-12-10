@@ -81,9 +81,55 @@ final class HotkeyTapCore: @unchecked Sendable {
                 CGEvent.tapEnable(tap: tap, enable: true)
                 log("HotkeyListener: event tap re-enabled after \(event.typeRawValue)")
             }
+            let released = reconcileAfterTapGap(
+                isPhysicallyDown: { CGEventSource.keyState(.hidSystemState, key: $0) },
+                flags: CGEventSource.flagsState(.hidSystemState))
+            if released > 0 {
+                log("HotkeyListener: \(released) key release(s) lost while the tap was off, replayed")
+            }
             return false
         }
+        return process(event)
+    }
 
+    /// Пока перехват был выключен системой, события до нас не доходили и
+    /// задним числом не приходят. Если за это время человек отпустил хоткей,
+    /// машина состояний так и считала его зажатым: в режиме удержания запись
+    /// шла до следующего нажатия или до двадцатиминутного предела. Здесь
+    /// сверяемся с клавиатурой и досылаем машине отпускание, которого она не
+    /// видела. Сочетание, которое машина зажатым не считает, не трогается:
+    /// придуманное событие могло бы сойти за нажатие.
+    ///
+    /// Возвращает число досланных отпусканий.
+    @discardableResult
+    func reconcileAfterTapGap(isPhysicallyDown: (CGKeyCode) -> Bool,
+                              flags: CGEventFlags) -> Int {
+        lock.lock()
+        var stale: [HotkeyChoice] = []
+        if transitionState.standardShortcutEngaged { stale.append(config.hotkey) }
+        if transitionState.enterShortcutEngaged { stale.append(config.enterHotkey) }
+        lock.unlock()
+
+        var replayed = 0
+        for shortcut in stale where !isPhysicallyDown(shortcut.keycode) {
+            let type: CGEventType = shortcut.isModifier ? .flagsChanged : .keyUp
+            // У отпущенного модификатора свой флаг снят, если не зажат близнец
+            // с другой стороны клавиатуры; машине важен только код клавиши.
+            let result = transitionAndDeliver(
+                HotkeyEventSnapshot(typeRawValue: type.rawValue,
+                                    keycode: shortcut.keycode,
+                                    flagsRawValue: flags.rawValue,
+                                    isAutoRepeat: false))
+            if !result.actions.isEmpty { replayed += 1 }
+        }
+        return replayed
+    }
+
+    private func process(_ event: HotkeyEventSnapshot) -> Bool {
+        transitionAndDeliver(event).suppress
+    }
+
+    private func transitionAndDeliver(_ event: HotkeyEventSnapshot) -> HotkeyTransitionResult {
         let detectedAt = ProcessInfo.processInfo.systemUptime
         lock.lock()
         let result = transitionState.transition(for: event,
@@ -98,7 +144,7 @@ final class HotkeyTapCore: @unchecked Sendable {
         if !result.actions.isEmpty {
             deliver?(result.actions, detectedAt)
         }
-        return result.suppress
+        return result
     }
 }
 
@@ -261,6 +307,40 @@ extension DictorSelfTest {
         box.lock.lock(); let busy = box.actions; box.lock.unlock()
         try expect(busy, equals: [.rejectedBusyPress],
                    "a busy app (published gate) rejects the press without flipping the toggle")
+
+        // Перехват был выключен системой, и отпускание до нас не дошло. После
+        // включения ядро сверяется с клавиатурой и досылает его само — иначе
+        // запись в режиме удержания шла бы до следующего нажатия.
+        let holdCore = HotkeyTapCore(config: HotkeyTapCore.Config(
+            hotkey: hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE),
+            enterHotkey: hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE, modifiers: .maskAlternate),
+            alternateCompletionEnabled: false,
+            triggerMode: .hold))
+        final class HoldBox: @unchecked Sendable { var actions: [HotkeyTransitionAction] = [] }
+        let holdBox = HoldBox()
+        holdCore.setDeliver { actions, _ in holdBox.actions += actions }
+        try expect(holdCore.reconcileAfterTapGap(isPhysicallyDown: { _ in false }, flags: .maskCommand),
+                   equals: 0,
+                   "an idle hotkey must not be touched after a tap gap, whatever the other keys do")
+        try expect(holdBox.actions, equals: [],
+                   "a tap gap with the left twin held must not look like a press")
+        _ = holdCore.handle(HotkeyEventSnapshot(typeRawValue: CGEventType.flagsChanged.rawValue,
+                                                keycode: RIGHT_COMMAND_KEYCODE,
+                                                flagsRawValue: CGEventFlags.maskCommand.rawValue,
+                                                isAutoRepeat: false))
+        holdCore.setAppGate(isRecording: true, canStartRecording: false)
+        try expect(holdBox.actions, equals: [.press], "holding the modifier hotkey starts recording")
+        try expect(holdCore.reconcileAfterTapGap(isPhysicallyDown: { _ in true }, flags: .maskCommand),
+                   equals: 0,
+                   "a key that is still held must keep recording after a tap gap")
+        try expect(holdCore.reconcileAfterTapGap(isPhysicallyDown: { _ in false }, flags: []),
+                   equals: 1,
+                   "a release lost during a tap gap must be replayed")
+        try expect(holdBox.actions, equals: [.press, .release],
+                   "the replayed release must stop the recording")
+        try expect(holdCore.reconcileAfterTapGap(isPhysicallyDown: { _ in false }, flags: []),
+                   equals: 0,
+                   "a release is replayed once")
 
         // Настоящий C-колбэк на настоящих CGEvent, с фонового потока: если
         // компилятор привязал бы его к главному актору, здесь был бы крах.
