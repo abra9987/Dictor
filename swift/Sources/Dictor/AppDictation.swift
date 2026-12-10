@@ -182,6 +182,10 @@ extension DictorApp {
         // отпускании клавиши то же, в которое уйдёт текст, а время чтения
         // целиком прячется за распознаванием.
         let insertionContextTask = makeInsertionContextTask()
+        // Программа, в которой отпустили клавишу. Пока модель распознаёт,
+        // человек мог переключиться: текст уйдёт туда, где он теперь (так
+        // было всегда), но правки «под поле» и Enter относились к прежней.
+        let releaseApplicationPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
 
         let transcribingUIStartedAt = ProcessInfo.processInfo.systemUptime
         setMenuBarState(.busy)
@@ -220,7 +224,14 @@ extension DictorApp {
                     // обязано лежать ровно то, что ушло в поле. Пробел перед
                     // текстом — клей, как и хвост, и в историю не идёт.
                     var insertionLeadingSpace = false
-                    if !cleaned.isEmpty, let insertionContextTask {
+                    if !cleaned.isEmpty, insertionContextTask != nil,
+                       insertionFocusMoved(
+                        releasePID: releaseApplicationPID,
+                        currentPID: NSWorkspace.shared.frontmostApplication?.processIdentifier) {
+                        // Контекст прочитан в другой программе: пробел и
+                        // регистр под её поле здесь были бы наугад.
+                        log("smart insertion: skipped, another app came to the front during transcription")
+                    } else if !cleaned.isEmpty, let insertionContextTask {
                         if let reading = await InsertionContextReader.value(
                             of: insertionContextTask,
                             within: InsertionContextReader.insertionWaitSeconds) {
@@ -330,6 +341,13 @@ extension DictorApp {
                                 }
                                 if !pasteConfirmed {
                                     log("return skipped: paste was never read within the grace period")
+                                } else if insertionFocusMoved(
+                                    releasePID: releaseApplicationPID,
+                                    currentPID: NSWorkspace.shared.frontmostApplication?.processIdentifier) {
+                                    // Enter в программе, куда человек успел
+                                    // уйти, отправил бы чужую форму или
+                                    // сообщение. Текст вставлен — отправит сам.
+                                    log("return skipped: another app came to the front since the key was released")
                                 } else if KeyboardShortcutPoster.postReturn() {
                                     log("return posted after dictation")
                                 } else {

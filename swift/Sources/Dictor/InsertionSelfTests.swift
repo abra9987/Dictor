@@ -274,6 +274,15 @@ extension DictorSelfTest {
     }
 
     static func testInsertionTargetTracking() throws {
+        try expect(insertionFocusMoved(releasePID: 100, currentPID: 100), equals: false,
+                   "the same app in front means nothing moved")
+        try expect(insertionFocusMoved(releasePID: 100, currentPID: 200), equals: true,
+                   "another app in front must hold back Enter and field-specific edits")
+        try expect(insertionFocusMoved(releasePID: nil, currentPID: 200), equals: false,
+                   "an unknown app at release must keep the old behaviour")
+        try expect(insertionFocusMoved(releasePID: 100, currentPID: nil), equals: false,
+                   "an unknown app at insertion must keep the old behaviour")
+
         func target(pid: pid_t, window: UInt, element: UInt) -> FocusedInsertionTargetFrame {
             FocusedInsertionTargetFrame(
                 frame: NSRect(x: 100, y: 100, width: 2, height: 18),
