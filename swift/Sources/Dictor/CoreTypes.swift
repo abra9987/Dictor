@@ -116,6 +116,9 @@ let DICTATION_ERROR_FLASH_SECONDS: TimeInterval = 1.5  // how long the menu-bar 
 /// получатель заберёт текст из буфера. Не забрал — ⌘V не дошёл, и Enter
 /// отправил бы поле, в которое ничего не вставилось.
 let ENTER_AFTER_PASTE_READ_GRACE_SECONDS: TimeInterval = 1.0
+/// Сколько запись в «Историю» ждёт, пока приёмник заберёт текст из буфера.
+/// Не забрал — запись идёт всё равно: ждать её дольше незачем.
+let HISTORY_AFTER_PASTE_READ_WAIT_SECONDS: TimeInterval = 0.25
 /// Вспышка «текст не вставился» держится дольше обычной: в ней целая фраза о
 /// том, где искать текст, а не один восклицательный знак.
 let PASTE_NEVER_READ_FLASH_SECONDS: TimeInterval = 4.0

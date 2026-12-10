@@ -231,26 +231,39 @@ extension DictorApp {
                         language: settings.dictationLanguage, rawText: transcription.text,
                         processedText: processed.text, insertedText: cleaned)
                     if !cleaned.isEmpty {
-                        let historyStartedAt = ProcessInfo.processInfo.systemUptime
-                        addToHistory(
-                            cleaned,
-                            transcriptionDurationSeconds: asrTiming.totalSeconds,
-                            asrTiming: asrTiming,
-                            rebuildMenuAfterPersisting: false
-                        )
-                        recordDictationUsage(text: cleaned,
-                                             audioSeconds: dur,
-                                             asrSeconds: asrTiming.totalSeconds)
-                        let historyCompletedAt = ProcessInfo.processInfo.systemUptime
-
-                        let journalCleanupStartedAt = ProcessInfo.processInfo.systemUptime
-                        PendingDictationRecovery.remove(captured.recoveryURL)
-                        let journalCleanupCompletedAt = ProcessInfo.processInfo.systemUptime
+                        // Запись в «Историю» и статистику идёт ПОСЛЕ вставки.
+                        // Раньше она стояла перед ней, а стоит она тем дороже,
+                        // чем длиннее архив: на трёх с половиной тысячах
+                        // записей — 40–140 мс из трёхсот, которые человек ждёт
+                        // текст. Журнал звука снимается только после записи,
+                        // так что сбой между вставкой и записью ничего не
+                        // теряет: при следующем запуске диктовка попадёт в
+                        // «Историю» из журнала.
+                        var historyPersistenceSeconds = 0.0
+                        var journalCleanupSeconds = 0.0
+                        @MainActor func persistDictation() {
+                            let historyStartedAt = ProcessInfo.processInfo.systemUptime
+                            addToHistory(
+                                cleaned,
+                                transcriptionDurationSeconds: asrTiming.totalSeconds,
+                                asrTiming: asrTiming,
+                                rebuildMenuAfterPersisting: false
+                            )
+                            recordDictationUsage(text: cleaned,
+                                                 audioSeconds: dur,
+                                                 asrSeconds: asrTiming.totalSeconds)
+                            let historyCompletedAt = ProcessInfo.processInfo.systemUptime
+                            PendingDictationRecovery.remove(captured.recoveryURL)
+                            historyPersistenceSeconds = historyCompletedAt - historyStartedAt
+                            journalCleanupSeconds = ProcessInfo.processInfo.systemUptime - historyCompletedAt
+                        }
 
                         let permissionRecheckStartedAt = ProcessInfo.processInfo.systemUptime
                         let missing = missingPermissions()
                         let permissionRecheckCompletedAt = ProcessInfo.processInfo.systemUptime
                         guard missing.isEmpty else {
+                            // Вставить нельзя, но текст терять нельзя тоже.
+                            persistDictation()
                             isBusy = false
                             finishBusyHUD()
                             enterPermissionBlockedState(missing: missing, reason: "paste")
@@ -267,6 +280,19 @@ extension DictorApp {
                         )
                         let insertionCompletedAt = ProcessInfo.processInfo.systemUptime
                         var enterDelaySeconds: Double?
+                        // Текст в буфере лежит обещанием, и приёмник приходит
+                        // за ним на главный поток. Тяжёлая запись сразу после
+                        // ⌘V задержала бы саму вставку, поэтому без Enter она
+                        // ждёт, пока текст заберут; с Enter — идёт после него.
+                        if inserted, !shouldPressEnterAfterInsertion,
+                           TextInserter.lastSuccessfulStrategy == .clipboardPaste {
+                            _ = await ClipboardPasteInserter.waitUntilPasteRead(
+                                timeout: HISTORY_AFTER_PASTE_READ_WAIT_SECONDS,
+                                pollMilliseconds: 10)
+                        }
+                        if !shouldPressEnterAfterInsertion {
+                            persistDictation()
+                        }
                         if inserted {
                             insertedWordsForHUD = cleaned
                                 .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
@@ -298,10 +324,16 @@ extension DictorApp {
                                 }
                                 enterDelaySeconds = ProcessInfo.processInfo.systemUptime - enterDelayStartedAt
                             }
+                            if shouldPressEnterAfterInsertion {
+                                persistDictation()
+                            }
                             if settings.playFeedbackSounds {
                                 Sounds.playDone()
                             }
                         } else {
+                            if shouldPressEnterAfterInsertion {
+                                persistDictation()
+                            }
                             log("text insertion failed")
                             dictationFailed = true
                         }
@@ -321,8 +353,8 @@ extension DictorApp {
                             releaseToASRSeconds: asrRequestedAt - releaseReceivedAt,
                             asrTiming: asrTiming,
                             postprocessingSeconds: postprocessingCompletedAt - postprocessingStartedAt,
-                            historyPersistenceSeconds: historyCompletedAt - historyStartedAt,
-                            journalCleanupSeconds: journalCleanupCompletedAt - journalCleanupStartedAt,
+                            historyPersistenceSeconds: historyPersistenceSeconds,
+                            journalCleanupSeconds: journalCleanupSeconds,
                             permissionRecheckSeconds: permissionRecheckCompletedAt - permissionRecheckStartedAt,
                             insertionDispatchSeconds: insertionCompletedAt - insertionStartedAt,
                             releaseToPasteDispatchSeconds: insertionCompletedAt - releaseReceivedAt,

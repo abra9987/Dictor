@@ -48,11 +48,12 @@ enum ClipboardPasteInserter {
 
     /// Ждёт, пока получатель заберёт текст текущей вставки, но не дольше
     /// timeout. true — забрал; false — так и не пришёл.
-    static func waitUntilPasteRead(timeout: TimeInterval) async -> Bool {
+    static func waitUntilPasteRead(timeout: TimeInterval,
+                                   pollMilliseconds: UInt64 = 50) async -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while !lastPasteWasRead {
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            try? await Task.sleep(nanoseconds: pollMilliseconds * 1_000_000)
         }
         return true
     }
