@@ -99,6 +99,11 @@ let HOTKEY_CAPTURE_END_NOTIFICATION = Notification.Name("com.raul.dictor.hotkey-
 /// и «Настройки» ведут в приложение, а не открывают ещё одно окно.
 let CONTROL_PANEL_SECTION_NOTIFICATION = Notification.Name("com.raul.dictor.open-section")
 let CONTROL_PANEL_SECTION_ARGUMENT = "--section"
+/// Раздел-запрос «страница состояния», а не раздел сайдбара: служба зовёт
+/// сюда, когда не хватает разрешения или что-то сломалось. Карточки
+/// разрешений в «Диктовке» больше нет, и «settings» привёл бы туда, где
+/// ответа нет.
+let CONTROL_PANEL_STATUS_SECTION = "status"
 
 /// «Выйти» в меню-баре закрывает и окно. Dictor — два процесса: служба с
 /// иконкой в меню-баре и окно; выход из одного другого не касался, поэтому

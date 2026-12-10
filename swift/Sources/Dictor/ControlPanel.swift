@@ -139,12 +139,8 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         // Раздел, запрошенный поповером (макет 6a: «История» и «Настройки»
         // ведут в окно, а не открывают отдельные окна).
         if let index = CommandLine.arguments.firstIndex(of: CONTROL_PANEL_SECTION_ARGUMENT),
-           CommandLine.arguments.indices.contains(index + 1),
-           let requested = MainWindowSection(rawValue: CommandLine.arguments[index + 1]) {
-            mainSection = requested
-            if requested == .settings {
-                settingsDraft = ControlPanelSettingsDraft(settings: settings)
-            }
+           CommandLine.arguments.indices.contains(index + 1) {
+            _ = applyRequestedSection(CommandLine.arguments[index + 1])
         }
         DistributedNotificationCenter.default().addObserver(
             self,
@@ -160,11 +156,10 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
             object: nil)
         showWindow()
         startRefreshTimer()
-        // Автопроверка при открытии окна уважает тумблер: вкладка
-        // «Приватность» обещает «0 сетевых запросов — обновления отключены»,
-        // и до этого guard'а само открытие окна делало обещание ложью.
-        // Ручная кнопка «Проверить» работает независимо от тумблера — как и
-        // ручная проверка из поповера службы.
+        // Автопроверка при открытии окна уважает тумблер: раздел «Что уходит
+        // с этого Mac» в «Общем» обещает «0 сетевых запросов — обновления
+        // отключены», и до этого guard'а само открытие окна делало обещание
+        // ложью. Ручная кнопка «Проверить» работает независимо от тумблера.
         if settings.checkForUpdates {
             checkForUpdates()
         }

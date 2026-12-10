@@ -218,7 +218,7 @@ extension DictorApp: QuickPanelDelegate {
     func quickPanelStatusPrimaryAction() {
         switch quickPanelServiceStatus() {
         case .needsPermission:
-            openControlPanelFromAgent(section: "settings")
+            openControlPanelFromAgent(section: CONTROL_PANEL_STATUS_SECTION)
         case .failed, .versionMismatch:
             // Перезапускать службу из неё самой нельзя: `bootout` ждал бы
             // смерти этого же процесса и повесил бы главный поток. Открываем
@@ -231,6 +231,7 @@ extension DictorApp: QuickPanelDelegate {
     }
 
     func quickPanelStatusSecondaryAction() {
-        openControlPanelFromAgent(section: "settings")
+        // «Подробнее» — это страница состояния, как и в подвале окна.
+        openControlPanelFromAgent(section: CONTROL_PANEL_STATUS_SECTION)
     }
 }

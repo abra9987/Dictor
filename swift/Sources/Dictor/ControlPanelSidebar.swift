@@ -330,14 +330,33 @@ extension DictorControlPanelApp {
         openServiceTab()
     }
 
+    /// Раздел, о котором попросила служба (аргументом при запуске окна или
+    /// уведомлением в уже открытое). «status» — страница состояния. Внешний
+    /// «settings» открывает вкладку из полосы: «Настройки…» из панели не
+    /// должны вернуть на страницу состояния, если она была открыта последней.
+    @discardableResult
+    func applyRequestedSection(_ raw: String) -> Bool {
+        if raw == CONTROL_PANEL_STATUS_SECTION {
+            mainSection = .settings
+            settingsDraft = ControlPanelSettingsDraft(settings: settings)
+            settingsTab = "service"
+            return true
+        }
+        guard let section = MainWindowSection(rawValue: raw) else { return false }
+        if section == .settings {
+            settingsDraft = ControlPanelSettingsDraft(settings: settings)
+            if let page = SETTINGS_TABS.first(where: { $0.id == settingsTab }), !page.inStrip {
+                settingsTab = page.parentTab ?? SETTINGS_TABS[0].id
+            }
+        }
+        mainSection = section
+        return true
+    }
+
     /// Поповер попросил открыть раздел в уже запущенном окне.
     @objc func openSectionRequested(_ notification: Notification) {
         guard let raw = notification.object as? String,
-              let section = MainWindowSection(rawValue: raw) else { return }
-        if section == .settings {
-            settingsDraft = ControlPanelSettingsDraft(settings: settings)
-        }
-        mainSection = section
+              applyRequestedSection(raw) else { return }
         hotkeyNotice = nil
         refresh(force: true)
         window?.makeKeyAndOrderFront(nil)

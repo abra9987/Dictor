@@ -458,6 +458,70 @@ extension DictorSelfTest {
                    "a running service must not be started twice")
     }
 
+    /// Меню значка, общий диалог выхода и пути на страницу состояния.
+    /// Меню собирается служебным процессом, и экспорта у него нет — без
+    /// этого теста перестановку пунктов никто бы не увидел.
+    static func testServiceMenuAndStatusRoutes() throws {
+        try MainActor.assumeIsolated {
+            let app = DictorApp()
+            let menu = app.buildMenu()
+            let titles = menu.items.filter { !$0.isSeparatorItem }.map { $0.title }
+            let language = Settings.shared.interfaceLanguage
+            func t(_ ru: String, _ en: String) -> String { localizedText(ru, en, language: language) }
+            for expected in [t("История…", "History…"), t("Настройки…", "Settings…"),
+                             t("Сообщить о проблеме или идее…", "Report a Problem or Idea…"),
+                             t("Диагностика", "Diagnostics"), t("Выйти из Dictor", "Quit Dictor")] {
+                try expect(titles.contains(expected), equals: true,
+                           "the status-item menu lost «\(expected)»: \(titles)")
+            }
+            for gone in ["Поддержка", "Support", "О Dictor", "About Dictor"] {
+                try expect(titles.contains(gone), equals: false,
+                           "«\(gone)» must not be back in the status-item menu")
+            }
+            guard let diagnostics = menu.items.first(where: { $0.title == t("Диагностика", "Diagnostics") }),
+                  let sub = diagnostics.submenu else {
+                throw SelfTestFailure.failed("«Диагностика» has no submenu")
+            }
+            let subItems = sub.items.filter { !$0.isSeparatorItem }
+            try expect(subItems.count, equals: 3, "«Диагностика» must hold copy, save and cache reset")
+            for item in menu.items.filter({ !$0.isSeparatorItem && $0.isEnabled && $0.submenu == nil })
+                + subItems where item.action != nil {
+                try expect(item.target != nil, equals: true, "menu item «\(item.title)» has no target")
+            }
+
+            let alert = makeQuitConfirmationAlert(hotkeyName: "F5", language: .russian)
+            try expect(alert.buttons.map { $0.title }, equals: ["Оставить работать", "Выйти"],
+                       "the quit dialog must offer to keep running first and quit second")
+
+            // Окно: «status» ведёт на страницу, внешний «settings» — во вкладку
+            // из полосы, а подвал с нехваткой разрешения — на ту же страницу.
+            let panel = DictorControlPanelApp()
+            try expect(panel.applyRequestedSection(CONTROL_PANEL_STATUS_SECTION), equals: true,
+                       "the status section must be understood")
+            try expect(panel.settingsTab, equals: "service", "«status» must open the status page")
+            panel.applyRequestedSection("settings")
+            try expect(SETTINGS_TABS.first { $0.id == panel.settingsTab }?.inStrip, equals: true,
+                       "«Настройки…» from outside must land on a tab, not on the status page")
+            panel.settingsTab = "dictation"
+            let footer = panel.serviceStatusFooterPreview(
+                for: .needsPermission(name: "Универсальный доступ"), language: .russian)
+            // Превью снимает подмену состояния за собой; клик спрашивает
+            // состояние заново, поэтому подмена нужна и на время клика.
+            panel.previewStatusOverride = .needsPermission(name: "Универсальный доступ")
+            defer { panel.previewStatusOverride = nil }
+            @MainActor
+            func buttons(in v: NSView) -> [NSButton] {
+                ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap { buttons(in: $0) }
+            }
+            guard let primary = buttons(in: footer).first(where: { $0.target != nil && $0.action != nil }) else {
+                throw SelfTestFailure.failed("the sidebar footer offers no button when a permission is missing")
+            }
+            _ = primary.target?.perform(primary.action, with: primary)
+            try expect(panel.settingsTab, equals: "service",
+                       "the footer must lead to the status page when a permission is missing")
+        }
+    }
+
     /// Наведение на график. Столбик без подписи оси и без шкалы Y сообщает
     /// ровно одно — «выше соседнего»; число под курсором и есть та шкала.
     /// Тест держит достижимость: за годом столбики уходят в три пикселя, и
