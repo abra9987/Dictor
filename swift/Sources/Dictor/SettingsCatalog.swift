@@ -323,6 +323,11 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "didImportDictationUsageLog",
           exposure: .internalState,
           why: "Одноразовый флаг миграции старого журнала статистики."),
+    .init(property: "earlyTranscriptionEnabled",
+          exposure: .internalState,
+          why: "Проба распознавания на паузе: включается через defaults, пока "
+               + "журнал не покажет, что тексты не хуже обычных. Строка в "
+               + "настройках появится вместе с решением её оставить."),
     .init(property: "speechModelProfile",
           exposure: .internalState,
           why: "Производственный профиль один; выбора не существует, карточка "

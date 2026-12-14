@@ -93,6 +93,7 @@ extension DictorApp {
         floatingCapsule.setRecording(true)
         showEdgeGlow(.recording)
         startLiveText()
+        startEarlyTranscription()
         let timer = Timer(timeInterval: 1.0 / 24.0,
                           target: self,
                           selector: #selector(recordingLevelTimerFired(_:)),
@@ -119,6 +120,7 @@ extension DictorApp {
         // Черновик кончается вместе с записью: дальше капсула говорит
         // «Распознаю…», а вставляет чистовик.
         stopLiveText()
+        stopEarlyTranscription()
         recordingLevelTimer?.invalidate()
         recordingLevelTimer = nil
         recordingVisualLevel = 0

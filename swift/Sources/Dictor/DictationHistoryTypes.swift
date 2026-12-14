@@ -320,6 +320,7 @@ struct DictationLatencyMetrics: Equatable {
     let taskQueueSeconds: Double
     let releaseToASRSeconds: Double
     let asrTiming: ASRTimingBreakdown
+    let early: EarlyTranscriptionOutcome
     let postprocessingSeconds: Double
     let historyPersistenceSeconds: Double
     let journalCleanupSeconds: Double
@@ -357,6 +358,7 @@ struct DictationLatencyMetrics: Equatable {
             "fluid_processing=\(millisecondsLabel(asrTiming.fluidProcessingSeconds))",
             "framework_overhead=\(millisecondsLabel(asrTiming.frameworkOverheadSeconds))",
             "asr_total=\(millisecondsLabel(asrTiming.totalSeconds))",
+            "early=\(early.rawValue)",
             "postprocess=\(millisecondsLabel(postprocessingSeconds))",
             "history=\(millisecondsLabel(historyPersistenceSeconds))",
             "journal_cleanup=\(millisecondsLabel(journalCleanupSeconds))",

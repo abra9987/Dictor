@@ -172,7 +172,9 @@ extension DictorApp {
         let asrRequestedAt = ProcessInfo.processInfo.systemUptime
         let transcriptionWorker = asr
         let language = settings.dictationLanguage
+        let early = claimEarlyTranscription(samples: samples, language: language)
         let transcriptionTask = Task.detached(priority: .userInitiated) {
+            if let ready = await early?.task.value { return ready }
             let transcription = try await transcriptionWorker.transcribe(
                 samples: samples,
                 language: language,
@@ -180,7 +182,9 @@ extension DictorApp {
             )
             return CompletedTranscriptionWorkerResult(
                 transcription: transcription,
-                completedAt: ProcessInfo.processInfo.systemUptime
+                requestedAt: asrRequestedAt,
+                completedAt: ProcessInfo.processInfo.systemUptime,
+                earlySampleCount: nil
             )
         }
         // Что стоит перед курсором, читается, пока модель распознаёт: поле на
@@ -208,8 +212,14 @@ extension DictorApp {
                 let completed = try await transcriptionTask.value
                 let transcription = completed.transcription
                 let asrTiming = transcription.timing(
-                    totalSeconds: completed.completedAt - asrRequestedAt
+                    totalSeconds: completed.completedAt - completed.requestedAt
                 )
+                let earlyOutcome: EarlyTranscriptionOutcome
+                if completed.earlySampleCount != nil {
+                    earlyOutcome = completed.completedAt <= asrRequestedAt ? .hit : .waited
+                } else {
+                    earlyOutcome = settings.earlyTranscriptionEnabled ? .miss : .off
+                }
                 if !isTerminating {
                     let postprocessingStartedAt = ProcessInfo.processInfo.systemUptime
                     let processed = processedDictationText(rawTranscript: transcription.text,
@@ -258,7 +268,8 @@ extension DictorApp {
                     DiagnosticAudioSamples.saveIfEnabled(
                         samples: samples, audioSeconds: dur, inputChannels: audio.inputChannelCount,
                         language: settings.dictationLanguage, rawText: transcription.text,
-                        processedText: processed.text, insertedText: cleaned)
+                        processedText: processed.text, insertedText: cleaned,
+                        earlySampleCount: completed.earlySampleCount)
                     if !cleaned.isEmpty {
                         // Запись в «Историю» и статистику идёт ПОСЛЕ вставки.
                         // Раньше она стояла перед ней, а стоит она тем дороже,
@@ -299,6 +310,7 @@ extension DictorApp {
                             return
                         }
 
+                        if completed.earlySampleCount != nil { await waitForModifierRelease() }
                         let insertionStartedAt = ProcessInfo.processInfo.systemUptime
                         // Черновик у курсора уходит за миг до чистовика.
                         ghostText.vanishForInsertion()
@@ -389,6 +401,7 @@ extension DictorApp {
                             taskQueueSeconds: taskStartedAt - taskEnqueuedAt,
                             releaseToASRSeconds: asrRequestedAt - releaseReceivedAt,
                             asrTiming: asrTiming,
+                            early: earlyOutcome,
                             postprocessingSeconds: postprocessingCompletedAt - postprocessingStartedAt,
                             historyPersistenceSeconds: historyPersistenceSeconds,
                             journalCleanupSeconds: journalCleanupSeconds,

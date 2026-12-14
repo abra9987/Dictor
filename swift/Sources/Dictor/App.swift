@@ -65,6 +65,8 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     let cornerCounter = CornerCounterController()
     let ghostText = GhostTextController()
     var liveTextTask: Task<Void, Never>?
+    var earlyTranscriptionTask: Task<Void, Never>?
+    var earlyTranscriptionAttempt: EarlyTranscriptionAttempt?
     var captureKeeperTask: Task<Void, Never>?
     /// Запуск микрофона при нажатии не удался, и звука в записи ещё нет.
     var recordingInputPending = false

@@ -154,6 +154,7 @@ extension DictorSelfTest {
             taskQueueSeconds: 0.004,
             releaseToASRSeconds: 0.010,
             asrTiming: timing,
+            early: .hit,
             postprocessingSeconds: 0.005,
             historyPersistenceSeconds: 0.006,
             journalCleanupSeconds: 0.007,
@@ -168,6 +169,7 @@ extension DictorSelfTest {
                 && metricLine.contains("journal_flush=1.5 ms")
                 && metricLine.contains("fluid_processing=286.0 ms")
                 && metricLine.contains("release_to_paste=330.0 ms")
+                && metricLine.contains("early=hit")
                 && metricLine.contains("paste=ok"),
             equals: true,
             "latency log should expose model, end-to-end, and insertion outcomes"

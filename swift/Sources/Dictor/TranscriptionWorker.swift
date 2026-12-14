@@ -50,7 +50,10 @@ struct TranscriptionWorkerResult: Sendable {
 
 struct CompletedTranscriptionWorkerResult: Sendable {
     let transcription: TranscriptionWorkerResult
+    let requestedAt: TimeInterval
     let completedAt: TimeInterval
+    /// Сколько отсчётов распознано на паузе; nil — обычный проход.
+    let earlySampleCount: Int?
 }
 
 /// На какой модели служба распознаёт.
@@ -278,12 +281,7 @@ actor TranscriptionWorker {
     func transcribeDraft(samples: [Float]) async -> String? {
         guard let engine, !inFlight, !draftInFlight, !samples.isEmpty else { return nil }
         draftInFlight = true
-        defer {
-            draftInFlight = false
-            let waiters = draftWaiters
-            draftWaiters.removeAll()
-            waiters.forEach { $0.resume() }
-        }
+        defer { finishDraft() }
         switch engine {
         case .parakeet(let asr):
             guard var state = try? TdtDecoderState() else { return nil }
@@ -291,6 +289,28 @@ actor TranscriptionWorker {
                                                    language: DictationLanguage.auto.fluidLanguage)
             return result?.text
         }
+    }
+
+    private func finishDraft() {
+        draftInFlight = false
+        let waiters = draftWaiters
+        draftWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+    }
+
+    /// Чистовой проход на паузе, до отпускания клавиши: тот же путь, что у
+    /// `transcribe`, но занятая модель или ошибка — не отказ, а nil: запись
+    /// тогда распознаётся обычным порядком. Обычный проход его ждёт, как
+    /// ждёт черновик.
+    func transcribeEarly(samples: [Float],
+                         language: DictationLanguage,
+                         requestedAt: TimeInterval) async -> TranscriptionWorkerResult? {
+        let workerEnteredAt = ProcessInfo.processInfo.systemUptime
+        guard let engine, !inFlight, !draftInFlight, !samples.isEmpty else { return nil }
+        draftInFlight = true
+        defer { finishDraft() }
+        return try? await recognize(samples: samples, language: language, engine: engine,
+                                    workerQueueSeconds: workerEnteredAt - requestedAt)
     }
 
     func transcribe(samples: [Float],
@@ -308,6 +328,14 @@ actor TranscriptionWorker {
         }
         inFlight = true
         defer { inFlight = false }
+        return try await recognize(samples: samples, language: language, engine: engine,
+                                   workerQueueSeconds: workerEnteredAt - requestedAt)
+    }
+
+    private func recognize(samples: [Float],
+                           language: DictationLanguage,
+                           engine: LoadedSpeechEngine,
+                           workerQueueSeconds: Double) async throws -> TranscriptionWorkerResult {
         switch engine {
         case .parakeet(let asr):
             let decoderPreparationStartedAt = ProcessInfo.processInfo.systemUptime
@@ -339,7 +367,7 @@ actor TranscriptionWorker {
             let fluidCallCompletedAt = ProcessInfo.processInfo.systemUptime
             return TranscriptionWorkerResult(
                 text: text,
-                workerQueueSeconds: workerEnteredAt - requestedAt,
+                workerQueueSeconds: workerQueueSeconds,
                 decoderPreparationSeconds: fluidCallStartedAt - decoderPreparationStartedAt,
                 fluidCallSeconds: fluidCallCompletedAt - fluidCallStartedAt,
                 fluidProcessingSeconds: processingTime

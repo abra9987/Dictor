@@ -39,19 +39,24 @@ enum DiagnosticAudioSamples {
         let rawText: String
         let processedText: String
         let insertedText: String
+        /// Сколько отсчётов распознали на паузе: по этому числу случай
+        /// повторяется на сохранённом звуке. nil — обычный проход.
+        var earlySampleCount: Int? = nil
     }
 
     /// Вызов из пути диктовки: ничего не делает, пока не включено, и пишет
     /// на диск не на главном потоке.
     static func saveIfEnabled(samples: [Float], audioSeconds: Double, inputChannels: Int?,
                               language: DictationLanguage, rawText: String,
-                              processedText: String, insertedText: String) {
+                              processedText: String, insertedText: String,
+                              earlySampleCount: Int?) {
         let keep = keptCount()
         guard keep > 0 else { return }
         let metadata = Metadata(createdAt: Date(), audioSeconds: audioSeconds,
                                 inputChannels: inputChannels, language: language.rawValue,
                                 rawText: rawText, processedText: processedText,
-                                insertedText: insertedText)
+                                insertedText: insertedText,
+                                earlySampleCount: earlySampleCount)
         Task.detached(priority: .utility) {
             save(samples: samples, metadata: metadata, keep: keep)
         }
