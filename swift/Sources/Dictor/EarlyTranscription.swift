@@ -117,14 +117,17 @@ extension DictorApp {
     /// отпускания одной клавиши сочетания, когда вторая ещё нажата. Раньше
     /// это время закрывало само распознавание. ⌘V при зажатом Option часть
     /// программ поняла бы как другое сочетание.
-    func waitForModifierRelease() async {
-        let deadline = ProcessInfo.processInfo.systemUptime
-            + EarlyTranscriptionTiming.modifierReleaseTimeout
+    /// Возвращает, сколько пришлось ждать: это время видно человеку и
+    /// пишется в журнал полем `modifier_wait=`.
+    func waitForModifierRelease() async -> TimeInterval {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let deadline = startedAt + EarlyTranscriptionTiming.modifierReleaseTimeout
         let modifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
         while !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: modifiers),
               ProcessInfo.processInfo.systemUptime < deadline {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
+        return ProcessInfo.processInfo.systemUptime - startedAt
     }
 }
 

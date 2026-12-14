@@ -58,6 +58,13 @@ if CommandLine.arguments.dropFirst().first == "--live-text-race" {
     }
     dispatchMain()
 }
+if CommandLine.arguments.dropFirst().first == "--early-transcription-check" {
+    let toolArguments = Array(CommandLine.arguments.dropFirst(2))
+    Task.detached {
+        exit(await runEarlyTranscriptionTool(arguments: toolArguments))
+    }
+    dispatchMain()
+}
 if CommandLine.arguments.dropFirst().first == "--correct-texts" {
     _ = NSApplication.shared
     exit(runCorrectTextsTool(arguments: Array(CommandLine.arguments.dropFirst(2))))

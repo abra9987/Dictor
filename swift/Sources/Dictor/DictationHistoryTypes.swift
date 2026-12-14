@@ -321,6 +321,8 @@ struct DictationLatencyMetrics: Equatable {
     let releaseToASRSeconds: Double
     let asrTiming: ASRTimingBreakdown
     let early: EarlyTranscriptionOutcome
+    /// Ожидание остальных клавиш сочетания; nil — не ждали.
+    let modifierWaitSeconds: Double?
     let postprocessingSeconds: Double
     let historyPersistenceSeconds: Double
     let journalCleanupSeconds: Double
@@ -359,6 +361,7 @@ struct DictationLatencyMetrics: Equatable {
             "framework_overhead=\(millisecondsLabel(asrTiming.frameworkOverheadSeconds))",
             "asr_total=\(millisecondsLabel(asrTiming.totalSeconds))",
             "early=\(early.rawValue)",
+            "modifier_wait=\(modifierWaitSeconds.map(millisecondsLabel) ?? "off")",
             "postprocess=\(millisecondsLabel(postprocessingSeconds))",
             "history=\(millisecondsLabel(historyPersistenceSeconds))",
             "journal_cleanup=\(millisecondsLabel(journalCleanupSeconds))",
