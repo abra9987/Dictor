@@ -31,8 +31,6 @@ enum EarlyTranscriptionTiming {
     /// Каждый проход распознаёт запись с начала, поэтому длинные диктовки
     /// стоили бы всё дороже. Дальше 30 с — обычный путь.
     static let maximumSeconds: Double = 30
-    /// Сколько ждать, пока отпустят остальные клавиши сочетания.
-    static let modifierReleaseTimeout: TimeInterval = 0.2
 }
 
 extension Settings {
@@ -113,21 +111,15 @@ extension DictorApp {
         return attempt
     }
 
-    /// Готовый текст вставлялся бы через несколько миллисекунд после
-    /// отпускания одной клавиши сочетания, когда вторая ещё нажата. Раньше
-    /// это время закрывало само распознавание. ⌘V при зажатом Option часть
-    /// программ поняла бы как другое сочетание.
-    /// Возвращает, сколько пришлось ждать: это время видно человеку и
-    /// пишется в журнал полем `modifier_wait=`.
-    func waitForModifierRelease() async -> TimeInterval {
-        let startedAt = ProcessInfo.processInfo.systemUptime
-        let deadline = startedAt + EarlyTranscriptionTiming.modifierReleaseTimeout
+    /// Зажаты ли клавиши-модификаторы прямо сейчас. Готовый текст вставляется
+    /// через десятки миллисекунд после нажатия, когда пальцы ещё на сочетании.
+    /// Ждать их отпускания незачем: ⌘V несёт собственные флаги (только
+    /// Command), и из 331 вставки быстрее 200 мс — человек держит сочетание
+    /// 100–200 мс — не потерялась ни одна. Состояние пишется в журнал полем
+    /// `keys_held=`, чтобы потерянную вставку было с чем сопоставить.
+    nonisolated static func modifiersAreHeld() -> Bool {
         let modifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
-        while !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: modifiers),
-              ProcessInfo.processInfo.systemUptime < deadline {
-            try? await Task.sleep(nanoseconds: 5_000_000)
-        }
-        return ProcessInfo.processInfo.systemUptime - startedAt
+        return !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: modifiers)
     }
 }
 

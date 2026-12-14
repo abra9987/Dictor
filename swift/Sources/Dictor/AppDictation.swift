@@ -310,10 +310,7 @@ extension DictorApp {
                             return
                         }
 
-                        var modifierWaitSeconds: Double?
-                        if completed.earlySampleCount != nil {
-                            modifierWaitSeconds = await waitForModifierRelease()
-                        }
+                        let modifiersHeld = Self.modifiersAreHeld()
                         let insertionStartedAt = ProcessInfo.processInfo.systemUptime
                         // Черновик у курсора уходит за миг до чистовика.
                         ghostText.vanishForInsertion()
@@ -405,7 +402,7 @@ extension DictorApp {
                             releaseToASRSeconds: asrRequestedAt - releaseReceivedAt,
                             asrTiming: asrTiming,
                             early: earlyOutcome,
-                            modifierWaitSeconds: modifierWaitSeconds,
+                            modifiersHeld: modifiersHeld,
                             postprocessingSeconds: postprocessingCompletedAt - postprocessingStartedAt,
                             historyPersistenceSeconds: historyPersistenceSeconds,
                             journalCleanupSeconds: journalCleanupSeconds,

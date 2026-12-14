@@ -15,8 +15,7 @@
   диктовках до 30 с и только без живого текста. Включить:
   `defaults write com.raul.dictor early_transcription_enabled_v1 -bool true`.
   В строке `latency:` журнала появились поля `early=` (off, miss, hit,
-  waited) и `modifier_wait=`: готовый текст ждёт, пока отпустят остальные
-  клавиши сочетания, но не дольше 0,2 с.
+  waited) и `keys_held=` — были ли клавиши сочетания зажаты при вставке.
 
 ## [1.15.1] — 2026-12-10
 

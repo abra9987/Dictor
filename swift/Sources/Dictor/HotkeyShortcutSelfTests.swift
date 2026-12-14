@@ -114,8 +114,56 @@ extension DictorSelfTest {
         )
     }
 
+    /// Готовый текст вставляется, пока сочетание ещё зажато: наши же события
+    /// ⌘V проходят через перехват посреди аккорда. Они не должны ни начать
+    /// запись, ни съесть V, ни испортить следующее нажатие — в каком бы
+    /// порядке человек потом ни отпустил клавиши.
+    private static func testPasteWhileChordIsHeld() throws {
+        let shortcut = hotkeyChoice(forKeycode: RIGHT_OPTION_KEYCODE, modifiers: .maskCommand)
+        let command = CGEventFlags.maskCommand.rawValue
+        let alternate = CGEventFlags.maskAlternate.rawValue
+        let optionFirst: [(CGKeyCode, UInt64)] = [(RIGHT_OPTION_KEYCODE, command), (LEFT_COMMAND_KEYCODE, 0)]
+        let commandFirst: [(CGKeyCode, UInt64)] = [(LEFT_COMMAND_KEYCODE, alternate), (RIGHT_OPTION_KEYCODE, 0)]
+
+        for releases in [optionFirst, commandFirst] {
+            var state = HotkeyTransitionState()
+            func send(_ type: CGEventType, _ keycode: CGKeyCode, _ flags: UInt64,
+                      recording: Bool) -> HotkeyTransitionResult {
+                state.transition(for: event(type, keycode: keycode, flags: flags),
+                                 hotkey: shortcut,
+                                 enterHotkey: hotkeyChoice(forKeycode: 80),
+                                 triggerMode: .toggle,
+                                 isRecording: recording)
+            }
+            func pressChord(recording: Bool) -> HotkeyTransitionResult {
+                _ = send(.flagsChanged, LEFT_COMMAND_KEYCODE, command, recording: recording)
+                return send(.flagsChanged, RIGHT_OPTION_KEYCODE, command | alternate, recording: recording)
+            }
+
+            try expect(pressChord(recording: false).actions, equals: [.press], "first chord starts")
+            for (keycode, flags) in releases {
+                _ = send(.flagsChanged, keycode, flags, recording: true)
+            }
+            try expect(pressChord(recording: true).actions, equals: [.release], "second chord stops")
+
+            for step in clipboardPasteKeyboardEventSteps(commandKey: LEFT_COMMAND_KEYCODE, pasteKey: 0x09) {
+                let type: CGEventType = step.virtualKey == LEFT_COMMAND_KEYCODE
+                    ? .flagsChanged : (step.keyDown ? .keyDown : .keyUp)
+                try expect(send(type, step.virtualKey, step.flags.rawValue, recording: false),
+                           equals: .pass, "our own ⌘V must reach the application")
+            }
+            for (keycode, flags) in releases {
+                try expect(send(.flagsChanged, keycode, flags, recording: false).actions,
+                           equals: [], "letting go after the paste must not start a recording")
+            }
+            try expect(pressChord(recording: false).actions, equals: [.press],
+                       "the next chord must start a recording")
+        }
+    }
+
     static func testModifierOnlyChordMatching() throws {
         try testCompanionModifierReachesTheSystem()
+        try testPasteWhileChordIsHeld()
 
         var state = HotkeyTransitionState()
         let shortcut = hotkeyChoice(forKeycode: RIGHT_COMMAND_KEYCODE,
