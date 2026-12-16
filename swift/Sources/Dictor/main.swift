@@ -65,6 +65,13 @@ if CommandLine.arguments.dropFirst().first == "--early-transcription-check" {
     }
     dispatchMain()
 }
+if CommandLine.arguments.dropFirst().first == "--segment-stitch-check" {
+    let toolArguments = Array(CommandLine.arguments.dropFirst(2))
+    Task.detached {
+        exit(await runSegmentStitchTool(arguments: toolArguments))
+    }
+    dispatchMain()
+}
 if CommandLine.arguments.dropFirst().first == "--correct-texts" {
     _ = NSApplication.shared
     exit(runCorrectTextsTool(arguments: Array(CommandLine.arguments.dropFirst(2))))

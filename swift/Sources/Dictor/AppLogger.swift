@@ -37,7 +37,11 @@ final class Logger: @unchecked Sendable {
         // Самотесты разыгрывают обрывы загрузки, отказы и сбои и пишут о них
         // теми же строками, что и живая служба. В общем журнале они выглядели
         // как настоящие ошибки и уходили в отчёт «Сообщить о проблеме».
-        let isSelfTest = CommandLine.arguments.dropFirst().first == "--self-test"
+        // Отладочные прогоны записей (`--early-transcription-check` и т. п.)
+        // туда же: их строки ASR иначе мешались с диктовками владельца.
+        let testRuns: Set<String> = ["--self-test", "--live-text-race",
+                                     "--early-transcription-check", "--segment-stitch-check"]
+        let isSelfTest = testRuns.contains(CommandLine.arguments.dropFirst().first ?? "")
         url = logs.appendingPathComponent(isSelfTest ? "Dictor-selftest.log" : "Dictor.log")
         let isLaunchdAgent = CommandLine.arguments.contains(AGENT_ARGUMENT)
             && isatty(STDERR_FILENO) == 0
