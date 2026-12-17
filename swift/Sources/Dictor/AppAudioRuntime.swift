@@ -364,6 +364,16 @@ extension DictorApp {
         }
     }
 
+    /// Надели или сняли наушники. Движок об этом сообщает не всегда (при
+    /// подключении AirPods 17 декабря промолчал), поэтому за входом по
+    /// умолчанию следим и сами.
+    func handleDefaultInputChange() {
+        guard isRecording, !isTerminating else { return }
+        inputRouteChangedAt = ProcessInfo.processInfo.systemUptime
+        // Запись остаётся на прежнем микрофоне, следующая пойдёт с нового.
+        if normalizedInputDevicePreference(settings.inputDevice) == nil { pendingAudioRouteRefresh = true }
+    }
+
     func handleAudioConfigurationChange() {
         // Снимок маршрута идёт только в журнал, а сам спрашивает CoreAudio —
         // с главного потока он уходит на очередь журнала маршрутов.
@@ -386,6 +396,7 @@ extension DictorApp {
             rebuildMenu()
         case .deferRefresh:
             log("AudioCapture: audio configuration changed")
+            inputRouteChangedAt = ProcessInfo.processInfo.systemUptime
             pendingAudioRouteRefresh = true
             log("AudioCapture: audio route refresh deferred")
             rebuildMenu()

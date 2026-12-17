@@ -199,6 +199,9 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var settingsWatchTimer: Timer?
     /// Смена входа/выхода и списка аудиоустройств — строками в лог.
     let audioRouteLog = AudioRouteLog()
+    /// Когда посреди записи последний раз сменились устройства: после этого
+    /// страж записи ждёт пропавший звук меньше.
+    var inputRouteChangedAt: TimeInterval?
     var lastBuildOnDiskCheckAt: TimeInterval = 0
     /// Другая сборка, замеченная на диске в прошлую проверку.
     var pendingBuildOnDisk: String?
@@ -318,6 +321,9 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
         log("agent: started v\(currentBundleVersion()) (build \(currentBundleBuild())), pid \(getpid()), "
             + "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         StallWatchdog.shared.start()
+        audioRouteLog.onDefaultInputChange = { [weak self] in
+            Task { @MainActor in self?.handleDefaultInputChange() }
+        }
         audioRouteLog.start()
         if settings.normalizeSpeechModelProfileForCurrentBuild() {
             log("ASR: reset unsupported saved speech model selection to \(settings.speechModelProfile.shortName)")
