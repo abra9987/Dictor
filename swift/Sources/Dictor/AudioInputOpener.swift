@@ -71,7 +71,7 @@ private final class DeadlineExchange<Value: Sendable>: @unchecked Sendable {
 /// Выполняет `body` на отдельном потоке и ждёт не дольше `seconds`. nil —
 /// не дождались; тогда результат, когда он появится, получит `late`.
 func runWithDeadline<Value: Sendable>(
-    _ seconds: TimeInterval, threadName: String,
+    _ seconds: TimeInterval, threadName: String, qualityOfService: QualityOfService = .userInitiated,
     late: @escaping @Sendable (Value) -> Void,
     body: @escaping @Sendable () -> Value
 ) -> Value? {
@@ -86,7 +86,7 @@ func runWithDeadline<Value: Sendable>(
         if abandoned { late(value) }
     }
     thread.name = threadName
-    thread.qualityOfService = .userInteractive
+    thread.qualityOfService = qualityOfService
     thread.start()
     _ = exchange.done.wait(timeout: .now() + seconds)
     exchange.lock.lock()
@@ -109,6 +109,11 @@ final class AudioInputOpener: @unchecked Sendable {
         /// Сколько ждать движок, прежде чем перейти на прямой захват.
         /// Самое долгое удачное открытие в отчётах (AirPods) — 1,04 с.
         var engineDeadline: TimeInterval = 1.5
+        /// То же для прямого захвата; обычно он открывается за 0,1–0,3 с.
+        var directDeadline: TimeInterval = 1.2
+        /// Микрофон iPhone, выбранный вручную, просыпается до 4,5 с: ждёт его
+        /// рабочий поток, а не главный, и вход заберёт страж записи.
+        var continuityDeadline: TimeInterval = 6
         /// Сколько всего ждёт главный поток.
         var totalDeadline: TimeInterval = 2.5
         var closeDeadline: TimeInterval = 0.5
@@ -120,8 +125,11 @@ final class AudioInputOpener: @unchecked Sendable {
     private let environment: Environment
     private let lock = NSLock()
     private var isOpening = false
-    /// Движок однажды не ответил в срок — в этом запуске его больше не
-    /// зовут: повторный вызов зависнет так же и займёт ещё один поток.
+    /// Способы, чей вызов ещё не вернулся: второй раз их не зовут, иначе
+    /// каждое нажатие занимало бы ещё один поток.
+    private var busyRoutes: [AudioInputRoute] = []
+    /// Движок однажды не ответил в срок — до перезапуска его не зовут вовсе:
+    /// прямой захват делает то же без ожидания.
     private var engineGaveUp = false
     private var lateInput: (input: OpenedAudioInput, preference: String)?
 
@@ -188,20 +196,18 @@ final class AudioInputOpener: @unchecked Sendable {
         handlers: @Sendable () -> (token: UInt64, handlers: AudioInputHandlers)
     ) throws -> OpenedAudioInput {
         let situation = environment.situation(preference)
-        lock.lock()
-        let engineAllowed = !engineGaveUp && !avoidEngine
-        lock.unlock()
+        log("AudioCapture: opening, chosen \(situation.preferred?.name ?? "system default"), default \(situation.systemDefault?.name ?? "unknown")")
         var lastError: Error = AudioInputOpenError.noInput
-        for route in audioInputRoutes(situation, engineAllowed: engineAllowed) {
+        for route in audioInputRoutes(situation, engineAllowed: !avoidEngine) {
+            guard claim(route) else {
+                log("AudioCapture: \(route.label) skipped, its last call did not return in time")
+                continue
+            }
             let startedAt = ProcessInfo.processInfo.systemUptime
             let target = handlers()
             let session = environment.makeSession(route)
             do {
-                if route == .engine {
-                    try openEngine(session, target.handlers)
-                } else {
-                    try session.open(target.handlers)
-                }
+                try open(session, route, target.handlers)
             } catch {
                 lastError = error
                 log("AudioCapture: \(route.label) did not open: \(Self.detail(error))")
@@ -220,24 +226,51 @@ final class AudioInputOpener: @unchecked Sendable {
         throw lastError
     }
 
-    private func openEngine(_ session: any AudioInputSession, _ handlers: AudioInputHandlers) throws {
+    private func open(_ session: any AudioInputSession, _ route: AudioInputRoute,
+                      _ handlers: AudioInputHandlers) throws {
+        let deadline = deadline(for: route)
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let result = runWithDeadline(environment.engineDeadline, threadName: "Dictor audio engine") {
+        // Застрявший движок крутится минутами — не на высшем приоритете.
+        let result = runWithDeadline(deadline, threadName: "Dictor audio \(route == .engine ? "engine" : "direct")",
+                                     qualityOfService: route == .engine ? .default : .userInitiated) {
             (late: Result<Void, Error>) in
             let milliseconds = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)
-            log("AudioCapture: stuck engine returned after \(milliseconds) ms")
+            log("AudioCapture: stuck call returned after \(milliseconds) ms (\(route.label))")
             if case .success = late { session.close() }
-        } body: {
-            Result { try session.open(handlers) }
+        } body: { [self] in
+            let result = Result { try session.open(handlers) }
+            lock.lock()
+            busyRoutes.removeAll { $0 == route }
+            lock.unlock()
+            return result
         }
         guard let result else {
-            lock.lock()
-            engineGaveUp = true
-            lock.unlock()
-            log("AudioCapture: engine did not answer within \(Int(environment.engineDeadline * 1000)) ms; using direct input from now on")
+            if route == .engine {
+                lock.lock()
+                engineGaveUp = true
+                lock.unlock()
+            }
+            log("AudioCapture: no answer within \(Int(deadline * 1000)) ms (\(route.label)), trying another way")
             throw AudioInputOpenError.stillOpening
         }
         try result.get()
+    }
+
+    private func deadline(for route: AudioInputRoute) -> TimeInterval {
+        switch route {
+        case .engine: return environment.engineDeadline
+        case .direct(let device):
+            return isContinuityAudioInput(device) ? environment.continuityDeadline : environment.directDeadline
+        }
+    }
+
+    /// Занимает способ на время вызова; false — прежний вызов ещё висит.
+    private func claim(_ route: AudioInputRoute) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !busyRoutes.contains(route), !(route == .engine && engineGaveUp) else { return false }
+        busyRoutes.append(route)
+        return true
     }
 
     private func finishOpening() {

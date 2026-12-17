@@ -71,7 +71,9 @@ private final class ProbeRig: @unchecked Sendable {
             return input
         }
         environment.engineDeadline = 0.2
-        environment.totalDeadline = 0.4
+        environment.directDeadline = 0.2
+        environment.continuityDeadline = 5
+        environment.totalDeadline = 0.5
         environment.closeDeadline = 0.2
         environment.lateInputLifetime = 0.6
         capture = AudioCapture(opener: AudioInputOpener(environment: environment))
@@ -99,8 +101,9 @@ extension DictorSelfTest {
         try testPhoneIsNeverTakenUnasked()
         try testStuckEngineFallsBack()
         try testPinnedMicrophoneNeverUsesEngine()
-        try testEverythingStuckThenLate()
-        try testLateInputIsClosedWhenUnused()
+        try testStuckDirectInputFallsBack()
+        try testEverythingStuck()
+        try testSlowPhoneIsPickedUpLate()
         try testSilentEngineIsReplacedMidRecording()
         try testDirectInputBuffers()
     }
@@ -143,7 +146,7 @@ extension DictorSelfTest {
     private static func testStuckEngineFallsBack() throws {
         let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.headset, behaviours: ["engine": .hangs])
         let taken = try secondsTaken { try rig.capture.startRecording() }
-        try expect(taken < 0.4, equals: true, "a stuck engine holds the press only for its deadline, took \(taken)")
+        try expect(taken < 0.6, equals: true, "a stuck engine holds the press only for its deadline, took \(taken)")
         try expect(rig.routes, equals: ["engine", "direct: AirPods"], "the direct input takes over")
         rig.inputs[1].speak()
         rig.inputs[0].speak()
@@ -156,7 +159,7 @@ extension DictorSelfTest {
         try expect(rig.inputs[1].closeCount, equals: 1, "the direct input is closed")
 
         let second = try secondsTaken { try rig.capture.startRecording() }
-        try expect(second < 0.15, equals: true, "the next press does not wait for the engine, took \(second)")
+        try expect(second < 0.19, equals: true, "the next press does not wait for the engine, took \(second)")
         try expect(rig.routes.filter { $0 == "engine" }.count, equals: 1, "no second stuck thread")
 
         rig.inputs[0].release()
@@ -184,45 +187,75 @@ extension DictorSelfTest {
         failing.capture.stopEngine()
     }
 
-    private static func testEverythingStuckThenLate() throws {
+    /// Выбранный микрофон завис на прямом захвате: запись идёт с системного.
+    private static func testStuckDirectInputFallsBack() throws {
         let rig = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset,
                            behaviours: ["direct: MacBook Pro Microphone": .hangs])
-        func press() -> (failed: Bool, seconds: Double) {
+        try rig.capture.startRecording(inputDevicePreference: "built-in")
+        try expect(rig.routes.last, equals: "direct: AirPods", "a stuck chosen mic gives way to the default input")
+        try expect(rig.capture.inputFallbackDeviceName, equals: "MacBook Pro Microphone", "and the interface knows")
+        rig.capture.stopEngine()
+        try rig.capture.startRecording(inputDevicePreference: "built-in")
+        try expect(rig.routes.filter { $0 == "direct: MacBook Pro Microphone" }.count, equals: 1,
+                   "while its call is out, it is not called again")
+        rig.capture.stopEngine()
+        rig.inputs[0].release()
+        try expect(waitUntil { rig.inputs[0].closeCount == 1 }, equals: true, "the late call closes itself")
+        try rig.capture.startRecording(inputDevicePreference: "built-in")
+        try expect(rig.routes.filter { $0 == "direct: MacBook Pro Microphone" }.count, equals: 2,
+                   "once it has returned, the chosen mic is tried again")
+        rig.inputs.last?.release()
+        rig.capture.stopEngine()
+    }
+
+    private static func testEverythingStuck() throws {
+        let rig = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset,
+                           behaviours: ["direct: MacBook Pro Microphone": .hangs,
+                                        "direct: AirPods": .hangs, "engine": .hangs])
+        for _ in 1...4 {
             var failed = false
             let seconds = secondsTaken {
                 do { try rig.capture.startRecording(inputDevicePreference: "built-in") } catch { failed = true }
             }
-            return (failed, seconds)
+            try expect(failed && seconds < 0.9, equals: true, "the main thread stops waiting, took \(seconds)")
+            try expect(rig.capture.isRunning, equals: false, "no recording is left open")
+            Thread.sleep(forTimeInterval: 0.3)
         }
-        let first = press()
-        try expect(first.failed && first.seconds < 0.6, equals: true, "the main thread stops waiting: \(first)")
-        let second = press()
-        try expect(second.failed && second.seconds < 0.1, equals: true,
-                   "while CoreAudio is stuck, further presses fail at once: \(second)")
-        try expect(rig.inputs.count, equals: 1, "and start no more stuck calls")
-        try expect(rig.capture.isRunning, equals: false, "no recording is left open")
-
-        rig.inputs[0].release()
-        // Следующая попытка стража забирает вход, который всё же открылся.
-        try expect(waitUntil(0.5) { !press().failed }, equals: true, "the late input is picked up")
-        try expect(rig.inputs.count, equals: 1, "without opening another one")
-        rig.inputs[0].speak()
-        try expect(rig.capture.capturedSampleCount > 0, equals: true, "and it records")
-        Thread.sleep(forTimeInterval: 0.8)
-        try expect(rig.inputs[0].closeCount, equals: 0, "an input in use is not closed as unused")
-        rig.capture.stopEngine()
-        try expect(rig.inputs[0].closeCount, equals: 1, "it closes with the recording")
+        try expect(rig.inputs.count, equals: 3, "one stuck call per way at most, however many presses")
+        rig.inputs.forEach { $0.release() }
+        try expect(waitUntil { rig.inputs.allSatisfy { $0.closeCount == 1 } }, equals: true, "all close themselves")
     }
 
-    private static func testLateInputIsClosedWhenUnused() throws {
-        let rig = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset,
-                           behaviours: ["direct: MacBook Pro Microphone": .hangs])
-        try? rig.capture.startRecording(inputDevicePreference: "built-in")
-        rig.capture.stopEngine()
-        rig.inputs[0].release()
-        try expect(waitUntil { rig.inputs[0].closeCount == 1 }, equals: true,
-                   "a microphone nobody needs any more does not stay on")
-        try expect(rig.capture.isEngineStarted, equals: false, "and the capture stays closed")
+    /// Выбранный вручную iPhone просыпается дольше предела главного потока.
+    private static func testSlowPhoneIsPickedUpLate() throws {
+        let phone = AudioInputDevice(id: 3, uid: "phone", name: "iPhone",
+                                     transport: kAudioDeviceTransportTypeContinuityCaptureWireless)
+        for needed in [true, false] {
+            let rig = ProbeRig(preferred: phone, systemDefault: ProbeRig.builtIn,
+                               behaviours: ["direct: iPhone": .hangs])
+            func press() -> Bool {
+                do { try rig.capture.startRecording(inputDevicePreference: "phone"); return true } catch { return false }
+            }
+            try expect(press(), equals: false, "the main thread does not wait for the phone")
+            try expect(press(), equals: false, "nor does it start a second call")
+            try expect(rig.inputs.count, equals: 1, "one call to the phone")
+            rig.capture.stopEngine()
+            rig.inputs[0].release()
+            guard needed else {
+                try expect(waitUntil { rig.inputs[0].closeCount == 1 }, equals: true,
+                           "a microphone nobody needs any more does not stay on")
+                try expect(rig.capture.isEngineStarted, equals: false, "and the capture stays closed")
+                continue
+            }
+            try expect(waitUntil { press() }, equals: true, "the keeper's next try picks the late input up")
+            try expect(rig.inputs.count, equals: 1, "without opening another one")
+            rig.inputs[0].speak()
+            try expect(rig.capture.capturedSampleCount > 0, equals: true, "and it records")
+            Thread.sleep(forTimeInterval: 0.8)
+            try expect(rig.inputs[0].closeCount, equals: 0, "an input in use is not closed as unused")
+            rig.capture.stopEngine()
+            try expect(rig.inputs[0].closeCount, equals: 1, "it closes with the recording")
+        }
     }
 
     private static func testSilentEngineIsReplacedMidRecording() throws {

@@ -257,7 +257,10 @@ final class AudioCapture: @unchecked Sendable {
         lock.unlock()
         return (token, AudioInputHandlers(
             format: { [weak self] format in
-                self?.configureConverter(rawInputFormat: format, token: token)
+                guard let self else { return }
+                let setup = configureConverter(rawInputFormat: format, token: token)
+                let mix = setup.mixToMono ? " via manual mono mix" : ""
+                log("AudioCapture: input \(format.sampleRate) Hz \(format.channelCount)ch\(mix) → \(SAMPLE_RATE) Hz mono")
             },
             buffer: { [weak self] buffer in
                 self?.handleTap(buffer: buffer, token: token)
