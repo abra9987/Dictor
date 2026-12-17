@@ -431,10 +431,12 @@ func updateCheckDiagnosticText(checkedAt: Date?,
     return "\(timestamp), \(sourceText), \(resultText)\(versionText)"
 }
 
-struct AudioInputDevice: Equatable {
+struct AudioInputDevice: Equatable, Sendable {
     let id: AudioDeviceID
     let uid: String
     let name: String
+    /// Тип подключения CoreAudio (`kAudioDeviceTransportType…`), 0 — неизвестен.
+    var transport: UInt32 = 0
 }
 
 let CORE_AUDIO_DEFAULT_AGGREGATE_PREFIX = "CADefaultDeviceAggregate-"

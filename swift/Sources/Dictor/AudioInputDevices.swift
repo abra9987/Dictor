@@ -27,24 +27,59 @@ func audioObjectStringProperty(_ objectID: AudioObjectID,
     return string.isEmpty ? nil : string
 }
 
-func audioDeviceHasInputChannels(_ deviceID: AudioDeviceID) -> Bool {
+func audioDeviceInputChannelCount(_ deviceID: AudioDeviceID) -> Int {
     var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
                                              mScope: kAudioDevicePropertyScopeInput,
                                              mElement: kAudioObjectPropertyElementMain)
     var size: UInt32 = 0
     guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &size) == noErr,
-          size > 0 else { return false }
+          size > 0 else { return 0 }
 
     let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size),
                                                alignment: MemoryLayout<AudioBufferList>.alignment)
     defer { raw.deallocate() }
     let bufferList = raw.assumingMemoryBound(to: AudioBufferList.self)
     guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, bufferList) == noErr else {
-        return false
+        return 0
     }
 
     let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
-    return buffers.contains { $0.mNumberChannels > 0 }
+    return buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
+}
+
+func audioDeviceHasInputChannels(_ deviceID: AudioDeviceID) -> Bool {
+    audioDeviceInputChannelCount(deviceID) > 0
+}
+
+func audioDeviceTransport(_ deviceID: AudioDeviceID) -> UInt32 {
+    var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType,
+                                             mScope: kAudioObjectPropertyScopeGlobal,
+                                             mElement: kAudioObjectPropertyElementMain)
+    var transport: UInt32 = 0
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &transport) == noErr else { return 0 }
+    return transport
+}
+
+/// Микрофон iPhone, который macOS подключает сама, без спроса.
+func isContinuityAudioInput(_ device: AudioInputDevice) -> Bool {
+    device.transport == kAudioDeviceTransportTypeContinuityCaptureWireless
+        || device.transport == kAudioDeviceTransportTypeContinuityCaptureWired
+}
+
+/// Откуда писать, когда микрофон не выбран. Это системный вход, кроме
+/// iPhone: при смене наушников macOS может сама на миг сделать входом
+/// телефон, а записывать с него человек не просил. Телефон остаётся, только
+/// если другого микрофона у Mac нет.
+func defaultRecordingInput(systemDefault: AudioInputDevice?,
+                           devices: [AudioInputDevice]) -> AudioInputDevice? {
+    guard let systemDefault, isContinuityAudioInput(systemDefault) else { return systemDefault }
+    let physical: [UInt32] = [kAudioDeviceTransportTypeBuiltIn, kAudioDeviceTransportTypeUSB,
+                              kAudioDeviceTransportTypeBluetooth]
+    for transport in physical {
+        if let device = devices.first(where: { $0.transport == transport }) { return device }
+    }
+    return systemDefault
 }
 
 func isDefaultAggregateAudioInputPreference(_ preference: String) -> Bool {
@@ -89,7 +124,8 @@ func availableAudioInputDevices() -> [AudioInputDevice] {
               let name = audioObjectStringProperty(id, selector: kAudioObjectPropertyName) else {
             return nil
         }
-        let device = AudioInputDevice(id: id, uid: uid, name: name)
+        let device = AudioInputDevice(id: id, uid: uid, name: name,
+                                      transport: audioDeviceTransport(id))
         return isDefaultAggregateAudioInputDevice(device) ? nil : device
     }
     .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

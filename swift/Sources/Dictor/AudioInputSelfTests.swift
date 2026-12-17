@@ -1,0 +1,317 @@
+#if DEBUG
+import AVFoundation
+import CoreAudio
+import Foundation
+
+/// Вход, который ведёт себя как велено: открывается, отказывает или висит,
+/// пока не отпустят, — как `AVAudioEngine.inputNode` у Рустама.
+private final class ProbeInput: AudioInputSession, @unchecked Sendable {
+    enum Behaviour { case opens, fails, hangs }
+
+    let route: AudioInputRoute
+    private let behaviour: Behaviour
+    private let gate = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var handlers: AudioInputHandlers?
+    private var closes = 0
+
+    init(route: AudioInputRoute, behaviour: Behaviour) {
+        self.route = route
+        self.behaviour = behaviour
+    }
+
+    var closeCount: Int { lock.lock(); defer { lock.unlock() }; return closes }
+
+    func open(_ handlers: AudioInputHandlers) throws {
+        lock.lock(); self.handlers = handlers; lock.unlock()
+        switch behaviour {
+        case .opens: break
+        case .fails: throw NSError(domain: "probe", code: -10868)
+        case .hangs: gate.wait()
+        }
+    }
+
+    func close() { lock.lock(); closes += 1; lock.unlock() }
+    func release() { gate.signal() }
+
+    /// Отдаёт 0,1 с звука.
+    func speak() {
+        lock.lock(); let handlers = handlers; lock.unlock()
+        guard let format = directInputBufferFormat(sampleRate: 48_000, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800) else { return }
+        buffer.frameLength = 4_800
+        for frame in 0..<4_800 { buffer.floatChannelData![0][frame] = 0.25 }
+        handlers?.buffer(buffer)
+    }
+}
+
+private final class ProbeRig: @unchecked Sendable {
+    static let builtIn = AudioInputDevice(id: 1, uid: "built-in", name: "MacBook Pro Microphone")
+    static let headset = AudioInputDevice(id: 2, uid: "headset", name: "AirPods")
+
+    private let lock = NSLock()
+    private var created: [ProbeInput] = []
+    private var behaviours: [String: ProbeInput.Behaviour]
+    var inputs: [ProbeInput] { lock.lock(); defer { lock.unlock() }; return created }
+    var routes: [String] { inputs.map(\.route.label) }
+    private(set) var capture: AudioCapture!
+
+    /// `behaviours` — по `route.label`; не названный путь открывается.
+    init(preferred: AudioInputDevice?, systemDefault: AudioInputDevice?,
+         behaviours: [String: ProbeInput.Behaviour]) {
+        self.behaviours = behaviours
+        var environment = AudioInputOpener.Environment()
+        environment.situation = { _ in
+            AudioInputSituation(preferred: preferred, systemDefault: systemDefault)
+        }
+        environment.makeSession = { [unowned self] route in
+            lock.lock(); defer { lock.unlock() }
+            let input = ProbeInput(route: route, behaviour: self.behaviours[route.label] ?? .opens)
+            created.append(input)
+            return input
+        }
+        environment.engineDeadline = 0.2
+        environment.totalDeadline = 0.4
+        environment.closeDeadline = 0.2
+        environment.lateInputLifetime = 0.6
+        capture = AudioCapture(opener: AudioInputOpener(environment: environment))
+    }
+}
+
+private func secondsTaken(_ body: () throws -> Void) rethrows -> Double {
+    let startedAt = ProcessInfo.processInfo.systemUptime
+    try body()
+    return ProcessInfo.processInfo.systemUptime - startedAt
+}
+
+private func waitUntil(_ seconds: Double = 2, _ condition: () -> Bool) -> Bool {
+    let deadline = ProcessInfo.processInfo.systemUptime + seconds
+    while ProcessInfo.processInfo.systemUptime < deadline {
+        if condition() { return true }
+        Thread.sleep(forTimeInterval: 0.01)
+    }
+    return condition()
+}
+
+extension DictorSelfTest {
+    static func testAudioInputOpening() throws {
+        try testAudioInputRoutes()
+        try testPhoneIsNeverTakenUnasked()
+        try testStuckEngineFallsBack()
+        try testPinnedMicrophoneNeverUsesEngine()
+        try testEverythingStuckThenLate()
+        try testLateInputIsClosedWhenUnused()
+        try testSilentEngineIsReplacedMidRecording()
+        try testDirectInputBuffers()
+    }
+
+    private static func testAudioInputRoutes() throws {
+        let mic = ProbeRig.builtIn, headset = ProbeRig.headset
+        func routes(_ preferred: AudioInputDevice?, _ systemDefault: AudioInputDevice?,
+                    _ engine: Bool = true) -> [AudioInputRoute] {
+            audioInputRoutes(AudioInputSituation(preferred: preferred, systemDefault: systemDefault),
+                             engineAllowed: engine)
+        }
+        try expect(routes(nil, mic), equals: [.engine, .direct(mic)], "system default goes through the engine")
+        try expect(routes(mic, mic), equals: [.engine, .direct(mic)], "the chosen mic is the default one")
+        try expect(routes(mic, headset), equals: [.direct(mic), .direct(headset), .engine],
+                   "a chosen mic that is not the default is opened directly, never by switching the engine")
+        try expect(routes(mic, mic, false), equals: [.direct(mic)], "an engine that got stuck is not called again")
+        try expect(routes(nil, nil), equals: [.engine], "unknown default still leaves the engine")
+    }
+
+    private static func testPhoneIsNeverTakenUnasked() throws {
+        let mic = AudioInputDevice(id: 1, uid: "mic", name: "MacBook", transport: kAudioDeviceTransportTypeBuiltIn)
+        let phone = AudioInputDevice(id: 3, uid: "phone", name: "iPhone",
+                                     transport: kAudioDeviceTransportTypeContinuityCaptureWireless)
+        let virtual = AudioInputDevice(id: 4, uid: "v", name: "Loopback", transport: kAudioDeviceTransportTypeVirtual)
+        try expect(defaultRecordingInput(systemDefault: phone, devices: [phone, virtual, mic]), equals: mic,
+                   "macOS made the iPhone the default input: record from the Mac instead")
+        try expect(defaultRecordingInput(systemDefault: mic, devices: [phone, mic]), equals: mic,
+                   "an ordinary default is left alone")
+        try expect(defaultRecordingInput(systemDefault: phone, devices: [phone]), equals: phone,
+                   "a Mac with no other microphone keeps the iPhone")
+        func routes(_ preferred: AudioInputDevice?) -> [AudioInputRoute] {
+            audioInputRoutes(AudioInputSituation(preferred: preferred, systemDefault: mic,
+                                                 engineOpensDefault: false), engineAllowed: true)
+        }
+        try expect(routes(nil), equals: [.direct(mic)], "the engine would open the iPhone, so it is skipped")
+        try expect(routes(mic), equals: [.direct(mic)], "the same when the Mac microphone is chosen")
+        try expect(routes(phone), equals: [.direct(phone), .direct(mic)], "an iPhone chosen by hand is used")
+    }
+
+    private static func testStuckEngineFallsBack() throws {
+        let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.headset, behaviours: ["engine": .hangs])
+        let taken = try secondsTaken { try rig.capture.startRecording() }
+        try expect(taken < 0.4, equals: true, "a stuck engine holds the press only for its deadline, took \(taken)")
+        try expect(rig.routes, equals: ["engine", "direct: AirPods"], "the direct input takes over")
+        rig.inputs[1].speak()
+        rig.inputs[0].speak()
+        // 0,1 с — 1600 отсчётов минус разгон преобразователя; от двух входов
+        // было бы вдвое больше.
+        try expect((1_200...1_700).contains(rig.capture.capturedSampleCount), equals: true,
+                   "only the live input is recorded, got \(rig.capture.capturedSampleCount)")
+        _ = rig.capture.endRecording()
+        rig.capture.stopEngine()
+        try expect(rig.inputs[1].closeCount, equals: 1, "the direct input is closed")
+
+        let second = try secondsTaken { try rig.capture.startRecording() }
+        try expect(second < 0.15, equals: true, "the next press does not wait for the engine, took \(second)")
+        try expect(rig.routes.filter { $0 == "engine" }.count, equals: 1, "no second stuck thread")
+
+        rig.inputs[0].release()
+        try expect(waitUntil { rig.inputs[0].closeCount == 1 }, equals: true,
+                   "an engine that comes back late closes itself")
+        rig.inputs[0].speak()
+        try expect(rig.capture.capturedSampleCount, equals: 0, "its audio never enters the recording")
+        try expect(rig.capture.isEngineStarted, equals: true, "the live input is untouched")
+        rig.capture.stopEngine()
+    }
+
+    private static func testPinnedMicrophoneNeverUsesEngine() throws {
+        let rig = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset, behaviours: [:])
+        try rig.capture.startRecording(inputDevicePreference: "built-in")
+        try expect(rig.routes, equals: ["direct: MacBook Pro Microphone"], "headphones on, MacBook mic chosen")
+        try expect(rig.capture.inputFallbackDeviceName, equals: String?.none, "the chosen mic is the one recording")
+        rig.capture.stopEngine()
+
+        let failing = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset,
+                               behaviours: ["direct: MacBook Pro Microphone": .fails])
+        try failing.capture.startRecording(inputDevicePreference: "built-in")
+        try expect(failing.routes.last, equals: "direct: AirPods", "the default input replaces a failed mic")
+        try expect(failing.capture.inputFallbackDeviceName, equals: "MacBook Pro Microphone",
+                   "the interface is told which mic failed")
+        failing.capture.stopEngine()
+    }
+
+    private static func testEverythingStuckThenLate() throws {
+        let rig = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset,
+                           behaviours: ["direct: MacBook Pro Microphone": .hangs])
+        func press() -> (failed: Bool, seconds: Double) {
+            var failed = false
+            let seconds = secondsTaken {
+                do { try rig.capture.startRecording(inputDevicePreference: "built-in") } catch { failed = true }
+            }
+            return (failed, seconds)
+        }
+        let first = press()
+        try expect(first.failed && first.seconds < 0.6, equals: true, "the main thread stops waiting: \(first)")
+        let second = press()
+        try expect(second.failed && second.seconds < 0.1, equals: true,
+                   "while CoreAudio is stuck, further presses fail at once: \(second)")
+        try expect(rig.inputs.count, equals: 1, "and start no more stuck calls")
+        try expect(rig.capture.isRunning, equals: false, "no recording is left open")
+
+        rig.inputs[0].release()
+        // Следующая попытка стража забирает вход, который всё же открылся.
+        try expect(waitUntil(0.5) { !press().failed }, equals: true, "the late input is picked up")
+        try expect(rig.inputs.count, equals: 1, "without opening another one")
+        rig.inputs[0].speak()
+        try expect(rig.capture.capturedSampleCount > 0, equals: true, "and it records")
+        Thread.sleep(forTimeInterval: 0.8)
+        try expect(rig.inputs[0].closeCount, equals: 0, "an input in use is not closed as unused")
+        rig.capture.stopEngine()
+        try expect(rig.inputs[0].closeCount, equals: 1, "it closes with the recording")
+    }
+
+    private static func testLateInputIsClosedWhenUnused() throws {
+        let rig = ProbeRig(preferred: ProbeRig.builtIn, systemDefault: ProbeRig.headset,
+                           behaviours: ["direct: MacBook Pro Microphone": .hangs])
+        try? rig.capture.startRecording(inputDevicePreference: "built-in")
+        rig.capture.stopEngine()
+        rig.inputs[0].release()
+        try expect(waitUntil { rig.inputs[0].closeCount == 1 }, equals: true,
+                   "a microphone nobody needs any more does not stay on")
+        try expect(rig.capture.isEngineStarted, equals: false, "and the capture stays closed")
+    }
+
+    private static func testSilentEngineIsReplacedMidRecording() throws {
+        let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.builtIn, behaviours: [:])
+        try rig.capture.startRecording()
+        rig.inputs[0].speak()
+        let before = rig.capture.capturedSampleCount
+        try rig.capture.restartEngineKeepingRecording(inputDevicePreference: "")
+        try expect(rig.routes, equals: ["engine", "direct: MacBook Pro Microphone"],
+                   "a silent engine is replaced with the direct input")
+        try expect(rig.capture.capturedSampleCount, equals: before, "what was said is kept")
+        rig.inputs[0].speak()
+        try expect(rig.capture.capturedSampleCount, equals: before, "the old input is cut off")
+        rig.inputs[1].speak()
+        try expect(rig.capture.capturedSampleCount > before, equals: true, "the new one continues the recording")
+        rig.capture.stopEngine()
+    }
+
+    private static func testDirectInputBuffers() throws {
+        for channels in [1, 2, 3] as [UInt32] {
+            guard let format = directInputBufferFormat(sampleRate: 44_100, channels: channels) else {
+                throw SelfTestFailure.failed("no buffer format for \(channels) channels")
+            }
+            let count = Int(channels)
+            let interleaved = (0..<(4 * count)).map { Float($0) }
+            let buffer = interleaved.withUnsafeBytes {
+                directInputPCMBuffer(data: $0.baseAddress!, byteCount: $0.count, format: format)
+            }
+            try expect(buffer?.frameLength, equals: 4, "\(channels) ch: frame count")
+            try expect(buffer?.floatChannelData?[count - 1][2], equals: Float(2 * count + count - 1),
+                       "\(channels) ch: channels are separated")
+        }
+    }
+
+    // MARK: - На настоящем микрофоне
+
+    /// Не входит в `all`: включает микрофон. Звук никуда не пишется.
+    static func testAudioInputLive() throws {
+        let situation = currentAudioInputSituation(preference: "")
+        print("system default: \(situation.systemDefault?.name ?? "unknown")")
+        for device in availableAudioInputDevices() {
+            print("input: \(device.name) [\(device.uid)], \(audioDeviceInputChannelCount(device.id)) ch")
+        }
+        try live("system default", AudioInputOpener(), preference: "")
+        // Телефон не будим: на его экране появляется «микрофон используется».
+        for device in availableAudioInputDevices() where !isContinuityAudioInput(device) {
+            try live("chosen \(device.name)", AudioInputOpener(), preference: device.uid)
+        }
+
+        var stuck = AudioInputOpener.Environment()
+        let make = stuck.makeSession
+        stuck.makeSession = { $0 == .engine ? ProbeInput(route: $0, behaviour: .hangs) : make($0) }
+        try live("stuck engine", AudioInputOpener(environment: stuck), preference: "")
+    }
+
+    private static func live(_ name: String, _ opener: AudioInputOpener, preference: String) throws {
+        let capture = AudioCapture(opener: opener)
+        for round in 1...2 {
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            // Как и страж записи, пробуем снова: вход, который открылся после
+            // предела (микрофон iPhone просыпается до 4,5 с), подхватится.
+            var longestWait = 0.0
+            var lastError: Error?
+            let opened = waitUntil(8) {
+                do {
+                    let pressedAt = ProcessInfo.processInfo.systemUptime
+                    defer { longestWait = max(longestWait, ProcessInfo.processInfo.systemUptime - pressedAt) }
+                    try capture.startRecording(inputDevicePreference: preference)
+                    return true
+                } catch {
+                    lastError = error
+                    return false
+                }
+            }
+            guard opened else { throw lastError ?? AudioInputOpenError.noInput }
+            try expect(longestWait < 2.8, equals: true, "\(name): one attempt held the caller for \(longestWait) s")
+            let openedAt = ProcessInfo.processInfo.systemUptime
+            let heard = waitUntil(3) { capture.capturedSampleCount > 0 }
+            let heardAt = ProcessInfo.processInfo.systemUptime
+            Thread.sleep(forTimeInterval: 1)
+            let recording = capture.endRecording()
+            let peak = recording.samples.map(abs).max() ?? 0
+            print(String(format: "%@ #%d: open %.0f ms, first audio %.0f ms, %d samples, peak %.4f, fallback %@",
+                         name, round, (openedAt - startedAt) * 1000, (heardAt - startedAt) * 1000,
+                         recording.samples.count, peak, capture.inputFallbackDeviceName ?? "no"))
+            capture.stopEngine()
+            try expect(heard && recording.samples.count > 14_000, equals: true, "\(name): audio flows")
+            try expect(peak > 0, equals: true, "\(name): audio is not digital silence")
+        }
+    }
+}
+#endif

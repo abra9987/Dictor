@@ -80,6 +80,10 @@ enum DictorSelfTest {
             return runSuite("stall-watchdog", testStallWatchdog)
         case "hotkey-thread":
             return runSuite("hotkey-thread", testHotkeyTapThread)
+        case "audio-open":
+            return runSuite("audio-open", testAudioInputOpening)
+        case "audio-live":
+            return runSuite("audio-live", testAudioInputLive)
         case "audio-route":
             return runSuite("audio-route", testAudioRouteChangeDecision)
         case "recording-lifecycle":
@@ -159,6 +163,7 @@ enum DictorSelfTest {
         try testLatinTermRestorations()
         try testClipboardPasteTransaction()
         try testAudioRouteChangeDecision()
+        try testAudioInputOpening()
         try testHotkeyTapThread()
         try testStallWatchdog()
         try testFeedback()
