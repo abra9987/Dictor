@@ -153,10 +153,12 @@ struct ConverterSetup {
 }
 
 final class AudioCapture: @unchecked Sendable {
-    private static let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                                    sampleRate: SAMPLE_RATE,
-                                                    channels: 1,
-                                                    interleaved: false)!
+    /// Поле объекта, а не `static`: в SDK macOS 15 `AVAudioFormat` ещё не
+    /// Sendable, и общую константу компилятор Xcode 16 не принимает.
+    private let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                             sampleRate: SAMPLE_RATE,
+                                             channels: 1,
+                                             interleaved: false)!
 
     private let opener: AudioInputOpener
     /// Открытый сейчас вход. Только главный поток.
@@ -283,7 +285,7 @@ final class AudioCapture: @unchecked Sendable {
                                     onlyWhileRunning: Bool = false) -> ConverterSetup {
         let sourceFormat = converterSourceFormat(for: rawInputFormat)
         let mixToMono = rawInputFormat.channelCount > 1 && sourceFormat.channelCount == 1
-        let newConverter = AVAudioConverter(from: sourceFormat, to: Self.targetFormat)
+        let newConverter = AVAudioConverter(from: sourceFormat, to: targetFormat)
         lock.lock()
         // Re-checked under the lock for the render-thread caller: it
         // decided to rebuild from a snapshot that a concurrent stop may
@@ -437,7 +439,7 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     private func handleTap(buffer: AVAudioPCMBuffer, token: UInt64) {
-        let target = Self.targetFormat
+        let target = targetFormat
         // Snapshot the running flag AND the converter trio in one
         // lock acquisition; bail fast if we're not recording so we
         // don't pay conversion cost for nothing. Working off the
