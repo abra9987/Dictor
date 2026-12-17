@@ -147,10 +147,12 @@ extension DictorApp: QuickPanelDelegate {
     }
 
     func quickPanelDidSelectInputDevice(uid: String) {
-        guard !isRecording, !isBusy, !isTerminating else { return }
+        guard !isTerminating else { return }
         settings.inputDevice = uid
         log("input device selected from quick panel: \(uid.isEmpty ? "system default" : uid)")
-        restartAudioForInputDeviceChange()
+        // Посреди записи вход не трогаем: выбор сохранён, и служба
+        // переключится на него сама, как только освободится (applyLiveSettings).
+        if !isRecording, !isBusy { restartAudioForInputDeviceChange() }
         rebuildMenu()
     }
 

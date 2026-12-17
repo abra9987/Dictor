@@ -33,10 +33,12 @@ Eight links, `handleRelease` in `AppDictation.swift` being the spine:
 1. **`HotkeyListener`** — a `CGEventTap` sees the key go down and up. Only the
    bound key is swallowed; its companion modifier is left to the system, because
    eating Command breaks Cmd+Tab in a way that is very hard to attribute later.
-2. **`AudioCapture`** — an `AVAudioEngine` tap accumulates float samples and
-   converts them to 16 kHz mono. Deliberately **not** `@MainActor`: the tap
-   fires on an audio thread, and main-actor entry would trap under Swift 6
-   strict concurrency.
+2. **`AudioCapture`** — accumulates float samples from the open input and
+   converts them to 16 kHz mono. Deliberately **not** `@MainActor`: buffers
+   arrive on an audio thread, and main-actor entry would trap under Swift 6
+   strict concurrency. `AudioInputOpener` picks the input and opens it off the
+   main thread with a deadline: `AVAudioEngine` for the system default input,
+   a direct `AudioQueue` bound to one device for everything else.
 3. **`TranscriptionWorker`** — an actor holding FluidAudio's `AsrManager` with
    Parakeet Ultra running through CoreML on the Neural Engine. One
    `[Float]` in, one string out; there is no streaming.
@@ -123,6 +125,13 @@ versions back stops being a fallback.
 ## Invariants that cost something to learn
 
 - `AudioCapture` is not `@MainActor` (above).
+- Opening or closing an audio input never runs on the main thread without a
+  deadline. With headphones connected `AVAudioEngine.inputNode` was seen
+  spinning for up to 41 minutes, until they were unplugged, and a fresh engine
+  spun the same way. The engine is never switched to another device
+  (`kAudioOutputUnitProperty_CurrentDevice`): that switch came before every hang.
+- The iPhone microphone is used only when chosen by hand or when the Mac has no
+  other: macOS can make it the default input on its own.
 - `AVAudioConverter`'s input block must return `.noDataNow`, never
   `.endOfStream` — the latter puts the converter in a terminal state and every
   press after the first captures silence.
@@ -241,7 +250,8 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `ControlPanel.swift`, `ControlPanel*.swift` | the window, `DictorControlPanelApp`: `ControlPanel.swift` holds its state and lifecycle; sections (`Sidebar`, `Today`, `Stats`, `History`, `Dictionary`), settings (`Settings` plus a file per tab: `DictationTab`, `TextTab`, `LookTab`, `AppPrivacyTabs`, `ServiceTab`), `Updates`, `Refresh`, `Previews` |
 | `MainWindow.swift`, `SettingsUI.swift`, `SDTheme.swift` | the design system — every control is drawn by hand to match the mockups in both themes. Window pieces: `MainWindowCards`, `MainWindowRows`, `HistoryListViews`, `EnamelAndHintViews`; settings pieces: `SettingsControls`, `SettingsFieldControls`, `SettingsCards` |
 | `HotkeyListener.swift`, `HotkeyRecorder.swift`, `HotkeyChoice.swift` | the event tap and chord handling; recording a new shortcut in the window; the shortcut type and key names |
-| `AudioCapture.swift`, `AudioInputDevices.swift` | recording, conversion, device selection |
+| `AudioCapture.swift`, `AudioInputDevices.swift` | recording, conversion, the list of input devices and the default one |
+| `AudioInputSession.swift`, `AudioInputOpener.swift`, `AudioInputSelfTests.swift` | the two ways to open a microphone (engine, direct `AudioQueue`); the order they are tried in, deadlines, inputs that open late; self-tests with an input that never answers, and `--self-test audio-live` on the real microphone |
 | `PendingDictationRecovery.swift` | the on-disk journal of a recording, so a dictation survives a crash before it became text |
 | `MissingMicrophone.swift` | no input device at all: the failure reason the window shows, no pointless retries, the device-list listener that restarts the service when a microphone appears |
 | `TranscriptionWorker.swift` | the model |

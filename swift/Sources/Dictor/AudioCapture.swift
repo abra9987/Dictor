@@ -6,8 +6,10 @@ import DictorObjCSupport
 
 // MARK: - Audio capture
 //
-// AVAudioEngine tap on the input node, downmix to mono / 16 kHz /
-// Float32 if needed, append to a buffer while recording.
+// Takes buffers from an open input (`AudioInputSession`), downmixes to
+// mono / 16 kHz / Float32 if needed, appends to a buffer while recording.
+// Opening and closing the input lives in `AudioInputOpener`: those calls
+// may never return, so they do not run on the main thread.
 //
 // Deliberately NOT @MainActor. AVAudioEngine's installTap delivers
 // callbacks on an audio worker thread. Under Swift 6 strict
@@ -21,7 +23,7 @@ import DictorObjCSupport
 // `latestLevelSequence`, `recordingGeneration`, the engine-open flag,
 // AND the converter set (`converter`, `converterInputFormat`,
 // `tapInputFormat`, `manuallyMixInputToMono`). The set is normally
-// written on the main thread in startEngine/stopEngine and read in
+// written while an input opens or closes and read in
 // handleTap on AVFoundation's render thread; removeTap(onBus:) does
 // NOT wait for in-flight tap callbacks, so an unlocked read could
 // race stopEngine nil-ing the converter (an unsynchronised ARC
@@ -33,11 +35,10 @@ import DictorObjCSupport
 // *writes* the set is a buffer arriving in a format the converter
 // was not built for — configureConverter(onlyWhileRunning: true)
 // re-checks the running flag under the lock before publishing.
-// `configurationObserver` and `onConfigurationChange` are
-// main-thread-only: the observer is registered with queue: .main so
-// the notification callback runs on the same thread that installs
-// the observer and that clears `onConfigurationChange` at
-// termination.
+// `activeToken` is under the lock too: an input that was given up on may
+// come back to life later, and its buffers must not enter the recording.
+// `input`, `inputFallbackDeviceName` and `onConfigurationChange` are
+// main-thread-only.
 
 /// Runs `body`, reporting an Objective-C exception raised inside it as
 /// a thrown Swift error. AVFoundation still raises for invalid audio
@@ -152,7 +153,19 @@ struct ConverterSetup {
 }
 
 final class AudioCapture: @unchecked Sendable {
-    private var engine = AVAudioEngine()
+    /// Поле объекта, а не `static`: в SDK macOS 15 `AVAudioFormat` ещё не
+    /// Sendable, и общую константу компилятор Xcode 16 не принимает.
+    private let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                             sampleRate: SAMPLE_RATE,
+                                             channels: 1,
+                                             interleaved: false)!
+
+    private let opener: AudioInputOpener
+    /// Открытый сейчас вход. Только главный поток.
+    private var input: OpenedAudioInput?
+    /// Чьи буферы идут в запись. Под `lock`.
+    private var activeToken: UInt64 = 0
+    private var lastToken: UInt64 = 0
     private var converter: AVAudioConverter?
     private var converterInputFormat: AVAudioFormat?
     /// The raw format the tap was last configured for, before any mono
@@ -169,19 +182,18 @@ final class AudioCapture: @unchecked Sendable {
     private var recordingGeneration: UInt64 = 0
     private var recoveryJournal: PendingDictationJournal?
     private var engineStarted = false
-    /// Whether the last open attempt pinned the audio unit to a specific
-    /// device. Main-thread only, like the rest of startEngine.
-    private var lastOpenPinnedInputDevice = false
-    /// Выбранный микрофон существует, но работать не стал: CoreAudio отверг
-    /// закрепление или движок не поднялся с ним, и захват идёт с системного
-    /// входа. Имя устройства — для интерфейса: галочка в меню без этой
+    /// Выбранный микрофон существует, но не открылся, и захват идёт с
+    /// системного входа. Имя устройства — для интерфейса: галочка в меню без этой
     /// строки утверждала бы, что запись идёт с выбранного. nil — захват на
     /// том входе, который просили (или предпочтения нет). Main-thread only,
     /// like the rest of startEngine.
     private(set) var inputFallbackDeviceName: String?
-    private var configurationObserver: NSObjectProtocol?
 
     var onConfigurationChange: (@Sendable () -> Void)?
+
+    init(opener: AudioInputOpener = AudioInputOpener()) {
+        self.opener = opener
+    }
 
     var isRunning: Bool {
         lock.lock(); defer { lock.unlock() }
@@ -201,134 +213,67 @@ final class AudioCapture: @unchecked Sendable {
         return tapInputFormat.map { Int($0.channelCount) }
     }
 
+    /// Открывает вход и ждёт его ограниченное время: CoreAudio может не
+    /// ответить вовсе, и главный поток не должен стоять вместе с ним.
     func startEngine(inputDevicePreference: String = "",
-                                 recordingImmediately: Bool = false,
-                                 recoveryJournal: PendingDictationJournal? = nil,
-                                 preservingRecording: Bool = false) throws {
+                     recordingImmediately: Bool = false,
+                     recoveryJournal: PendingDictationJournal? = nil,
+                     preservingRecording: Bool = false,
+                     avoidEngine: Bool = false) throws {
         if isEngineStarted {
             if recordingImmediately {
                 beginRecording(recoveryJournal: recoveryJournal)
             }
             return
         }
-
-        do {
-            try openEngine(inputDevicePreference: inputDevicePreference,
-                           recordingImmediately: recordingImmediately,
-                           recoveryJournal: recoveryJournal)
-            return
-        } catch {
-            // Pinning the audio unit to one device is the only thing
-            // worth surrendering here: it is what makes CoreAudio refuse
-            // the unit outright (-10868) when the current output device
-            // runs at a different sample rate. Dictating through the
-            // system default microphone beats not dictating at all, and
-            // both the log and the failure detail name what happened.
-            guard lastOpenPinnedInputDevice else {
-                if !preservingRecording { clearStoppedCaptureState() }
-                throw error
-            }
-            log("AudioCapture: chosen input device rejected by CoreAudio (\(singleLineLogDetail(audioStartupErrorDescription(error)))); retrying with the system default input")
+        // Каждое открытие начинается с чистого листа: прежний отказ не должен
+        // пережить успешное открытие или смену настройки.
+        inputFallbackDeviceName = nil
+        // Запись открывается раньше входа, чтобы не потерять первые буферы.
+        if recordingImmediately {
+            beginRecording(recoveryJournal: recoveryJournal)
         }
-
         do {
-            try openEngine(inputDevicePreference: "",
-                           recordingImmediately: recordingImmediately,
-                           recoveryJournal: recoveryJournal)
-            // Захват поднялся, но не с тем входом, который просили, — и об
-            // этом обязан узнать интерфейс, а не только лог: галочка в меню
-            // остаётся у выбранного устройства.
-            inputFallbackDeviceName = audioInputDevice(matching: inputDevicePreference)?.name
-                ?? inputDevicePreference.trimmingCharacters(in: .whitespacesAndNewlines)
+            let opened = try opener.open(preference: inputDevicePreference, avoidEngine: avoidEngine) {
+                [weak self] in self?.makeInputHandlers() ?? (0, .ignoring)
+            }
+            input = opened
+            inputFallbackDeviceName = opened.fallbackDeviceName
+            lock.lock()
+            activeToken = opened.token
+            engineStarted = true
+            lock.unlock()
         } catch {
             if !preservingRecording { clearStoppedCaptureState() }
             throw error
         }
     }
 
-    private func openEngine(inputDevicePreference: String,
-                            recordingImmediately: Bool,
-                            recoveryJournal: PendingDictationJournal?) throws {
-        let input = engine.inputNode
-        lastOpenPinnedInputDevice = applyInputDevicePreference(inputDevicePreference, to: input)
-
-        guard let targetFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: SAMPLE_RATE,
-            channels: 1,
-            interleaved: false
-        ) else { throw NSError(domain: "Dictor", code: -1) }
-
-        // Only the opening guess at what the tap will deliver. The node
-        // is allowed to disagree: switching the input device through the
-        // HAL updates it asynchronously, so right after the switch it can
-        // still report the rate of a completely different device. With a
-        // Bluetooth speaker at 44.1 kHz as the default output and the
-        // built-in mic at 48 kHz, that is exactly what happened — and
-        // handing the stale rate to installTap raised an Objective-C
-        // exception that froze startup outright.
-        let inputFormat = input.outputFormat(forBus: 0)
-        guard audioFormatIsUsable(inputFormat) else {
-            resetEngineInstance()
-            throw audioInputFormatUnusableError(inputFormat)
-        }
-
-        let prepared = configureConverter(rawInputFormat: inputFormat, target: targetFormat)
-        if recordingImmediately {
-            lock.lock()
-            recordingGeneration &+= 1
-            samples.removeAll(keepingCapacity: true)
-            latestLevel = 0
-            latestLevelSequence &+= 1
-            _isRunning = true
-            self.recoveryJournal = recoveryJournal
-            lock.unlock()
-        }
-        let mixLabel = prepared.mixToMono ? " via manual mono mix" : ""
-        log("AudioCapture: input \(inputFormat.sampleRate) Hz \(inputFormat.channelCount)ch\(mixLabel) → \(targetFormat.sampleRate) Hz mono")
-
-        // format: nil, deliberately. An explicit format that differs
-        // from the bus's own raises rather than returns an error, and
-        // nil means "whatever this bus actually produces" — a mismatch
-        // becomes impossible by construction. handleTap reconciles the
-        // converter with the first buffer if the guess above was wrong.
-        //
-        // Capture targetFormat by value into the closure. self is
-        // weak so the engine doesn't keep AudioCapture alive past
-        // its owner. The closure runs on AVFoundation's audio
-        // thread — handleTap is non-isolated and uses NSLock for
-        // any shared-state access.
-        do {
-            try withObjCExceptionsAsErrors {
-                input.installTap(onBus: 0, bufferSize: 512, format: nil) { [weak self] buffer, _ in
-                    self?.handleTap(buffer: buffer, target: targetFormat)
-                }
-                try engine.start()
-            }
-        } catch {
-            // No clearStoppedCaptureState() here — startEngine may still
-            // retry without the device pin, and clearing would finish the
-            // crash-recovery journal of a recording that is about to
-            // carry on. The fresh engine drops the tap with it anyway.
-            input.removeTap(onBus: 0)
-            resetEngineInstance()
-            throw error
-        }
+    /// Приёмник для новой попытки открытия. С этого мига в запись идут
+    /// буферы только от неё.
+    private func makeInputHandlers() -> (token: UInt64, handlers: AudioInputHandlers) {
         lock.lock()
-        engineStarted = true
+        lastToken &+= 1
+        let token = lastToken
+        activeToken = token
         lock.unlock()
-        installConfigurationObserver()
-
-        // Now that the engine is running the node reports the truth.
-        // Reconciling here keeps the rebuild off the audio thread in
-        // the case where the guess above was stale.
-        let settledFormat = input.outputFormat(forBus: 0)
-        if audioFormatIsUsable(settledFormat),
-           !audioFormatsInterchangeable(settledFormat, inputFormat) {
-            log("AudioCapture: input settled at \(settledFormat.sampleRate) Hz \(settledFormat.channelCount)ch after start")
-            configureConverter(rawInputFormat: settledFormat, target: targetFormat)
-        }
-        log("AudioCapture: engine started")
+        return (token, AudioInputHandlers(
+            format: { [weak self] format in
+                guard let self else { return }
+                let setup = configureConverter(rawInputFormat: format, token: token)
+                let mix = setup.mixToMono ? " via manual mono mix" : ""
+                log("AudioCapture: input \(format.sampleRate) Hz \(format.channelCount)ch\(mix) → \(SAMPLE_RATE) Hz mono")
+            },
+            buffer: { [weak self] buffer in
+                self?.handleTap(buffer: buffer, token: token)
+            },
+            routeChanged: { [weak self] in
+                // `onConfigurationChange` снимает владелец на главном потоке.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.input?.token == token else { return }
+                    self.onConfigurationChange?()
+                }
+            }))
     }
 
     /// Builds the converter trio for `rawInputFormat` and publishes it
@@ -336,11 +281,11 @@ final class AudioCapture: @unchecked Sendable {
     /// the locking-discipline note on the class comment).
     @discardableResult
     private func configureConverter(rawInputFormat: AVAudioFormat,
-                                    target: AVAudioFormat,
+                                    token: UInt64,
                                     onlyWhileRunning: Bool = false) -> ConverterSetup {
         let sourceFormat = converterSourceFormat(for: rawInputFormat)
         let mixToMono = rawInputFormat.channelCount > 1 && sourceFormat.channelCount == 1
-        let newConverter = AVAudioConverter(from: sourceFormat, to: target)
+        let newConverter = AVAudioConverter(from: sourceFormat, to: targetFormat)
         lock.lock()
         // Re-checked under the lock for the render-thread caller: it
         // decided to rebuild from a snapshot that a concurrent stop may
@@ -350,7 +295,7 @@ final class AudioCapture: @unchecked Sendable {
         // flight belongs to the recording that was running when the
         // snapshot was taken, and the generation token drops it later if
         // that recording is already over.
-        if !onlyWhileRunning || _isRunning {
+        if token == activeToken, !onlyWhileRunning || _isRunning {
             tapInputFormat = rawInputFormat
             converterInputFormat = sourceFormat
             manuallyMixInputToMono = mixToMono
@@ -374,14 +319,14 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     func stopEngine() {
-        removeConfigurationObserver()
-
-        let wasEngineStarted = isEngineStarted
         clearStoppedCaptureState()
+        closeInput()
+    }
 
-        guard wasEngineStarted else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        resetEngineInstance()
+    private func closeInput() {
+        guard let input else { return }
+        self.input = nil
+        opener.close(input.session)
     }
 
     private func clearStoppedCaptureState() {
@@ -394,9 +339,10 @@ final class AudioCapture: @unchecked Sendable {
         let recoveryJournal = self.recoveryJournal
         self.recoveryJournal = nil
         engineStarted = false
+        activeToken = 0
         // Clear the converter trio under the same lock the render
-        // thread snapshots them with — removeTap below does not wait
-        // for an in-flight tap callback. A callback that already took
+        // thread snapshots them with — closing the input does not wait
+        // for an in-flight callback. A callback that already took
         // its snapshot keeps the old converter alive through its own
         // strong reference, which is safe.
         converter = nil
@@ -405,12 +351,6 @@ final class AudioCapture: @unchecked Sendable {
         manuallyMixInputToMono = false
         lock.unlock()
         recoveryJournal?.finish()
-    }
-
-    private func resetEngineInstance() {
-        engine.stop()
-        engine.reset()
-        engine = AVAudioEngine()
     }
 
     fileprivate func beginRecording(recoveryJournal: PendingDictationJournal? = nil) {
@@ -424,31 +364,6 @@ final class AudioCapture: @unchecked Sendable {
         self.recoveryJournal = recoveryJournal
         lock.unlock()
         previousJournal?.finish()
-    }
-
-    private func installConfigurationObserver() {
-        removeConfigurationObserver()
-        // queue: .main — the notification can be posted from an
-        // AVFoundation worker thread, and `onConfigurationChange` is
-        // an unsynchronised var that the owner clears on the main
-        // thread at termination. Hopping to the main queue makes the
-        // read of the callback and the nil-ing write happen on the
-        // same thread, so a config change racing teardown can never
-        // observe a half-released closure.
-        configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: engine,
-            queue: .main
-        ) { [weak self] _ in
-            self?.onConfigurationChange?()
-        }
-    }
-
-    private func removeConfigurationObserver() {
-        if let configurationObserver {
-            NotificationCenter.default.removeObserver(configurationObserver)
-            self.configurationObserver = nil
-        }
     }
 
     /// Stops recording, flushes its crash-recovery journal, and returns the captured samples.
@@ -499,21 +414,21 @@ final class AudioCapture: @unchecked Sendable {
     /// и журнал восстановления остаются, новые буферы дописываются к ним.
     /// Не поднялся — запись всё равно открыта, страж попробует ещё раз.
     func restartEngineKeepingRecording(inputDevicePreference: String) throws {
-        removeConfigurationObserver()
-        let wasEngineStarted = isEngineStarted
+        // Замолчавший движок второй раз не зовут: он мог «запуститься» и не
+        // отдавать звука. Прямой захват от него не зависит.
+        let engineWentSilent = input?.route == .engine
         lock.lock()
         engineStarted = false
+        activeToken = 0
         converter = nil
         converterInputFormat = nil
         tapInputFormat = nil
         manuallyMixInputToMono = false
         lock.unlock()
-        if wasEngineStarted {
-            engine.inputNode.removeTap(onBus: 0)
-            resetEngineInstance()
-        }
+        closeInput()
         try startEngine(inputDevicePreference: inputDevicePreference,
-                        preservingRecording: true)
+                        preservingRecording: true,
+                        avoidEngine: engineWentSilent)
     }
 
     func latestRecordingLevelSnapshot() -> (level: Float, sequence: UInt64) {
@@ -523,7 +438,8 @@ final class AudioCapture: @unchecked Sendable {
             : (0, latestLevelSequence)
     }
 
-    private func handleTap(buffer: AVAudioPCMBuffer, target: AVAudioFormat) {
+    private func handleTap(buffer: AVAudioPCMBuffer, token: UInt64) {
+        let target = targetFormat
         // Snapshot the running flag AND the converter trio in one
         // lock acquisition; bail fast if we're not recording so we
         // don't pay conversion cost for nothing. Working off the
@@ -532,7 +448,7 @@ final class AudioCapture: @unchecked Sendable {
         // not wait for us, and the local strong reference keeps the
         // converter alive for the rest of this call.
         lock.lock()
-        let running = _isRunning
+        let running = _isRunning && token == activeToken
         let generation = recordingGeneration
         var converter = self.converter
         var monoMixFormat = converterInputFormat
@@ -552,7 +468,7 @@ final class AudioCapture: @unchecked Sendable {
         if !audioFormatsInterchangeable(buffer.format, configuredFormat) {
             log("AudioCapture: tap delivering \(buffer.format.sampleRate) Hz \(buffer.format.channelCount)ch, rebuilding converter")
             let rebuilt = configureConverter(rawInputFormat: buffer.format,
-                                             target: target,
+                                             token: token,
                                              onlyWhileRunning: true)
             converter = rebuilt.converter
             monoMixFormat = rebuilt.monoFormat
@@ -604,7 +520,7 @@ final class AudioCapture: @unchecked Sendable {
         // already have started. The generation token keeps straggler
         // frames out of the next clip.
         lock.lock()
-        if _isRunning && recordingGeneration == generation {
+        if _isRunning && recordingGeneration == generation && token == activeToken {
             samples.append(arr)
             recoveryJournal?.append(arr)
             latestLevel = level
@@ -656,57 +572,6 @@ final class AudioCapture: @unchecked Sendable {
                      to: mono)
         out.frameLength = AVAudioFrameCount(frameCount)
         return out
-    }
-
-    /// Returns whether the engine's audio unit was actually pinned to a
-    /// device. Worth knowing because pinning is the one thing startEngine
-    /// can give up on when CoreAudio refuses to open the unit.
-    @discardableResult
-    private func applyInputDevicePreference(_ preference: String, to input: AVAudioInputNode) -> Bool {
-        // Каждая новая попытка открытия начинается с чистого листа: прежний
-        // отказ не должен пережить успешное закрепление или смену настройки.
-        inputFallbackDeviceName = nil
-        let trimmed = preference.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        guard !isDefaultAggregateAudioInputPreference(trimmed) else { return false }
-
-        guard let device = audioInputDevice(matching: trimmed) else {
-            log("AudioCapture: saved input device unavailable, using system default")
-            return false
-        }
-        // Pinning the shared audio unit to a device makes it refuse to
-        // initialise whenever the current *output* device runs at another
-        // sample rate — a Bluetooth speaker at 44.1 kHz against the
-        // built-in mic at 48 kHz was enough to kill audio startup
-        // outright. Left alone, AVAudioEngine reconciles the two itself.
-        // So when the wanted device is the one CoreAudio would choose
-        // anyway, ask for nothing. If the system default later moves
-        // elsewhere, the route-change observer restarts the engine and
-        // this check no longer matches, so the preference is still
-        // honoured — it just stops being asserted for free.
-        guard device.id != defaultAudioInputDeviceID() else {
-            log("AudioCapture: \(device.name) is already the system default input")
-            return false
-        }
-        guard let unit = input.audioUnit else {
-            log("AudioCapture: input audio unit unavailable, using system default")
-            return false
-        }
-
-        var deviceID = device.id
-        let status = AudioUnitSetProperty(unit,
-                                          kAudioOutputUnitProperty_CurrentDevice,
-                                          kAudioUnitScope_Global,
-                                          0,
-                                          &deviceID,
-                                          UInt32(MemoryLayout<AudioDeviceID>.size))
-        guard status == noErr else {
-            log("AudioCapture: input device switch failed (\(formattedOSStatus(status))), using system default")
-            inputFallbackDeviceName = device.name
-            return false
-        }
-        log("AudioCapture: selected input \(device.name)")
-        return true
     }
 }
 

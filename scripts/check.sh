@@ -208,11 +208,12 @@ DEADCODE
 
 # Сьют самотестов, не достижимый из `--self-test all`, — тот же мёртвый код,
 # только в тестах: написан, но не выполняется никогда. Исключения объявлены
-# поимённо, дописать четвёртое молча не выйдет.
+# поимённо, дописать ещё одно молча не выйдет (audio-live включает микрофон).
 python3 - <<'SUITES'
 import re, sys
 src = open("swift/Sources/Dictor/SelfTests.swift", encoding="utf-8").read()
-excluded = {"all", "clipboard-paste-live", "corrections-cost", "insertion-target-live"}
+excluded = {"all", "clipboard-paste-live", "corrections-cost", "insertion-target-live",
+            "audio-live"}
 body = re.search(r"private static func testAll\(\).*?\n    \}", src, re.S)
 if not body:
     sys.exit("check.sh: не нашёл testAll в SelfTests.swift")
