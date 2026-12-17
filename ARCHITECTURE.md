@@ -37,8 +37,8 @@ Eight links, `handleRelease` in `AppDictation.swift` being the spine:
    converts them to 16 kHz mono. Deliberately **not** `@MainActor`: buffers
    arrive on an audio thread, and main-actor entry would trap under Swift 6
    strict concurrency. `AudioInputOpener` picks the input and opens it off the
-   main thread with a deadline: `AVAudioEngine` for the system default input,
-   a direct `AudioQueue` bound to one device for everything else.
+   main thread with a deadline: a direct `AudioQueue` bound to the device when
+   the microphone is chosen by hand, `AVAudioEngine` for the system default.
 3. **`TranscriptionWorker`** — an actor holding FluidAudio's `AsrManager` with
    Parakeet Ultra running through CoreML on the Neural Engine. One
    `[Float]` in, one string out; there is no streaming.
@@ -130,6 +130,10 @@ versions back stops being a fallback.
   spinning for up to 41 minutes, until they were unplugged, and a fresh engine
   spun the same way. The engine is never switched to another device
   (`kAudioOutputUnitProperty_CurrentDevice`): that switch came before every hang.
+- `AVAudioEngine` stops when headphones are connected or removed, even if its own
+  microphone stays, and does not always report it. `AudioRouteLog` watches the
+  default input instead; audio lost right after a change is reopened after 0.2 s,
+  not 2 s. Never restart on the signal alone: a direct input survives the change.
 - The iPhone microphone is used only when chosen by hand or when the Mac has no
   other: macOS can make it the default input on its own.
 - `AVAudioConverter`'s input block must return `.noDataNow`, never
@@ -239,7 +243,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `CornerCounter.swift` | corner counter (tab, pill, ring) in the screen corner without the Dock: recording time, voice wave and outcome when the draft has nowhere to anchor |
 | `AppLiveText.swift`, `LiveTextRaceTool.swift` | live text: draft passes while the key is held, and the debug race check on the real model |
 | `EarlyTranscription.swift`, `SpeechPause.swift`, `EarlyTranscriptionTool.swift`, `SegmentStitchTool.swift` | trial, off by default: the final pass starts at a pause while the key is still held and is used only if the recording holds no speech after it; the pause rule is a pure function with a noise-relative threshold |
-| `AppCaptureKeeper.swift` | capture keeper: retries the input while the key is held when it fails to open, stays silent or stops mid-recording after a headphone change |
+| `AppCaptureKeeper.swift` | capture keeper: retries the input while the key is held when it fails to open, stays silent or stops mid-recording; quickly after a headphone change |
 | `Feedback.swift` | the "Report a problem or idea" form: problem/idea, text, contact, optional log archive; posts JSON to `FEEDBACK_ENDPOINT`, email stays as the fallback |
 | `server/feedback/feedback.py`, `scripts/deploy-feedback.sh` | the feedback receiver on the personal Hetzner (container `dictor-feedback`, SQLite + archives in `/opt/dictor-feedback/data`); `list` / `show` / `status` read reports |
 | `StallWatchdog.swift` | stall watchdog on its own thread: logs a main-thread stall while it lasts and saves a `sample` of all stacks to ~/Library/Logs/Dictor-stalls (they go into the problem report) |

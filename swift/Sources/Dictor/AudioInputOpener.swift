@@ -27,22 +27,45 @@ struct AudioInputSituation: Sendable {
     /// Движок открывает то, что вход по умолчанию у системы, и только это.
     /// Там iPhone — движок пропускаем.
     var engineOpensDefault = true
+    /// Все подключённые входы.
+    var connected: [AudioInputDevice] = []
 }
 
 /// Порядок попыток. Движок открывает только системный вход и никогда не
 /// переключается на другой: именно переключение его и ломало.
-func audioInputRoutes(_ situation: AudioInputSituation, engineAllowed: Bool) -> [AudioInputRoute] {
+///
+/// Микрофон, выбранный вручную, открывается напрямую, даже когда он же и
+/// системный: движок глохнет при любой смене наушников, а прямой захват
+/// замечает только пропажу своего устройства.
+///
+/// `staying` — с какого микрофона шла запись, когда движок замолчал. Без
+/// выбора вручную она на нём и остаётся, пока он подключён: новый системный
+/// вход, обычно Bluetooth, в этот миг ещё просыпается.
+///
+/// `midRecording` — вход переоткрывается посреди записи: движок тогда
+/// последний, сразу после смены устройств он и отказывает.
+func audioInputRoutes(_ situation: AudioInputSituation, engineAllowed: Bool,
+                      midRecording: Bool = false,
+                      staying: AudioInputDevice? = nil) -> [AudioInputRoute] {
     let systemDefault = situation.systemDefault.map(AudioInputRoute.direct)
     let engine: AudioInputRoute? = engineAllowed && situation.engineOpensDefault ? .engine : nil
-    if let preferred = situation.preferred, preferred.id != situation.systemDefault?.id {
-        return [.direct(preferred), systemDefault, engine].compactMap { $0 }
+    let candidates: [AudioInputRoute?]
+    if let preferred = situation.preferred {
+        candidates = [.direct(preferred), preferred.id == situation.systemDefault?.id ? nil : systemDefault, engine]
+    } else if let staying, staying != situation.systemDefault, situation.connected.contains(staying) {
+        candidates = [.direct(staying), systemDefault, engine]
+    } else {
+        candidates = midRecording ? [systemDefault, engine] : [engine, systemDefault]
     }
-    return [engine, systemDefault].compactMap { $0 }
+    return candidates.compactMap { $0 }
 }
 
 struct OpenedAudioInput: Sendable {
     let session: any AudioInputSession
     let route: AudioInputRoute
+    /// Микрофон, с которого идёт запись; у движка — системный вход на миг
+    /// открытия.
+    let device: AudioInputDevice?
     /// Номер сеанса: по нему `AudioCapture` отличает его буферы от чужих.
     let token: UInt64
     /// Выбранный микрофон не открылся, запись идёт с другого.
@@ -109,6 +132,9 @@ final class AudioInputOpener: @unchecked Sendable {
         /// Сколько ждать движок, прежде чем перейти на прямой захват.
         /// Самое долгое удачное открытие в отчётах (AirPods) — 1,04 с.
         var engineDeadline: TimeInterval = 1.5
+        /// Движок, ответивший хоть и поздно, но за это время, просто долго
+        /// просыпался (2,1 с на холодном запуске). Зависания в отчётах — от 7 с.
+        var engineForgivenWithin: TimeInterval = 4
         /// То же для прямого захвата; обычно он открывается за 0,1–0,3 с.
         var directDeadline: TimeInterval = 1.2
         /// Микрофон iPhone, выбранный вручную, просыпается до 4,5 с: ждёт его
@@ -128,8 +154,9 @@ final class AudioInputOpener: @unchecked Sendable {
     /// Способы, чей вызов ещё не вернулся: второй раз их не зовут, иначе
     /// каждое нажатие занимало бы ещё один поток.
     private var busyRoutes: [AudioInputRoute] = []
-    /// Движок однажды не ответил в срок — до перезапуска его не зовут вовсе:
-    /// прямой захват делает то же без ожидания.
+    /// Движок не ответил в срок — до перезапуска его не зовут: прямой захват
+    /// делает то же без ожидания. Снимается, если движок только опоздал
+    /// (`engineForgivenWithin`).
     private var engineGaveUp = false
     private var lateInput: (input: OpenedAudioInput, preference: String)?
 
@@ -139,6 +166,7 @@ final class AudioInputOpener: @unchecked Sendable {
 
     /// `handlers` выдаёт приёмник и номер для каждой новой попытки.
     func open(preference: String, avoidEngine: Bool = false,
+              midRecording: Bool = false, staying: AudioInputDevice? = nil,
               handlers: @escaping @Sendable () -> (token: UInt64, handlers: AudioInputHandlers)
     ) throws -> OpenedAudioInput {
         if let late = takeLateInput() {
@@ -169,7 +197,8 @@ final class AudioInputOpener: @unchecked Sendable {
             }
             finishOpening()
         } body: { [self] in
-            Result { try openOnWorker(preference: preference, avoidEngine: avoidEngine, handlers: handlers) }
+            Result { try openOnWorker(preference: preference, avoidEngine: avoidEngine,
+                                          midRecording: midRecording, staying: staying, handlers: handlers) }
         }
         guard let result else {
             log("AudioCapture: input did not open within \(Int(environment.totalDeadline * 1000)) ms, not waiting")
@@ -192,13 +221,14 @@ final class AudioInputOpener: @unchecked Sendable {
     }
 
     private func openOnWorker(
-        preference: String, avoidEngine: Bool,
+        preference: String, avoidEngine: Bool, midRecording: Bool, staying: AudioInputDevice?,
         handlers: @Sendable () -> (token: UInt64, handlers: AudioInputHandlers)
     ) throws -> OpenedAudioInput {
         let situation = environment.situation(preference)
         log("AudioCapture: opening, chosen \(situation.preferred?.name ?? "system default"), default \(situation.systemDefault?.name ?? "unknown")")
         var lastError: Error = AudioInputOpenError.noInput
-        for route in audioInputRoutes(situation, engineAllowed: !avoidEngine) {
+        for route in audioInputRoutes(situation, engineAllowed: !avoidEngine,
+                                      midRecording: midRecording, staying: staying) {
             guard claim(route) else {
                 log("AudioCapture: \(route.label) skipped, its last call did not return in time")
                 continue
@@ -220,7 +250,9 @@ final class AudioInputOpener: @unchecked Sendable {
                route != .direct(preferred) {
                 fallback = preferred.name
             }
-            return OpenedAudioInput(session: session, route: route,
+            let device: AudioInputDevice?
+            if case .direct(let opened) = route { device = opened } else { device = situation.systemDefault }
+            return OpenedAudioInput(session: session, route: route, device: device,
                                     token: target.token, fallbackDeviceName: fallback)
         }
         throw lastError
@@ -233,9 +265,14 @@ final class AudioInputOpener: @unchecked Sendable {
         // Застрявший движок крутится минутами — не на высшем приоритете.
         let result = runWithDeadline(deadline, threadName: "Dictor audio \(route == .engine ? "engine" : "direct")",
                                      qualityOfService: route == .engine ? .default : .userInitiated) {
-            (late: Result<Void, Error>) in
-            let milliseconds = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000)
-            log("AudioCapture: stuck call returned after \(milliseconds) ms (\(route.label))")
+            [self] (late: Result<Void, Error>) in
+            let seconds = ProcessInfo.processInfo.systemUptime - startedAt
+            log("AudioCapture: stuck call returned after \(Int(seconds * 1000)) ms (\(route.label))")
+            if route == .engine, seconds < environment.engineForgivenWithin {
+                lock.lock()
+                engineGaveUp = false
+                lock.unlock()
+            }
             if case .success = late { session.close() }
         } body: { [self] in
             let result = Result { try session.open(handlers) }
@@ -317,5 +354,5 @@ func currentAudioInputSituation(preference: String) -> AudioInputSituation {
         log("AudioCapture: the system default input is an iPhone, using \(recording.name)")
     }
     return AudioInputSituation(preferred: preferred, systemDefault: recording,
-                               engineOpensDefault: recording == systemDefault)
+                               engineOpensDefault: recording == systemDefault, connected: devices)
 }

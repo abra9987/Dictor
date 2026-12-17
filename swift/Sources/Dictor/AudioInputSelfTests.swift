@@ -55,14 +55,21 @@ private final class ProbeRig: @unchecked Sendable {
     var inputs: [ProbeInput] { lock.lock(); defer { lock.unlock() }; return created }
     var routes: [String] { inputs.map(\.route.label) }
     private(set) var capture: AudioCapture!
+    private var currentDefault: AudioInputDevice?
+    var systemDefault: AudioInputDevice? {
+        get { lock.lock(); defer { lock.unlock() }; return currentDefault }
+        set { lock.lock(); currentDefault = newValue; lock.unlock() }
+    }
 
     /// `behaviours` — по `route.label`; не названный путь открывается.
     init(preferred: AudioInputDevice?, systemDefault: AudioInputDevice?,
          behaviours: [String: ProbeInput.Behaviour]) {
         self.behaviours = behaviours
+        currentDefault = systemDefault
         var environment = AudioInputOpener.Environment()
-        environment.situation = { _ in
-            AudioInputSituation(preferred: preferred, systemDefault: systemDefault)
+        environment.situation = { [unowned self] _ in
+            AudioInputSituation(preferred: preferred, systemDefault: self.systemDefault,
+                                connected: [Self.builtIn, Self.headset])
         }
         environment.makeSession = { [unowned self] route in
             lock.lock(); defer { lock.unlock() }
@@ -71,6 +78,7 @@ private final class ProbeRig: @unchecked Sendable {
             return input
         }
         environment.engineDeadline = 0.2
+        environment.engineForgivenWithin = 0.5
         environment.directDeadline = 0.2
         environment.continuityDeadline = 5
         environment.totalDeadline = 0.5
@@ -105,6 +113,8 @@ extension DictorSelfTest {
         try testEverythingStuck()
         try testSlowPhoneIsPickedUpLate()
         try testSilentEngineIsReplacedMidRecording()
+        try testHeadphonesArriveMidRecording()
+        try testSlowEngineIsForgiven()
         try testDirectInputBuffers()
     }
 
@@ -116,11 +126,24 @@ extension DictorSelfTest {
                              engineAllowed: engine)
         }
         try expect(routes(nil, mic), equals: [.engine, .direct(mic)], "system default goes through the engine")
-        try expect(routes(mic, mic), equals: [.engine, .direct(mic)], "the chosen mic is the default one")
+        try expect(routes(mic, mic), equals: [.direct(mic), .engine],
+                   "a chosen mic is opened directly even when it is the default: the engine dies with any headphone change")
         try expect(routes(mic, headset), equals: [.direct(mic), .direct(headset), .engine],
                    "a chosen mic that is not the default is opened directly, never by switching the engine")
         try expect(routes(mic, mic, false), equals: [.direct(mic)], "an engine that got stuck is not called again")
         try expect(routes(nil, nil), equals: [.engine], "unknown default still leaves the engine")
+
+        func afterChange(_ preferred: AudioInputDevice?, staying: AudioInputDevice,
+                         connected: [AudioInputDevice], now: AudioInputDevice) -> [AudioInputRoute] {
+            audioInputRoutes(AudioInputSituation(preferred: preferred, systemDefault: now, connected: connected),
+                             engineAllowed: false, staying: staying)
+        }
+        try expect(afterChange(nil, staying: mic, connected: [mic, headset], now: headset),
+                   equals: [.direct(mic), .direct(headset)], "headphones arrived: the recording stays on its mic")
+        try expect(afterChange(nil, staying: headset, connected: [mic], now: mic),
+                   equals: [.direct(mic)], "headphones left: the recording moves to the new default")
+        try expect(afterChange(headset, staying: mic, connected: [mic, headset], now: mic),
+                   equals: [.direct(headset), .direct(mic)], "a mic chosen by hand always comes first")
     }
 
     private static func testPhoneIsNeverTakenUnasked() throws {
@@ -272,6 +295,41 @@ extension DictorSelfTest {
         rig.inputs[1].speak()
         try expect(rig.capture.capturedSampleCount > before, equals: true, "the new one continues the recording")
         rig.capture.stopEngine()
+    }
+
+    /// Системный вход через движок, посреди записи надели наушники.
+    private static func testHeadphonesArriveMidRecording() throws {
+        let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.builtIn, behaviours: [:])
+        try rig.capture.startRecording()
+        rig.inputs[0].speak()
+        rig.systemDefault = ProbeRig.headset
+        try rig.capture.restartEngineKeepingRecording(inputDevicePreference: "")
+        try expect(rig.routes.last, equals: "direct: MacBook Pro Microphone", "the recording stays on its mic")
+        try rig.capture.restartEngineKeepingRecording(inputDevicePreference: "")
+        try expect(rig.routes, equals: ["engine", "direct: MacBook Pro Microphone", "direct: AirPods"],
+                   "that mic went silent too: on to the new default, and never back to the engine")
+        _ = rig.capture.endRecording()
+        rig.capture.stopEngine()
+        try rig.capture.startRecording()
+        try expect(rig.routes.last, equals: "engine", "the next recording opens the new default as usual")
+        rig.capture.stopEngine()
+    }
+
+    /// Движок ответил позже предела, но ответил: он просто долго просыпался.
+    private static func testSlowEngineIsForgiven() throws {
+        for (pause, forgiven) in [(0.0, true), (0.6, false)] {
+            let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.builtIn, behaviours: ["engine": .hangs])
+            try rig.capture.startRecording()
+            Thread.sleep(forTimeInterval: pause)
+            rig.inputs[0].release()
+            try expect(waitUntil { rig.inputs[0].closeCount == 1 }, equals: true, "the late engine closes itself")
+            rig.capture.stopEngine()
+            try rig.capture.startRecording()
+            try expect(rig.routes.filter { $0 == "engine" }.count, equals: forgiven ? 2 : 1,
+                       forgiven ? "a slow engine is used again" : "a hung one is not, even after it returns")
+            rig.inputs.forEach { $0.release() }
+            rig.capture.stopEngine()
+        }
     }
 
     private static func testDirectInputBuffers() throws {

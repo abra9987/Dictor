@@ -31,19 +31,34 @@ enum CaptureKeeperTiming {
     /// но медленного входа хуже ожидания: молчавшие записи в отчёте шли
     /// по 13 секунд, так что две секунды ничего не теряют.
     static let stalledCaptureSeconds: Double = 2.0
-    static let pollSeconds: Double = 0.25
+    /// Звук шёл и пропал сразу после смены наушников: это не медленный
+    /// микрофон, а остановившийся движок, и каждая секунда ожидания —
+    /// потерянные слова. Буферы приходят каждые 10–20 мс.
+    static let stalledAfterRouteChangeSeconds: Double = 0.2
+    /// Сколько после смены устройства верить, что звук пропал из-за неё:
+    /// AirPods отключаются примерно через секунду после смены входа.
+    static let routeChangeRelevantSeconds: Double = 5
+    static let pollSeconds: Double = 0.1
     static var maxRestarts: Int { failedStartDelays.count }
 }
 
 /// Чистое решение стража; живое железо для проверки не нужно.
 /// `secondsWithoutNewAudio` считается от последнего прироста звука или от
-/// последней попытки запуска — что позже.
+/// последней попытки запуска — что позже. `lostAfterRouteChange` — звук шёл, и
+/// только что сменились устройства; ускоряет лишь первый перезапуск, чтобы
+/// не дёргать Bluetooth-микрофон, который ещё просыпается.
 func captureKeeperAction(engineStarted: Bool,
                          secondsWithoutNewAudio: Double,
-                         restartsUsed: Int) -> CaptureKeeperAction {
-    let threshold = engineStarted
-        ? CaptureKeeperTiming.stalledCaptureSeconds
-        : CaptureKeeperTiming.failedStartDelays[min(restartsUsed, CaptureKeeperTiming.maxRestarts - 1)]
+                         restartsUsed: Int,
+                         lostAfterRouteChange: Bool = false) -> CaptureKeeperAction {
+    let threshold: Double
+    if !engineStarted {
+        threshold = CaptureKeeperTiming.failedStartDelays[min(restartsUsed, CaptureKeeperTiming.maxRestarts - 1)]
+    } else if lostAfterRouteChange, restartsUsed == 0 {
+        threshold = CaptureKeeperTiming.stalledAfterRouteChangeSeconds
+    } else {
+        threshold = CaptureKeeperTiming.stalledCaptureSeconds
+    }
     guard secondsWithoutNewAudio >= threshold else { return .wait }
     return restartsUsed < CaptureKeeperTiming.maxRestarts ? .restart : .giveUp
 }
@@ -54,8 +69,10 @@ extension DictorApp {
     /// запись, которой нет.
     func startCaptureKeeper(owesStartCue: Bool) {
         stopCaptureKeeper()
+        inputRouteChangedAt = nil
         captureKeeperTask = Task { @MainActor [weak self] in
             var lastProgressAt = ProcessInfo.processInfo.systemUptime
+            var lastAudioAt = lastProgressAt
             var lastCount = 0
             var restartsUsed = 0
             var owesStartCue = owesStartCue
@@ -64,7 +81,7 @@ extension DictorApp {
                 try? await Task.sleep(nanoseconds: UInt64(CaptureKeeperTiming.pollSeconds * 1_000_000_000))
                 guard let self, !Task.isCancelled, self.isRecording, !self.isTerminating else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                // Страж просыпается каждые 0,25 с на главном потоке; проспал
+                // Страж просыпается каждые 0,1 с на главном потоке; проспал
                 // заметно дольше — главный был занят, и лог скажет чем.
                 let tickGap = now - lastTickAt
                 lastTickAt = now
@@ -73,6 +90,8 @@ extension DictorApp {
                 }
                 let count = self.audio.capturedSampleCount
                 if count > lastCount {
+                    let gapMilliseconds = Int((now - lastAudioAt) * 1000)
+                    lastAudioAt = now
                     lastCount = count
                     lastProgressAt = now
                     self.recordingInputPending = false
@@ -81,15 +100,19 @@ extension DictorApp {
                         if self.settings.playFeedbackSounds { Sounds.playStart() }
                     }
                     if restartsUsed > 0 {
-                        log("capture keeper: audio flowing after \(restartsUsed) restart(s)")
+                        log("capture keeper: audio flowing after \(restartsUsed) restart(s), \(gapMilliseconds) ms without audio")
                         restartsUsed = 0
                     }
                     continue
                 }
                 let engineStarted = self.audio.isEngineStarted
+                let lostAfterRouteChange = lastCount > 0 && self.inputRouteChangedAt.map {
+                    now - $0 < CaptureKeeperTiming.routeChangeRelevantSeconds
+                } == true
                 switch captureKeeperAction(engineStarted: engineStarted,
                                            secondsWithoutNewAudio: now - lastProgressAt,
-                                           restartsUsed: restartsUsed) {
+                                           restartsUsed: restartsUsed,
+                                           lostAfterRouteChange: lostAfterRouteChange) {
                 case .wait:
                     continue
                 case .giveUp:
@@ -105,7 +128,7 @@ extension DictorApp {
                     let state = !engineStarted ? "input not open"
                         : lastCount == 0 ? "input started but delivers no audio"
                         : "audio stopped mid-recording"
-                    log("capture keeper: \(state), restarting (\(restartsUsed)/\(CaptureKeeperTiming.maxRestarts))")
+                    log("capture keeper: \(state), restarting (\(restartsUsed)/\(CaptureKeeperTiming.maxRestarts)), \(Int((now - lastAudioAt) * 1000)) ms without audio")
                     self.restartCaptureDuringRecording()
                     lastProgressAt = ProcessInfo.processInfo.systemUptime
                     lastCount = self.audio.capturedSampleCount
@@ -152,9 +175,21 @@ extension DictorApp {
 extension DictorSelfTest {
     /// Входит в набор audio-route: то же решение «повторять ли запуск входа».
     static func testCaptureKeeperDecision() throws {
-        func action(_ started: Bool, _ quiet: Double, _ used: Int) -> CaptureKeeperAction {
-            captureKeeperAction(engineStarted: started, secondsWithoutNewAudio: quiet, restartsUsed: used)
+        func action(_ started: Bool, _ quiet: Double, _ used: Int,
+                    routeChanged: Bool = false) -> CaptureKeeperAction {
+            captureKeeperAction(engineStarted: started, secondsWithoutNewAudio: quiet, restartsUsed: used,
+                                lostAfterRouteChange: routeChanged)
         }
+        try expect(action(true, 0.1, 0, routeChanged: true), equals: .wait,
+                   "headphones changed but audio still flows: nothing is touched")
+        try expect(action(true, 0.2, 0, routeChanged: true), equals: .restart,
+                   "audio lost right after a headphone change is reopened at once")
+        try expect(action(true, 1.5, 1, routeChanged: true), equals: .wait,
+                   "only the first restart is quick: the new input may still be waking up")
+        try expect(action(false, 0.25, 0, routeChanged: true), equals: .wait,
+                   "an input that failed to open keeps its pause")
+        try expect(action(true, 10, 4, routeChanged: true), equals: .giveUp,
+                   "a burst of changes does not add restarts")
         try expect(action(true, 1.5, 0), equals: .wait,
                    "a slow Bluetooth microphone gets 2 s before a restart")
         try expect(action(true, 2.0, 0), equals: .restart,

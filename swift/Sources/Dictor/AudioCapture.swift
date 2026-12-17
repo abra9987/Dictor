@@ -219,7 +219,8 @@ final class AudioCapture: @unchecked Sendable {
                      recordingImmediately: Bool = false,
                      recoveryJournal: PendingDictationJournal? = nil,
                      preservingRecording: Bool = false,
-                     avoidEngine: Bool = false) throws {
+                     avoidEngine: Bool = false,
+                     staying: AudioInputDevice? = nil) throws {
         if isEngineStarted {
             if recordingImmediately {
                 beginRecording(recoveryJournal: recoveryJournal)
@@ -234,7 +235,8 @@ final class AudioCapture: @unchecked Sendable {
             beginRecording(recoveryJournal: recoveryJournal)
         }
         do {
-            let opened = try opener.open(preference: inputDevicePreference, avoidEngine: avoidEngine) {
+            let opened = try opener.open(preference: inputDevicePreference, avoidEngine: avoidEngine,
+                                         midRecording: preservingRecording, staying: staying) {
                 [weak self] in self?.makeInputHandlers() ?? (0, .ignoring)
             }
             input = opened
@@ -417,6 +419,7 @@ final class AudioCapture: @unchecked Sendable {
         // Замолчавший движок второй раз не зовут: он мог «запуститься» и не
         // отдавать звука. Прямой захват от него не зависит.
         let engineWentSilent = input?.route == .engine
+        let staying = engineWentSilent ? input?.device : nil
         lock.lock()
         engineStarted = false
         activeToken = 0
@@ -428,7 +431,8 @@ final class AudioCapture: @unchecked Sendable {
         closeInput()
         try startEngine(inputDevicePreference: inputDevicePreference,
                         preservingRecording: true,
-                        avoidEngine: engineWentSilent)
+                        avoidEngine: engineWentSilent,
+                        staying: staying)
     }
 
     func latestRecordingLevelSnapshot() -> (level: Float, sequence: UInt64) {

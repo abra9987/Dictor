@@ -23,6 +23,9 @@ final class AudioRouteLog: @unchecked Sendable {
     }
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
+    /// Система сменила вход по умолчанию. Зовётся с очереди журнала.
+    var onDefaultInputChange: (@Sendable () -> Void)?
+
     func start() {
         queue.sync {
             guard listeners.isEmpty else { return }
@@ -31,11 +34,14 @@ final class AudioRouteLog: @unchecked Sendable {
                 (kAudioHardwarePropertyDefaultOutputDevice, "default output"),
                 (kAudioHardwarePropertyDevices, "device list"),
             ]
+            let onDefaultInputChange = onDefaultInputChange
             for (selector, name) in selectors {
                 var address = AudioObjectPropertyAddress(mSelector: selector,
                                                          mScope: kAudioObjectPropertyScopeGlobal,
                                                          mElement: kAudioObjectPropertyElementMain)
                 let block: AudioObjectPropertyListenerBlock = { _, _ in
+                    // Раньше снимка: при переключении Bluetooth он медленный.
+                    if selector == kAudioHardwarePropertyDefaultInputDevice { onDefaultInputChange?() }
                     log("audio route: \(name) changed; \(AudioRouteLog.snapshot())")
                 }
                 let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject),
