@@ -21,7 +21,7 @@ Dictor is designed for local dictation.
 Dictor uses the network only to download the speech model — the files come
 from `huggingface.co`, where FluidAudio hosts them — and to ask the update
 channel at `https://dictor.raulgumerov.com` for the latest version number, at
-most once every six hours. Turn the update check off in Settings → General and
+most once every six hours. Turn the update check off in Settings → Fine-tuning → App and
 the app stops going online on its own, with one exception: if the cached model
 files ever fail their integrity check, the model is re-downloaded from
 `huggingface.co` regardless of that switch.
@@ -90,7 +90,7 @@ Send there.
 
 ## Sharing your dictionary
 
-"Share the dictionary" (Settings → Text) writes your own corrections — what the
+"Share the dictionary" (Settings → Fine-tuning → Dictionary file) writes your own corrections — what the
 model hears and what the text should say — into one file, the same file Export
 produces, and opens a new message in your mail app with it attached and the
 recipient filled in. The built-in sets are not included, and the file holds no
@@ -110,7 +110,7 @@ written to the log, and not sent anywhere. Password fields are not read, and
 neither are most terminal apps — what stands before the cursor there is a
 prompt, not a sentence. The exception is Apple's Terminal, where the cursor
 sits in the input line of the program you type into. Switch smart insertion
-off in Settings → Text and the app stops reading the field altogether.
+off in Settings → Fine-tuning → Text and the app stops reading the field altogether.
 
 Claude for Mac, like other apps built on Electron, does not describe its text
 fields to the system unless asked. When you dictate into it, the app asks it
