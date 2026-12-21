@@ -140,12 +140,6 @@ extension DictorApp: QuickPanelDelegate {
         rebuildMenu()
     }
 
-    func quickPanelDidSelectLanguage(_ language: DictationLanguage) {
-        settings.dictationLanguage = language
-        log("dictation language selected from quick panel: \(language.rawValue)")
-        rebuildMenu()
-    }
-
     func quickPanelDidSelectInputDevice(uid: String) {
         guard !isTerminating else { return }
         settings.inputDevice = uid

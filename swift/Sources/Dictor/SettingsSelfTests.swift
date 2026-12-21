@@ -265,14 +265,27 @@ extension DictorSelfTest {
                            "the share button has no receiver for its action")
             }
 
-            // Порядок и подписи полного списка языков: каждый язык модели
-            // достижим из попапа ровно один раз — новый case в enum не может
-            // молча выпасть из окна.
-            let order = dictationLanguageMenuOrder()
-            try expect(Set(order).count == order.count
-                        && Set(order) == Set(DictationLanguage.allCases),
-                       equals: true,
-                       "the language popup order must cover every DictationLanguage once")
+            // Каждый язык модели достижим: выбран чипом или стоит в меню
+            // «Добавить язык», и ровно один раз.
+            let chips = LanguageChipsView(selection: .russianEnglish, interfaceLanguage: .russian,
+                                          maxWidth: 330, trailing: true)
+            let addable = chips.addableLanguages(preferred: DictationLanguage([.russian, .german]))
+            let offered = chips.selection.languages + addable.first + addable.rest
+            try expect(offered.count == SpeechLanguage.supported.count
+                        && Set(offered) == Set(SpeechLanguage.supported),
+                       equals: true, "every model language must be reachable exactly once")
+            try expect(addable.first, equals: [.german], "the languages of this Mac come first")
+            var reported: DictationLanguage?
+            chips.onChange = { reported = $0 }
+            chips.select(chips.selection.adding(.polish))
+            try expect(reported?.rawValue, equals: "ru+en+pl", "a new language must reach the settings")
+            // Шаг языков не проскакивает, даже когда разрешения уже выданы и
+            // модель на месте: автопереходы его не трогают.
+            if let flow = OnboardingFlow.makeIfNeeded(force: true) {
+                flow.start()
+                flow.advance(with: flow.currentSnapshot())
+                try expect(flow.step, equals: .languages, "languages come right after the welcome step")
+            }
 
             // Тумблер ездит плавно, но только от руки: клик доводит ручку до
             // места за ~0,18 с, а программная установка (перестройка вкладки)

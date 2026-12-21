@@ -10,10 +10,10 @@ extension DictorSelfTest {
                    "an all-caps abbreviation must not be removed as a filler")
         try expect(abbreviation.removedCount, equals: 0, "no filler was there to remove")
         // В немецком «er» и «um» — слова, в португальском «um» — артикль.
-        let german = FillerWordRemover.apply(to: "Er kommt um acht, äh, uh, nach Hause.", language: .german)
+        let german = FillerWordRemover.apply(to: "Er kommt um acht, äh, uh, nach Hause.", language: DictationLanguage([.german]))
         try expect(german.text, equals: "Er kommt um acht, äh, nach Hause.",
                    "German «er» and «um» are words; a real filler still goes")
-        let portuguese = FillerWordRemover.apply(to: "Tenho um carro novo.", language: .portuguese)
+        let portuguese = FillerWordRemover.apply(to: "Tenho um carro novo.", language: DictationLanguage([.portuguese]))
         try expect(portuguese.text, equals: "Tenho um carro novo.", "Portuguese «um» is an article")
         let autoGerman = FillerWordRemover.apply(
             to: "Er kommt heute um acht Uhr nach Hause und geht dann sofort schlafen.")
@@ -484,27 +484,6 @@ extension DictorSelfTest {
                    equals: MAX_TRANSCRIPT_CORRECTIONS + BuiltInSpellings.count
                        + LatinTermRestorations.count,
                    "the built-in sets must not push out the user's own words")
-
-        // Пилюли алфавита. Окно и узкая панель берут их из одного места —
-        // тест сторожит сам набор: четыре варианта, `.auto` первым (смешанная
-        // речь — это он), значения переживают round-trip через rawValue,
-        // короткая подпись не длиннее полной.
-        for interfaceLanguage in [InterfaceLanguage.russian, .english] {
-            let options = dictationScriptOptions(interfaceLanguage: interfaceLanguage)
-            try expect(options.map(\.language), equals: [.auto, .russianEnglish, .russian, .english],
-                       "the language pills must start with auto, then Russian + English")
-            for option in options {
-                try expect(DictationLanguage(rawValue: option.language.rawValue),
-                           equals: option.language,
-                           "a pill value must parse back into DictationLanguage")
-                try expect(option.title.isEmpty || option.shortTitle.isEmpty, equals: false,
-                           "a pill without a title is a pill nobody can read")
-                try expect(option.shortTitle.count <= option.title.count, equals: true,
-                           "the short title is for the narrow panel: \(option.shortTitle)")
-            }
-            try expect(Set(options.map(\.title)).count, equals: options.count,
-                       "two pills with the same title are indistinguishable")
-        }
     }
 
     /// Сколько стоит вся правка расшифровки. Не сторож, а измеритель: печатает

@@ -40,13 +40,7 @@ enum SpeechModelTextRepair {
                       language: DictationLanguage = .auto) -> String {
         guard text.localizedCaseInsensitiveContains("<unk>") else { return text }
 
-        let repairsLetter: Bool
-        switch language {
-        case .auto, .russian, .russianEnglish:
-            repairsLetter = true
-        default:
-            repairsLetter = false
-        }
+        let repairsLetter = language.isAuto || language.contains(.russian)
 
         // Метка вместо `<unk>`: дальше удобнее работать с массивом символов,
         // где каждая метка — один элемент.
@@ -463,7 +457,7 @@ extension DictorSelfTest {
 
         let removedUnkFrench = SpeechModelTextRepair.apply(
             to: "Bonjour <unk> le monde.",
-            language: .french
+            language: DictationLanguage([.french])
         )
         try expect(
             removedUnkFrench,

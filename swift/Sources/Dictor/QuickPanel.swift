@@ -1,13 +1,12 @@
 import AppKit
 
-// Поповер меню-бара по дизайну 1d/1e: статус + тумблер, язык пилюлями,
+// Поповер меню-бара по дизайну 1d/1e: статус + тумблер, языки строкой,
 // микрофон, «Недавнее» (1/5/10 записей — по настройке, hover-действия),
 // статистика, футер. Открывается левым кликом по глифу.
 
 @MainActor
 protocol QuickPanelDelegate: AnyObject {
     func quickPanelDidToggleEnabled(_ enabled: Bool)
-    func quickPanelDidSelectLanguage(_ language: DictationLanguage)
     func quickPanelDidSelectInputDevice(uid: String)
     func quickPanelDidCopyRecent(text: String)
     func quickPanelDidPasteRecent(text: String)

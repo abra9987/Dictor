@@ -15,7 +15,8 @@ import NaturalLanguage
 // ослышка, и та же запись распознаётся ещё раз с кириллицей. Чех, у которого
 // в системе чешский, ничего этого не заметит.
 //
-// «Русский + английский» — тот же приём, но по прямому выбору человека:
+// Кириллица и английский, выбранные вместе, — тот же приём, но по прямому
+// выбору человека (DictationLanguage.retriesThirdLanguage):
 // языки Mac не важны, и повторяется ответ на любом третьем языке, а не
 // только на славянском («Papa was trī.» вместо русской фразы).
 
@@ -27,9 +28,9 @@ enum ForeignLanguageGuard {
         /// Украинские и белорусские буквы в русском тексте — заменить
         /// русскими.
         var foldsNonRussianCyrillic: Bool
-        /// Человек сам сказал, что других языков, кроме русского и
+        /// Человек сам сказал, что других языков, кроме кириллических и
         /// английского, не будет.
-        var onlyRussianEnglish = false
+        var retriesThirdLanguage = false
 
         static let off = Policy(retriesLatinSlavic: false, foldsNonRussianCyrillic: false)
     }
@@ -39,8 +40,12 @@ enum ForeignLanguageGuard {
 
     static func policy(for language: DictationLanguage,
                        preferredLanguages: [String] = Locale.preferredLanguages) -> Policy {
-        if language == .russianEnglish {
-            return Policy(retriesLatinSlavic: true, foldsNonRussianCyrillic: true, onlyRussianEnglish: true)
+        // В наборе с украинским его буквы — не ослышка.
+        let onlyRussianCyrillic = language.languages.filter(\.isCyrillic) == [.russian]
+        if language.languages.count > 1 {
+            return Policy(retriesLatinSlavic: language.retriesThirdLanguage,
+                          foldsNonRussianCyrillic: onlyRussianCyrillic,
+                          retriesThirdLanguage: language.retriesThirdLanguage)
         }
         let codes = Set(preferredLanguages.map {
             String($0.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "")
@@ -105,7 +110,7 @@ enum ForeignLanguageGuard {
     }
 
     static func needsCyrillicRetry(_ text: String, policy: Policy) -> Bool {
-        if policy.onlyRussianEnglish, isThirdLanguage(text) { return true }
+        if policy.retriesThirdLanguage, isThirdLanguage(text) { return true }
         return policy.retriesLatinSlavic && needsCyrillicRetry(text)
     }
 
@@ -166,10 +171,24 @@ extension DictorSelfTest {
 
         let chosen = ForeignLanguageGuard.policy(for: .russianEnglish, preferredLanguages: ["pl-PL"])
         try expect(chosen, equals: .init(retriesLatinSlavic: true, foldsNonRussianCyrillic: true,
-                                         onlyRussianEnglish: true),
+                                         retriesThirdLanguage: true),
                    "an explicit Russian + English choice outranks the languages of the Mac")
         try expect(DictationLanguage.russianEnglish.fluidLanguage == nil, equals: true,
                    "Russian + English must not forbid either script")
+        // Выбранный язык нельзя ни повторять кириллицей, ни править по буквам.
+        func policy(_ raw: String) -> ForeignLanguageGuard.Policy {
+            ForeignLanguageGuard.policy(for: DictationLanguage(rawValue: raw)!, preferredLanguages: ["ru-RU"])
+        }
+        for text in ["ano", "Nie wiem", "Dobrze, zrobię to jutro.", "Ja, das ist gut"] {
+            for raw in ["ru+pl", "ru+en+pl", "ru+de", "pl", "en+de"] {
+                try expect(ForeignLanguageGuard.needsCyrillicRetry(text, policy: policy(raw)), equals: false,
+                           "\(raw) must keep Latin text: \(text)")
+            }
+        }
+        try expect(policy("ru+uk+en").foldsNonRussianCyrillic, equals: false,
+                   "chosen Ukrainian keeps its letters")
+        try expect(policy("ru+pl").foldsNonRussianCyrillic, equals: true,
+                   "Russian is the only Cyrillic language here")
         // Первые пять придуманы по образцу настоящих ослышек.
         for text in ["Papa was trī.", "Eto wsegda možno.", "Počkej.", "dobre, tak ideme domov",
                      "Ну вот опять. Eto tože nuжno. Так što сделаем šest štuk?",

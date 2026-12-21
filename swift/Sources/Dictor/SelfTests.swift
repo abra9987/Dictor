@@ -182,6 +182,7 @@ enum DictorSelfTest {
         try testSettingsReachability()
         try testSmartInsertion()
         try testBrowserTyping()
+        try testDictationLanguage()
         try testForeignLanguageGuard()
         try testDiagnosticAudioSamples()
     }

@@ -74,7 +74,11 @@ enum FillerWordRemover {
                 }
             }
         } else {
-            code = language.rawValue
+            // Выбраны языки — их слова не трогаем вовсе, без догадок.
+            let realWords = language.languages.reduce(into: Set<String>()) {
+                $0.formUnion(realWordPatterns[$1.rawValue] ?? [])
+            }
+            return fillerPatterns.filter { !realWords.contains($0) }
         }
         guard let code, let realWords = realWordPatterns[code] else { return fillerPatterns }
         return fillerPatterns.filter { !realWords.contains($0) }

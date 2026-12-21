@@ -247,8 +247,7 @@ extension DictorApp {
         }
 
         let speechModelProfile = settings.speechModelProfile
-        let languageSettingText = DICTATION_LANGUAGE_DISPLAY[settings.dictationLanguage]
-            ?? settings.dictationLanguage.rawValue
+        let languageSettingText = settings.dictationLanguage.summary(.english)
 
         let logLines: [String]
         do {

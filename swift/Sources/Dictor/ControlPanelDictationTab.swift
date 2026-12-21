@@ -102,30 +102,18 @@ extension DictorControlPanelApp {
             style: .card
         ))
 
-        // Полный список; в панели меню-бара — четыре частых. Выбор одного
-        // языка ограничивает алфавит вывода: «Кириллица» для английской речи
-        // означает «инглиш по-русски», поэтому такие подписи ведут с алфавита.
-        let languagePopup = NSPopUpButton()
-        for option in dictationLanguageMenuOrder() {
-            if option == dictationLanguageMenuOrder().dropFirst(4).first {
-                languagePopup.menu?.addItem(.separator())
-            }
-            languagePopup.addItem(withTitle: dictationLanguageMenuTitle(
-                option, interfaceLanguage: language))
-            languagePopup.lastItem?.representedObject = option.rawValue
+        let languageChips = LanguageChipsView(selection: settings.dictationLanguage,
+                                              interfaceLanguage: language,
+                                              maxWidth: 330, trailing: true)
+        languageChips.onChange = { [weak self] chosen in
+            self?.settings.dictationLanguage = chosen
+            // Подпись строки говорит, что меняет выбор, — её надо обновить.
+            DispatchQueue.main.async { self?.refresh() }
         }
-        if let index = languagePopup.itemArray.firstIndex(where: {
-            ($0.representedObject as? String) == settings.dictationLanguage.rawValue
-        }) {
-            languagePopup.selectItem(at: index)
-        }
-        languagePopup.target = self
-        languagePopup.action = #selector(selectDictationLanguageFromPanel(_:))
         inputRows.append(SDRowView(
-            title: t("Язык диктовки", "Dictation language"),
-            subtitle: t("«Русский + английский» убирает случайный польский и чешский",
-                        "Russian + English weeds out stray Polish and Czech"),
-            control: SDFieldButton(popup: languagePopup),
+            title: t("Языки диктовки", "Dictation languages"),
+            subtitle: settings.dictationLanguage.effectNote(language),
+            control: languageChips,
             style: .card
         ))
 
@@ -201,11 +189,5 @@ extension DictorControlPanelApp {
 
     @objc private func selectMicrophoneFromPanel(_ sender: NSPopUpButton) {
         settings.inputDevice = (sender.selectedItem?.representedObject as? String) ?? ""
-    }
-
-    @objc private func selectDictationLanguageFromPanel(_ sender: NSPopUpButton) {
-        guard let raw = sender.selectedItem?.representedObject as? String,
-              let chosen = DictationLanguage(rawValue: raw) else { return }
-        settings.dictationLanguage = chosen
     }
 }

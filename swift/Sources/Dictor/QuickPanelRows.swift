@@ -1,37 +1,32 @@
 import AppKit
 
 extension DictorQuickPanel {
+    /// Выбранные языки строкой. Меняют их раз и надолго, поэтому клик ведёт в
+    /// настройки, а не держит здесь ряд пилюль.
     func languageRow() -> NSView {
-        // Макет: подпись 12 graphite шириной 72, пилюли как в настройках.
         let row = NSView()
-        let caption = label(t("Язык", "Language"), size: 12, color: SD.C.graphite)
+        let caption = label(t("Языки", "Languages"), size: 12, color: SD.C.graphite)
+        let value = NSButton(title: state.language.summary(state.interfaceLanguage),
+                             target: self, action: #selector(settingsClicked))
+        value.isBordered = false
+        value.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        value.contentTintColor = SD.C.ink
+        value.lineBreakMode = .byTruncatingTail
+        value.toolTip = t("Изменить в настройках", "Change in settings")
+        value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        // Те же четыре варианта, что в окне, — только подписи короче: панель
-        // узкая, а «Кириллица» целиком в неё не влезает.
-        var options: [(String, DictationLanguage)] =
-            dictationScriptOptions(interfaceLanguage: state.interfaceLanguage)
-                .map { ($0.shortTitle, $0.language) }
-        if !options.contains(where: { $0.1 == state.language }) {
-            options.insert((state.language.rawValue.uppercased(), state.language), at: 0)
-        }
-        let pills = SDPills(options: options.map { .init(title: $0.0, value: $0.1.rawValue) },
-                            selected: state.language.rawValue)
-        pills.onSelect = { [weak self] raw in
-            guard let language = DictationLanguage(rawValue: raw) else { return }
-            self?.quickDelegate?.quickPanelDidSelectLanguage(language)
-        }
-
-        for view in [caption, pills] {
+        for view in [caption, value] {
             view.translatesAutoresizingMaskIntoConstraints = false
             row.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 38),
+            row.heightAnchor.constraint(equalToConstant: 34),
             caption.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
             caption.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             caption.widthAnchor.constraint(equalToConstant: 72),
-            pills.leadingAnchor.constraint(equalTo: caption.trailingAnchor, constant: 10),
-            pills.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            value.leadingAnchor.constraint(equalTo: caption.trailingAnchor, constant: 10),
+            value.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -16),
+            value.centerYAnchor.constraint(equalTo: row.centerYAnchor),
         ])
         return row
     }

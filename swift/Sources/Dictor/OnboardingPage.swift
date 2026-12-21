@@ -1,6 +1,6 @@
 import AppKit
 
-// Онбординг занимает главное окно целиком: слева рейка с четырьмя шагами,
+// Онбординг занимает главное окно целиком: слева рейка с пятью шагами,
 // справа панель активного шага.
 //
 // Почему не как раньше. Плавающая карточка 356×420 пересобиралась целиком
@@ -15,6 +15,7 @@ import AppKit
 @MainActor
 protocol OnboardingPageActions: AnyObject {
     func onboardingStartTapped()
+    func onboardingLanguagesChosen(_ languages: DictationLanguage)
     func onboardingGrantTapped(_ permission: Permission)
     func onboardingSkipTapped()
     func onboardingFinishTapped()
@@ -151,6 +152,7 @@ final class OnboardingPageView: NSView {
     private func railTitle(_ step: OnboardingStep) -> String {
         switch step {
         case .welcome: return t("Знакомство", "Welcome")
+        case .languages: return t("Языки", "Languages")
         case .permissions: return t("Разрешения macOS", "macOS permissions")
         case .model: return t("Модель распознавания", "Speech model")
         case .practice: return t("Первая диктовка", "First dictation")
@@ -163,6 +165,7 @@ final class OnboardingPageView: NSView {
         if state == .done {
             switch step {
             case .welcome: return t("готово", "done")
+            case .languages: return t("выбраны", "chosen")
             case .permissions: return t("все три выданы", "all three granted")
             case .model: return t("загружена", "downloaded")
             case .practice: return t("получилось", "it works")
@@ -171,6 +174,8 @@ final class OnboardingPageView: NSView {
         switch step {
         case .welcome:
             return t("меньше минуты", "under a minute")
+        case .languages:
+            return t("на которых диктуете", "you dictate in")
         case .permissions:
             let missing = Permission.allCases.count - snapshot.granted.count
             if state == .todo || missing == Permission.allCases.count {
@@ -231,6 +236,8 @@ final class OnboardingPageView: NSView {
         switch step {
         case .welcome:
             view = OnboardingWelcomeStepView(language: language, actions: actions)
+        case .languages:
+            view = OnboardingLanguagesStepView(language: language, actions: actions)
         case .permissions:
             view = OnboardingPermissionsStepView(language: language, actions: actions)
         case .model:

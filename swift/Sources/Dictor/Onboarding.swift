@@ -1,15 +1,16 @@
 import AppKit
 
-// Онбординг: четыре шага, которые ведут от «что это» до первой удачной
+// Онбординг: пять шагов, которые ведут от «что это» до первой удачной
 // диктовки. Живёт в главном окне (см. OnboardingPage.swift и
 // OnboardingSteps.swift); здесь — только состояние и правила переходов.
 //
-// 1 приветствие → 2 права macOS (выдаются по очереди) → 3 загрузка модели
-// → 4 «попробуйте прямо здесь». Шаги переключаются сами по реальному
+// 1 приветствие → 2 языки → 3 права macOS (выдаются по очереди) → 4 загрузка
+// модели → 5 «попробуйте прямо здесь». Шаги переключаются сами по реальному
 // состоянию: права выданы → модель готова → первая диктовка попала в историю.
 
 enum OnboardingStep: Int, CaseIterable {
     case welcome
+    case languages
     case permissions
     case model
     case practice
@@ -102,7 +103,7 @@ final class OnboardingFlow {
     /// «выдано», человек не должен через секунду увидеть снова «разрешите».
     func advance(with snapshot: OnboardingSnapshot) {
         switch step {
-        case .welcome:
+        case .welcome, .languages:
             break
         case .permissions:
             if snapshot.granted.count == Permission.allCases.count {
@@ -116,8 +117,15 @@ final class OnboardingFlow {
     }
 
     /// Кнопка «Настроить за минуту» на первом шаге.
-    func start(with snapshot: OnboardingSnapshot) {
+    func start() {
         guard step == .welcome else { return }
+        step = .languages
+    }
+
+    /// «Продолжить» на шаге языков: дальше — первое, чего ещё не хватает.
+    func chooseLanguages(_ languages: DictationLanguage, with snapshot: OnboardingSnapshot) {
+        guard step == .languages else { return }
+        settings.dictationLanguage = languages
         if snapshot.granted.count < Permission.allCases.count {
             step = .permissions
         } else if !snapshot.modelReady {
@@ -169,7 +177,7 @@ func exportOnboardingPreviews(to directory: URL) throws {
 private func previewSnapshot(for step: OnboardingStep) -> OnboardingSnapshot {
     let caps = keycapLabels(for: Settings.shared.configuredHotkey, language: .russian)
     switch step {
-    case .welcome:
+    case .welcome, .languages:
         return OnboardingSnapshot(granted: [], modelReady: false, downloadFraction: nil,
                                   hotkeyCaps: caps, dictatedText: nil, practiceDone: false,
                                   language: .russian)

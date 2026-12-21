@@ -63,7 +63,8 @@ func runTranscribeFileTool(arguments: [String]) async -> Int32 {
         return EXIT_FAILURE
     }
     guard let language = DictationLanguage(rawValue: arguments[0].lowercased()) else {
-        let known = DictationLanguage.allCases.map(\.rawValue).joined(separator: ", ")
+        let known = "auto, " + SpeechLanguage.allCases.map(\.rawValue).joined(separator: ", ")
+            + "; several: ru+en"
         fputs("unknown language «\(arguments[0])»; known: \(known)\n", stderr)
         return EXIT_FAILURE
     }

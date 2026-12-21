@@ -496,7 +496,13 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
 extension DictorControlPanelApp: OnboardingPageActions {
     func onboardingStartTapped() {
         guard let flow = onboardingFlow else { return }
-        flow.start(with: flow.currentSnapshot())
+        flow.start()
+        applyOnboarding()
+    }
+
+    func onboardingLanguagesChosen(_ languages: DictationLanguage) {
+        guard let flow = onboardingFlow else { return }
+        flow.chooseLanguages(languages, with: flow.currentSnapshot())
         applyOnboarding()
     }
 
