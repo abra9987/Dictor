@@ -71,12 +71,12 @@ patterns, quarters and years. Exports to CSV. No targets, no streak-shaming.
 
 ![Dictionary](docs/screenshots/en/dictionary-light.png)
 
-**Settings** — three tabs inside the window (Dictation, Text, General); rarer options fold under "More options" at the bottom of each.
+**Settings** — two tabs: Main with six rows, and Fine-tuning, where everything else sits in collapsed sections.
 
 ![Settings](docs/screenshots/en/settings-light.png)
 
-**The menu-bar panel** — service toggle, language, microphone, recent
-dictations, today's numbers.
+**The menu-bar panel** — service toggle, dictation languages, microphone and
+recent dictations.
 
 ![Menu bar panel](docs/screenshots/en/popover.png)
 

@@ -158,51 +158,6 @@ extension DictorQuickPanel {
         return row
     }
 
-    func statsRow() -> NSView {
-        let row = NSView()
-        // Слова оцениваются по символам (в хранилище только characterCount).
-        let words = approximateWordCount(characters: state.todayCharacters)
-        let minutes = state.todayAudioSeconds / 60
-        // Экономия ≈ время печати (40 слов/мин) минус время речи.
-        let savedMinutes = max(0, Double(words) / 40 - minutes)
-
-        // Одна тихая строка вместо трёх крупных чисел: панель открывают ради
-        // паузы, алфавита и недавнего, а итог дня — справка на полвзгляда.
-        // Подробности — в «Статистике» окна.
-        let summary: String
-        if words == 0 {
-            summary = t("Сегодня ещё не диктовали", "No dictation yet today")
-        } else if savedMinutes >= 1 {
-            let saved = Int(savedMinutes.rounded())
-            summary = t("Сегодня \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(pluralizeRU(words, "слово", "слова", "слов")), "
-                        + "≈\(saved) мин сэкономлено",
-                        "Today \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(words == 1 ? "word" : "words"), ≈\(saved) min saved")
-        } else {
-            summary = t("Сегодня \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(pluralizeRU(words, "слово", "слова", "слов"))",
-                        "Today \(formattedUsageInteger(words, language: state.interfaceLanguage)) \(words == 1 ? "word" : "words")")
-        }
-        let text = label(summary, size: 12, color: SD.C.graphite)
-        text.lineBreakMode = .byTruncatingTail
-        text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let bars = QuickPanelStatBars(values: state.weekBars)
-
-        for view in [text, bars] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            row.heightAnchor.constraint(equalToConstant: 38),
-            text.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 16),
-            text.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            bars.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 10),
-            bars.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -16),
-            bars.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            bars.widthAnchor.constraint(equalToConstant: 40),
-            bars.heightAnchor.constraint(equalToConstant: 18),
-        ])
-        return row
-    }
-
     func footerRow() -> NSView {
         // Макет: padding 9px 16px, лёгкая подложка (.02 чёрного / .03 белого),
         // «Выйти» — 12/400 graphite.

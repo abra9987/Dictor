@@ -19,7 +19,7 @@ extension DictorApp {
     }
 
     /// Silent update check: failures are recorded in diagnostics but
-    /// never alerted. A manual check lives in the window (Settings → General →
+    /// never alerted. A manual check lives in the window (Settings → Fine-tuning → App →
     /// «Проверить») and records `.manual` itself.
     private func tickUpdateCheck(source: UpdateCheckSource = .automatic) async {
         guard settings.checkForUpdates else { return }

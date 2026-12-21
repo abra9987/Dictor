@@ -46,14 +46,6 @@ func exportQuickPanelPreviews(to directory: URL,
                         createdAt: now.addingTimeInterval([-120, -9000, -17000][index]))
                 },
             historyKeepingEnabled: true,
-            todayCharacters: 7192,
-            todayAudioSeconds: 810,
-            // Бары считаем боевой функцией из сырых символов, как живая
-            // панель: семь завершённых дней плюс сегодняшний, и сегодня —
-            // рекорд. Готовые доли в фикстуре скрывали перекос нормировки,
-            // из-за которого рекордный бар вырастал выше своего блока.
-            weekBars: dictationUsageBarFractions(
-                [2_100, 3_900, 2_800, 5_600, 4_600, 7_000, 3_500, 7_192]),
             interfaceLanguage: language,
             availableUpdateVersion: offered,
             // Своя версия, а не зашитая: на витрине она была вечной 1.1.2.

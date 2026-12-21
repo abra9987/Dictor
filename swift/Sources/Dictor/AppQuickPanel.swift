@@ -99,15 +99,6 @@ extension DictorApp: QuickPanelDelegate {
                                            language: language)
         }
 
-        let calendar = Calendar.current
-        let todayKey = dictationUsageDayKey(for: Date(), calendar: calendar)
-        let today = settings.dailyDictationUsage.first(where: { $0.day == todayKey })
-        let week = lastSevenCompletedDictationUsage(settings.dailyDictationUsage,
-                                                    referenceDate: Date(),
-                                                    calendar: calendar)
-        let weekBars = dictationUsageBarFractions(
-            week.days.map { $0.usage.characterCount } + [today?.characterCount ?? 0])
-
         return QuickPanelState(
             enabled: !isDictationPaused,
             language: settings.dictationLanguage,
@@ -118,9 +109,6 @@ extension DictorApp: QuickPanelDelegate {
             // и настройка управляет именно ею.
             recent: visibleHistory,
             historyKeepingEnabled: settings.recentTranscriptLimit != .off,
-            todayCharacters: today?.characterCount ?? 0,
-            todayAudioSeconds: today?.audioSeconds ?? 0,
-            weekBars: weekBars,
             interfaceLanguage: language
         ,
                                availableUpdateVersion: pendingUpdate?.version,

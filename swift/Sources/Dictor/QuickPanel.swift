@@ -27,9 +27,6 @@ struct QuickPanelState {
     /// История может быть выключена в настройках — тогда пустое «Недавнее»
     /// обязано назвать причину, а не обещать «первая диктовка появится здесь».
     var historyKeepingEnabled: Bool
-    var todayCharacters: Int
-    var todayAudioSeconds: Double
-    var weekBars: [CGFloat]
     var interfaceLanguage: InterfaceLanguage
     /// Версия, которую предлагает канал обновлений, если она есть. Панель —
     /// то, что открывается левым кликом, то есть единственное меню, которое
@@ -190,10 +187,10 @@ final class DictorQuickPanel: NSPanel {
             recentBlock.addArrangedSubview(emptyRecentRow())
         }
         stack.addArrangedSubview(recentBlock)
-        stack.addArrangedSubview(hairline())
-        stack.addArrangedSubview(statsRow())
+        // Итога дня здесь нет: панель открывают ради паузы, микрофона и
+        // недавнего, а счёт слов живёт на «Сегодня» и в «Статистике» окна.
         // Строка версии — только когда есть что ставить. Ручная проверка
-        // живёт в «Общем»: в панели она была пятой кнопкой ради действия,
+        // живёт в «Тонкой настройке»: в панели она была пятой кнопкой ради действия,
         // которое делается раз в месяц, если вообще делается.
         if state.availableUpdateVersion != nil {
             stack.addArrangedSubview(hairline(inset: 0))
