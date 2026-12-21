@@ -102,6 +102,33 @@ extension DictorControlPanelApp {
             style: .card
         ))
 
+        // Полный список; в панели меню-бара — четыре частых. Выбор одного
+        // языка ограничивает алфавит вывода: «Кириллица» для английской речи
+        // означает «инглиш по-русски», поэтому такие подписи ведут с алфавита.
+        let languagePopup = NSPopUpButton()
+        for option in dictationLanguageMenuOrder() {
+            if option == dictationLanguageMenuOrder().dropFirst(4).first {
+                languagePopup.menu?.addItem(.separator())
+            }
+            languagePopup.addItem(withTitle: dictationLanguageMenuTitle(
+                option, interfaceLanguage: language))
+            languagePopup.lastItem?.representedObject = option.rawValue
+        }
+        if let index = languagePopup.itemArray.firstIndex(where: {
+            ($0.representedObject as? String) == settings.dictationLanguage.rawValue
+        }) {
+            languagePopup.selectItem(at: index)
+        }
+        languagePopup.target = self
+        languagePopup.action = #selector(selectDictationLanguageFromPanel(_:))
+        inputRows.append(SDRowView(
+            title: t("Язык диктовки", "Dictation language"),
+            subtitle: t("«Русский + английский» убирает случайный польский и чешский",
+                        "Russian + English weeds out stray Polish and Czech"),
+            control: SDFieldButton(popup: languagePopup),
+            style: .card
+        ))
+
         // Глушение жило только в старом меню («Mute system audio…»).
         let muteToggle = SDToggle()
         muteToggle.isOn = settings.muteWhileRecording
@@ -132,41 +159,8 @@ extension DictorControlPanelApp {
                                               rows: inputRows))
 
         // Редкое — под «Дополнительно» в конце вкладки (SettingsAdvanced.swift).
-        addAdvancedSection(to: root, summary: t("Алфавит, второе сочетание, капсула, свет",
-                                                "Script, second shortcut, capsule, glow")) {
-            // Алфавит — в панели меню-бара три частых, здесь полный список.
-            var scriptRows: [NSView] = []
-            // Полный список языков раньше жил только в меню по правому клику.
-            // Подписи ведут с алфавита: настройка ограничивает алфавит вывода,
-            // и «Кириллица» для английской речи означает «инглиш по-русски».
-            let languagePopup = NSPopUpButton()
-            for option in dictationLanguageMenuOrder() {
-                if option == dictationLanguageMenuOrder().dropFirst(3).first {
-                    languagePopup.menu?.addItem(.separator())
-                }
-                languagePopup.addItem(withTitle: dictationLanguageMenuTitle(
-                    option, interfaceLanguage: language))
-                languagePopup.lastItem?.representedObject = option.rawValue
-            }
-            if let index = languagePopup.itemArray.firstIndex(where: {
-                ($0.representedObject as? String) == settings.dictationLanguage.rawValue
-            }) {
-                languagePopup.selectItem(at: index)
-            }
-            languagePopup.target = self
-            languagePopup.action = #selector(selectDictationLanguageFromPanel(_:))
-            scriptRows.append(SDRowView(
-                title: t("Алфавит вывода", "Output script"),
-                subtitle: t("Авто — смешанная речь. Кириллица — английские слова "
-                            + "запишутся по-русски",
-                            "Auto handles mixed speech. Cyrillic makes English words "
-                            + "come out in Russian letters"),
-                control: SDFieldButton(popup: languagePopup),
-                style: .card
-            ))
-            root.addArrangedSubview(settingsGroup(t("Распознавание", "Recognition"),
-                                                  rows: scriptRows))
-
+        addAdvancedSection(to: root, summary: t("Второе сочетание, капсула, свет",
+                                                "Second shortcut, capsule, glow")) {
             var advancedRows: [NSView] = []
             // Тумблер существовал только как ключ в настройках: выключить
             // альтернативное завершение из интерфейса было нельзя вовсе.

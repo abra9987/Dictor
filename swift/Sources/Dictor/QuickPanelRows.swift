@@ -4,9 +4,9 @@ extension DictorQuickPanel {
     func languageRow() -> NSView {
         // Макет: подпись 12 graphite шириной 72, пилюли как в настройках.
         let row = NSView()
-        let caption = label(t("Алфавит", "Script"), size: 12, color: SD.C.graphite)
+        let caption = label(t("Язык", "Language"), size: 12, color: SD.C.graphite)
 
-        // Те же три варианта, что в окне, — только подписи короче: панель
+        // Те же четыре варианта, что в окне, — только подписи короче: панель
         // узкая, а «Кириллица» целиком в неё не влезает.
         var options: [(String, DictationLanguage)] =
             dictationScriptOptions(interfaceLanguage: state.interfaceLanguage)

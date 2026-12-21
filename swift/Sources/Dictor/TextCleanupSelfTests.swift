@@ -486,13 +486,13 @@ extension DictorSelfTest {
                    "the built-in sets must not push out the user's own words")
 
         // Пилюли алфавита. Окно и узкая панель берут их из одного места —
-        // тест сторожит сам набор: три варианта, `.auto` первым (смешанная
+        // тест сторожит сам набор: четыре варианта, `.auto` первым (смешанная
         // речь — это он), значения переживают round-trip через rawValue,
         // короткая подпись не длиннее полной.
         for interfaceLanguage in [InterfaceLanguage.russian, .english] {
             let options = dictationScriptOptions(interfaceLanguage: interfaceLanguage)
-            try expect(options.map(\.language), equals: [.auto, .russian, .english],
-                       "the script pills must start with auto and offer both scripts")
+            try expect(options.map(\.language), equals: [.auto, .russianEnglish, .russian, .english],
+                       "the language pills must start with auto, then Russian + English")
             for option in options {
                 try expect(DictationLanguage(rawValue: option.language.rawValue),
                            equals: option.language,

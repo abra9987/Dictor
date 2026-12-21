@@ -18,6 +18,9 @@ let PASTE_SUFFIX_DISPLAY: [PasteSuffix: String] = [
 /// lookup.
 enum DictationLanguage: String, CaseIterable {
     case auto
+    /// Декодер свободен, как в `.auto`, а ответ на третьем языке
+    /// распознаётся ещё раз (ForeignLanguageGuard).
+    case russianEnglish = "ru+en"
     case english = "en"
     case spanish = "es"
     case french = "fr"
@@ -41,7 +44,7 @@ enum DictationLanguage: String, CaseIterable {
     /// caller passes no hint and the decoder script filter stays off.
     var fluidLanguage: Language? {
         switch self {
-        case .auto:        return nil
+        case .auto, .russianEnglish: return nil
         case .english:     return .english
         case .spanish:     return .spanish
         case .french:      return .french
@@ -64,7 +67,7 @@ enum DictationLanguage: String, CaseIterable {
     }
 }
 
-/// Три варианта, которые человек видит в окне и в узкой панели.
+/// Четыре варианта, которые человек видит в окне и в узкой панели.
 ///
 /// Настройка называется «язык», а делает «разреши только этот алфавит»:
 /// внутри FluidAudio подсказка языка включает `TokenLanguageFilter`, и токен,
@@ -90,6 +93,9 @@ func dictationScriptOptions(interfaceLanguage: InterfaceLanguage) -> [DictationS
         DictationScriptOption(language: .auto,
                               title: t("Авто", "Auto"),
                               shortTitle: t("Авто", "Auto")),
+        DictationScriptOption(language: .russianEnglish,
+                              title: t("Русский + английский", "Russian + English"),
+                              shortTitle: "RU+EN"),
         DictationScriptOption(language: .russian,
                               title: t("Кириллица", "Cyrillic"),
                               shortTitle: t("Кир.", "Cyr.")),
@@ -103,11 +109,11 @@ func dictationScriptOptions(interfaceLanguage: InterfaceLanguage) -> [DictationS
 let DICTATION_CYRILLIC_LANGUAGES: Set<DictationLanguage> =
     [.russian, .ukrainian, .belarusian, .bulgarian, .serbian]
 
-/// Полный список языков для попапа в окне: три обычных варианта первыми,
+/// Полный список языков для попапа в окне: четыре обычных варианта первыми,
 /// дальше кириллические, затем латинские. Выводится из `allCases`, а не
 /// перечисляется руками — новый язык в enum не сможет молча выпасть.
 func dictationLanguageMenuOrder() -> [DictationLanguage] {
-    let leading: [DictationLanguage] = [.auto, .russian, .english]
+    let leading: [DictationLanguage] = [.auto, .russianEnglish, .russian, .english]
     let cyrillic = DictationLanguage.allCases.filter {
         !leading.contains($0) && DICTATION_CYRILLIC_LANGUAGES.contains($0)
     }
@@ -128,7 +134,9 @@ func dictationLanguageMenuTitle(_ language: DictationLanguage,
     let name: String
     switch language {
     case .auto:
-        return t("Авто — смешанная речь", "Auto — mixed speech")
+        return t("Авто — любой из языков", "Auto — any language")
+    case .russianEnglish:
+        return t("Русский + английский", "Russian + English")
     case .english:    name = t("английский", "English")
     case .spanish:    name = t("испанский", "Spanish")
     case .french:     name = t("французский", "French")
@@ -156,6 +164,7 @@ func dictationLanguageMenuTitle(_ language: DictationLanguage,
 
 let DICTATION_LANGUAGE_DISPLAY: [DictationLanguage: String] = [
     .auto: "Auto-detect",
+    .russianEnglish: "Russian + English",
     .english: "English",
     .spanish: "Spanish",
     .french: "French",

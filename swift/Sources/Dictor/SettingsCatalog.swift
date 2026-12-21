@@ -142,7 +142,7 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
                + "когда читают вкладку про приложение. Дубль в панели меню-бара "
                + "оставлен намеренно — там его меняют в момент диктовки."),
     .init(property: "dictationLanguage",
-          exposure: .settingsRow(tab: "dictation", title: "Алфавит вывода", toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "dictation", title: "Язык диктовки", toggleTest: false),
           why: "Свойство речи, а не приложения; стоит рядом с микрофоном. "
                + "Дублируется пилюлями в панели меню-бара."),
     .init(property: "muteWhileRecording",

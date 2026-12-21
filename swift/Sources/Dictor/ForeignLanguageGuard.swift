@@ -14,6 +14,10 @@ import NaturalLanguage
 // есть русский и нет латинских славянских, чешский ответ — заведомо
 // ослышка, и та же запись распознаётся ещё раз с кириллицей. Чех, у которого
 // в системе чешский, ничего этого не заметит.
+//
+// «Русский + английский» — тот же приём, но по прямому выбору человека:
+// языки Mac не важны, и повторяется ответ на любом третьем языке, а не
+// только на славянском («Papa was trī.» вместо русской фразы).
 
 enum ForeignLanguageGuard {
     struct Policy: Equatable, Sendable {
@@ -23,6 +27,9 @@ enum ForeignLanguageGuard {
         /// Украинские и белорусские буквы в русском тексте — заменить
         /// русскими.
         var foldsNonRussianCyrillic: Bool
+        /// Человек сам сказал, что других языков, кроме русского и
+        /// английского, не будет.
+        var onlyRussianEnglish = false
 
         static let off = Policy(retriesLatinSlavic: false, foldsNonRussianCyrillic: false)
     }
@@ -32,6 +39,9 @@ enum ForeignLanguageGuard {
 
     static func policy(for language: DictationLanguage,
                        preferredLanguages: [String] = Locale.preferredLanguages) -> Policy {
+        if language == .russianEnglish {
+            return Policy(retriesLatinSlavic: true, foldsNonRussianCyrillic: true, onlyRussianEnglish: true)
+        }
         let codes = Set(preferredLanguages.map {
             String($0.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? "")
         })
@@ -94,6 +104,36 @@ enum ForeignLanguageGuard {
         return language != .english && confidence >= slavicConfidenceThreshold
     }
 
+    static func needsCyrillicRetry(_ text: String, policy: Policy) -> Bool {
+        if policy.onlyRussianEnglish, isThirdLanguage(text) { return true }
+        return policy.retriesLatinSlavic && needsCyrillicRetry(text)
+    }
+
+    /// Буквы, с которыми пишут и по-английски: café, naïve.
+    private static let englishLoanLetters = Set("éèêïçñ")
+
+    /// Текст не русский и не английский. Повтор с кириллицей переписывает
+    /// по-русски и английские слова, поэтому нужны твёрдые признаки: одно
+    /// «Škoda» в русской фразе — ещё не чужой язык.
+    static func isThirdLanguage(_ text: String) -> Bool {
+        let words = text.lowercased().split(whereSeparator: { !$0.isLetter })
+        let foreign = words.filter { word in
+            word.unicodeScalars.contains { (0x00C0...0x024F).contains($0.value) }
+                && word.contains { !$0.isASCII && !englishLoanLetters.contains($0)
+                    && !containsCyrillic(String($0)) }
+        }.count
+        guard !containsCyrillic(text) else { return foreign >= 2 }
+        if foreign > 0 { return true }
+        // На одном слове определитель гадает: Merge — «румынский» с 0,84.
+        guard words.count >= 3 else { return false }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first else {
+            return false
+        }
+        return language != .english && confidence >= 0.9
+    }
+
     private static let cyrillicFolding: [Character: Character] = [
         "і": "и", "І": "И", "ї": "и", "Ї": "И", "є": "е", "Є": "Е",
         "ґ": "г", "Ґ": "Г", "ў": "у", "Ў": "У",
@@ -123,6 +163,28 @@ extension DictorSelfTest {
                    equals: .off, "a Mac without Russian is left alone")
         try expect(ForeignLanguageGuard.policy(for: .english, preferredLanguages: ["ru-RU"]),
                    equals: .off, "an explicit Latin choice is left alone")
+
+        let chosen = ForeignLanguageGuard.policy(for: .russianEnglish, preferredLanguages: ["pl-PL"])
+        try expect(chosen, equals: .init(retriesLatinSlavic: true, foldsNonRussianCyrillic: true,
+                                         onlyRussianEnglish: true),
+                   "an explicit Russian + English choice outranks the languages of the Mac")
+        try expect(DictationLanguage.russianEnglish.fluidLanguage == nil, equals: true,
+                   "Russian + English must not forbid either script")
+        // Первые пять придуманы по образцу настоящих ослышек.
+        for text in ["Papa was trī.", "Eto wsegda možno.", "Počkej.", "dobre, tak ideme domov",
+                     "Ну вот опять. Eto tože nuжno. Так što сделаем šest štuk?",
+                     "Ja, das ist gut", "Bueno, vamos a ver", "ano"] {
+            try expect(ForeignLanguageGuard.needsCyrillicRetry(text, policy: chosen), equals: true,
+                       "a third language should be retried: \(text)")
+        }
+        for text in ["Claude Code MCP server", "npm run build", "Push to main", "Merge", "Kokoro",
+                     "Cloudflare Tunnel DNS", "If anything is left.", "Hello, hello, how are you?",
+                     "Café", "Купил Škoda вчера", "Смотри Claude Code и MCP server", ""] {
+            try expect(ForeignLanguageGuard.needsCyrillicRetry(text, policy: chosen), equals: false,
+                       "Russian, English and terms must not be retried: \(text)")
+        }
+        try expect(ForeignLanguageGuard.needsCyrillicRetry("Papa was trī.", policy: russianMac),
+                   equals: false, "auto mode only looks for Slavic output")
 
         for text in ["ano", "Ano.", "Tak jo.", "Nie wiem", "No a co", "Dobře, udělám to.", "Jasně"] {
             try expect(ForeignLanguageGuard.needsCyrillicRetry(text), equals: true,

@@ -350,16 +350,16 @@ actor TranscriptionWorker {
             // запись ещё раз, с кириллицей. Случается редко и стоит один
             // проход модели — десятые доли секунды.
             let policy = ForeignLanguageGuard.policy(for: language)
-            if policy.retriesLatinSlavic, ForeignLanguageGuard.needsCyrillicRetry(text) {
+            if ForeignLanguageGuard.needsCyrillicRetry(text, policy: policy) {
                 var retryState = try TdtDecoderState()
                 let retry = try await asr.transcribe(samples, decoderState: &retryState,
                                                      language: .russian)
                 processingTime += retry.processingTime
                 if ForeignLanguageGuard.containsCyrillic(retry.text) {
-                    log("ASR: Latin-script Slavic output replaced by a Cyrillic retry")
+                    log("ASR: foreign-language output replaced by a Cyrillic retry")
                     text = retry.text
                 } else {
-                    log("ASR: Latin-script Slavic output kept: the Cyrillic retry had no Cyrillic")
+                    log("ASR: foreign-language output kept: the Cyrillic retry had no Cyrillic")
                 }
             }
             if policy.foldsNonRussianCyrillic {

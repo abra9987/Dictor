@@ -42,7 +42,7 @@ enum SpeechModelTextRepair {
 
         let repairsLetter: Bool
         switch language {
-        case .auto, .russian:
+        case .auto, .russian, .russianEnglish:
             repairsLetter = true
         default:
             repairsLetter = false

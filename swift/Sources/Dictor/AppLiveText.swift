@@ -65,9 +65,10 @@ extension DictorApp {
         let text = SpeechModelTextRepair.apply(
             to: raw.trimmingCharacters(in: .whitespacesAndNewlines),
             language: settings.dictationLanguage)
-        // Славянская речь латиницей — тот самый мусор, который чистовик
+        // Чужой язык — тот самый мусор, который чистовик
         // переделывает вторым проходом. Черновик его просто не показывает.
-        guard !text.isEmpty, !ForeignLanguageGuard.needsCyrillicRetry(text) else { return }
+        guard !text.isEmpty, !ForeignLanguageGuard.needsCyrillicRetry(
+            text, policy: ForeignLanguageGuard.policy(for: settings.dictationLanguage)) else { return }
         recordingHUDView?.liveText = text
         ghostText.update(text: text)
     }
