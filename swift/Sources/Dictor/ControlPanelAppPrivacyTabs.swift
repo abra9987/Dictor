@@ -2,9 +2,9 @@ import AppKit
 import ServiceManagement
 
 extension DictorControlPanelApp {
-    // MARK: Вкладка «Общее» (id "app") — про сам продукт, а не про диктовку
+    // MARK: Раздел «Приложение»
 
-    func addAppTabRows(to root: NSStackView) {
+    func addAppRows(to root: NSStackView) {
         // Язык интерфейса включался только через defaults write — английский
         // интерфейс существовал целиком и был недостижим.
         let interfacePills = SDPills(options: [
@@ -16,13 +16,13 @@ extension DictorControlPanelApp {
             self.settings.interfaceLanguage = chosen
             self.refresh(force: true)
         }
-        root.addArrangedSubview(settingsGroup(nil, rows: [SDRowView(
+        let languageRow = SDRowView(
             title: t("Язык интерфейса", "Interface language"),
-            subtitle: t("Языки диктовки от этого не зависят — они в «Диктовке»",
-                        "Dictation languages are separate — they live in Dictation"),
+            subtitle: t("Языки диктовки от этого не зависят — они в «Основном»",
+                        "Dictation languages are separate — they live in Main"),
             control: interfacePills,
             style: .card
-        )]))
+        )
 
         // Две разные вещи, которые носили одну подпись: автозапуск службы и
         // логин-айтем окна (аудит №16). Тумблер службы значил вдобавок третье
@@ -79,9 +79,6 @@ extension DictorControlPanelApp {
             control: loginToggle,
             style: .card
         )
-        root.addArrangedSubview(settingsGroup(t("При входе в систему", "At login"),
-                                              rows: [autostartRow]))
-
         // Выключить автопроверку было можно и раньше — но только через меню по
         // правому клику на иконке в строке меню. Первый же человек со стороны
         // попросил «чтобы проверку обновлений можно было убрать»: настройка,
@@ -103,52 +100,20 @@ extension DictorControlPanelApp {
             control: updatesToggle,
             style: .card
         )
+        root.addArrangedSubview(settingsGroup(nil, rows: [languageRow, dockIconRow()]))
+        root.addArrangedSubview(settingsGroup(t("При входе в систему", "At login"),
+                                              rows: [autostartRow, loginRow]))
         root.addArrangedSubview(settingsGroup(t("Обновления", "Updates"),
                                               rows: [updatesRow, versionRow()]))
-        // Бывшая вкладка «Приватность»: на виду — главный её выбор, хранить
-        // ли тексты; подробности и факты — под «Дополнительно» ниже.
-        root.addArrangedSubview(settingsGroup(t("История", "History"), rows: [historyRow()]))
-
-        // Состояние службы вкладкой не является: переключать там нечего,
-        // поэтому это страница без места в полосе вкладок. Дверь — здесь,
-        // где человек ищет «а где всё остальное».
-        // Кнопка «пожаловаться» живёт рядом с диагностикой: человек, у
-        // которого что-то сломалось, ищет её именно здесь, а не в меню-баре.
-        root.addArrangedSubview(settingsGroup(nil, rows: [SDRowView(
-            title: t("Состояние и диагностика", "Status and diagnostics"),
-            subtitle: t("Разрешения macOS, модель речи, измерения — увидеть и починить",
-                        "macOS permissions, the speech model, measurements — to see and fix"),
-            control: panelButton(t("Открыть…", "Open…"),
-                                 action: #selector(openServiceSectionFromPanel(_:))),
-            style: .card
-        ), SDRowView(
-            title: t("Сообщить о проблеме или идее", "Report a problem or an idea"),
-            subtitle: t("Опишите, что случилось или что улучшить, — по желанию с журналом. "
-                        + "Ничего не уходит без вашего «Отправить»",
-                        "Describe what happened or what to improve, with the log if you like. "
-                        + "Nothing leaves until you press Send"),
-            control: panelButton(t("Написать…", "Write…"),
-                                 action: #selector(reportProblemFromPanel(_:))),
-            style: .card
-        )]))
-
-        addAdvancedSection(to: root, summary: t("Окно при входе, Dock, недавнее, что уходит с Mac",
-                                                "Window at login, Dock, recent list, what leaves the Mac")) {
-            root.addArrangedSubview(settingsGroup(t("Окно Dictor", "Dictor window"),
-                                                  rows: [loginRow, dockIconRow()]))
-            addHistoryDetailRows(to: root)
-            addPrivacyFactsGroup(to: root)
-        }
     }
 
+    // MARK: Раздел «История и приватность» — что хранится и что уходит с Mac
 
-
-    // MARK: Бывшая вкладка «Приватность» — что хранится и что уходит с этого Mac
-    //
-    // Вкладка исчезла: «Хранить историю» стоит на виду во «Общем», остальное
-    // (длина списка в меню-баре, файлы на диске, факты) — под «Дополнительно».
-    // Витрина «Ваш голос не покидает этот Mac» ушла вместе с вкладкой: то же
-    // самое говорит первый факт «Голос и расшифровка», без крупного шрифта.
+    func addHistoryRows(to root: NSStackView) {
+        root.addArrangedSubview(settingsGroup(nil, rows: [historyRow()]))
+        addHistoryDetailRows(to: root)
+        addPrivacyFactsGroup(to: root)
+    }
 
     func historyRow() -> NSView {
         // Раньше здесь стоял один переключатель «Выкл / 1 / 5 / 10» с
@@ -235,8 +200,8 @@ extension DictorControlPanelApp {
         let networkFact = privacyFactRow(
             title: t("Сетевые запросы", "Network requests"),
             subtitle: settings.checkForUpdates
-                ? t("Единственный: проверка обновлений. Отключается строкой «Проверять обновления» выше",
-                    "The only one: the update check. Switched off with Check for updates above")
+                ? t("Единственный: проверка обновлений. Отключается в разделе «Приложение»",
+                    "The only one: the update check. Switched off under App")
                 : t("Автопроверка выключена — приложение само в сеть не ходит",
                     "Automatic checks are off — the app does not go online on its own"),
             value: settings.checkForUpdates

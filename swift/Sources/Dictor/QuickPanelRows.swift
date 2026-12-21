@@ -145,8 +145,8 @@ extension DictorQuickPanel {
         let text = label(state.historyKeepingEnabled
                             ? t("Пока тихо — первая диктовка появится здесь.",
                                 "Quiet so far — your first dictation will show up here.")
-                            : t("История выключена: Настройки → Общее.",
-                                "History is off: Settings → General."),
+                            : t("История выключена: Настройки → Тонкая настройка.",
+                                "History is off: Settings → Fine-tuning."),
                          size: 11.5, color: .secondaryLabelColor)
         text.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(text)

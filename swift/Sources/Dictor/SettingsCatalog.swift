@@ -15,11 +15,11 @@ import AppKit
 // строки `settingsRow` проверяет самотест settings-reachable.
 
 /// Вкладки настроек — один список на таб-бар, реестр и самотесты.
-/// Правило деления: вкладка отвечает на один вопрос человека, а не на один
-/// кусок кода. «Диктовка» — что происходит до текста и как видна запись,
-/// «Текст» — что после,
-/// «Общее» — про сам продукт и то, что он хранит, «Служба» — работает ли
-/// всё это сейчас.
+/// Правило деления — как часто трогают. «Основное» — шесть строк, без которых
+/// диктовку не настроить. «Тонкая настройка» — всё остальное, по свёрнутым
+/// разделам (SETTINGS_FOLDS). Прежние «Диктовка», «Текст» и «Общее» делили по
+/// смыслу, и у каждой был свой хвост «Дополнительно»: редкое лежало в трёх
+/// местах, а на виду оставалось семнадцать строк.
 struct SettingsTab {
     let id: String
     let ru: String
@@ -51,12 +51,11 @@ struct SettingsTab {
 }
 
 let SETTINGS_TABS: [SettingsTab] = [
-    .init(id: "dictation", ru: "Диктовка", en: "Dictation"),
-    .init(id: "text", ru: "Текст", en: "Text"),
-    // id остался «app»: на нём держатся точка обновления и ссылки в коде.
-    // Вкладка вобрала «Приватность» и стала про всё приложение целиком.
-    .init(id: "app", ru: "Общее", en: "General"),
-    // Страница, а не вкладка: строка «Состояние и диагностика» в «Общем»
+    // Идентификаторы прежние: на них держатся точка обновления, внешние
+    // ссылки и память прокрутки.
+    .init(id: "dictation", ru: "Основное", en: "Main"),
+    .init(id: "app", ru: "Тонкая настройка", en: "Fine-tuning"),
+    // Страница, а не вкладка: кнопка «Состояние» в «Основном»
     // ведёт сюда, подвал сайдбара — тоже. Четвёртая вкладка рядом с тремя
     // вкладками настроек обещала настройку, которой там нет.
     .init(id: "service", ru: "Состояние и диагностика", en: "Status and diagnostics",
@@ -66,8 +65,36 @@ let SETTINGS_TABS: [SettingsTab] = [
                          + "Отозванное разрешение зовёт сюда подвалом сайдбара "
                          + "и баннером «текст не вставился», а не точкой на "
                          + "ярлыке: точка приберегается для новости — "
-                         + "доступного обновления во вкладке «Общее».",
-          parentTab: "app"),
+                         + "доступного обновления.",
+          parentTab: "dictation"),
+]
+
+/// Свёрнутый раздел «Тонкой настройки».
+struct SettingsFold {
+    let id: String
+    let ru: String
+    let en: String
+    /// Что внутри: по этой подписи человек находит настройку, не раскрывая.
+    let summaryRu: String
+    let summaryEn: String
+}
+
+let SETTINGS_FOLDS: [SettingsFold] = [
+    .init(id: "look", ru: "Капсула и свет", en: "Capsule and glow",
+          summaryRu: "Размер, место, цвета, живой текст", summaryEn: "Size, place, colors, live text"),
+    .init(id: "text", ru: "Текст", en: "Text",
+          summaryRu: "Пробел в конце, названия, слова-паразиты",
+          summaryEn: "Trailing space, names, filler words"),
+    .init(id: "dictionary", ru: "Файл словаря", en: "Dictionary file",
+          summaryRu: "Синхронизация, импорт и экспорт", summaryEn: "Sync, import and export"),
+    .init(id: "sound", ru: "Звук", en: "Sound",
+          summaryRu: "Сигналы и музыка во время записи", summaryEn: "Cues, and music while recording"),
+    .init(id: "keys", ru: "Второе сочетание", en: "Second shortcut",
+          summaryRu: "Завершить диктовку иначе", summaryEn: "Finish a dictation differently"),
+    .init(id: "app", ru: "Приложение", en: "App",
+          summaryRu: "Язык интерфейса, запуск, обновления", summaryEn: "Interface language, startup, updates"),
+    .init(id: "history", ru: "История и приватность", en: "History and privacy",
+          summaryRu: "Что хранится и что уходит с Mac", summaryEn: "What is kept and what leaves the Mac"),
 ]
 
 enum SettingsExposure {
@@ -77,11 +104,10 @@ enum SettingsExposure {
     /// является тумблером без побочных эффектов, и тест кликает по нему,
     /// сверяя, что значение в Settings действительно перещёлкнулось.
     ///
-    /// `advanced: true` — строка живёт под «Дополнительно» в конце вкладки:
-    /// нужна редко, но удалять её значит делать приложение «деревянным».
-    /// Самотест требует, чтобы свёрнутая вкладка её прятала, а раскрытая —
-    /// показывала.
-    case settingsRow(tab: String, title: String, toggleTest: Bool, advanced: Bool = false)
+    /// `fold` — раздел из SETTINGS_FOLDS, под которым строка свёрнута.
+    /// Самотест требует, чтобы закрытый раздел её прятал, а открытый —
+    /// показывал и давал до неё дотянуться.
+    case settingsRow(tab: String, title: String, toggleTest: Bool, fold: String? = nil)
     /// Показана в другом месте окна — вне вкладок настроек. Самотест вкладок
     /// её не строит; место названо, чтобы читатель знал, куда смотреть.
     case elsewhere(place: String)
@@ -102,7 +128,7 @@ struct SettingsCatalogEntry {
 }
 
 let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
-    // MARK: Вкладка «Диктовка» — всё, что происходит до текста
+    // MARK: Клавиша, языки, микрофон, звук
     .init(property: "hotkeyKeycode",
           exposure: .settingsRow(tab: "dictation", title: "Начать и остановить диктовку",
                                  toggleTest: false),
@@ -118,20 +144,19 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
           exposure: .settingsRow(tab: "dictation", title: "Режим клавиши", toggleTest: false),
           why: "Режим — свойство той же клавиши, что настраивается строкой выше."),
     .init(property: "alternateCompletionEnabled",
-          exposure: .settingsRow(tab: "dictation", title: "Отдельное сочетание для завершения",
-                                 toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Отдельное сочетание для завершения",
+                                 toggleTest: false, fold: "keys"),
           why: "Тумблер второго сочетания; идёт через черновик с валидацией "
-               + "конфликтов, поэтому кликом в тесте не переключается. Под "
-               + "«Дополнительно»: второе сочетание нужно немногим, а на виду "
-               + "оно путало с главным."),
+               + "конфликтов, поэтому кликом в тесте не переключается. Второе "
+               + "сочетание нужно немногим, а на виду оно путало с главным."),
     .init(property: "enterHotkeyKeycode",
-          exposure: .settingsRow(tab: "dictation", title: "Сочетание завершения",
-                                 toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Сочетание завершения",
+                                 toggleTest: false, fold: "keys"),
           why: "Вложенная строка под своим тумблером: выключенное сочетание мертво, "
                + "и показывать его в общем потоке не за чем."),
     .init(property: "enterHotkeyModifiers",
-          exposure: .settingsRow(tab: "dictation", title: "Сочетание завершения",
-                                 toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Сочетание завершения",
+                                 toggleTest: false, fold: "keys"),
           why: "Вторая половина сочетания завершения — одна строка на пару ключей."),
     .init(property: "configuredEnterHotkey",
           exposure: .internalState,
@@ -146,112 +171,111 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
           why: "Свойство речи, а не приложения; стоит рядом с микрофоном. "
                + "Панель меню-бара показывает выбор и ведёт сюда."),
     .init(property: "muteWhileRecording",
-          exposure: .settingsRow(tab: "dictation", title: "Глушить звук во время записи",
-                                 toggleTest: true),
+          exposure: .settingsRow(tab: "app", title: "Глушить звук во время записи",
+                                 toggleTest: true, fold: "sound"),
           why: "Тишина вокруг записи — часть того, чем слушаем."),
     .init(property: "playFeedbackSounds",
-          exposure: .settingsRow(tab: "dictation", title: "Звуки диктовки", toggleTest: true),
+          exposure: .settingsRow(tab: "app", title: "Звуки диктовки", toggleTest: true, fold: "sound"),
           why: "Сигналы начала и конца диктовки — про саму диктовку, не про вид."),
 
-    // MARK: Вкладка «Текст» — в каком виде придёт сказанное
+    // MARK: Текст — в каком виде придёт сказанное
     .init(property: "primaryCompletionBehavior",
-          exposure: .settingsRow(tab: "text", title: "После вставки текста",
+          exposure: .settingsRow(tab: "dictation", title: "После вставки текста",
                                  toggleTest: false),
           why: "Что происходит с текстом после вставки — вопрос про результат, "
                + "а не про начало диктовки."),
     .init(property: "enterDelayMilliseconds",
-          exposure: .settingsRow(tab: "text", title: "Задержка перед Enter",
-                                 toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Задержка перед Enter",
+                                 toggleTest: false, fold: "text"),
           why: "Пара к «После вставки»: приглушена и не принимает нажатий, пока "
                + "Enter не выбран, и подписью объясняет своё условие."),
     .init(property: "pasteSuffix",
-          exposure: .settingsRow(tab: "text", title: "После текста добавлять",
-                                 toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "После текста добавлять",
+                                 toggleTest: false, fold: "text"),
           why: "Хвост вставки — последний штрих того же результата."),
     .init(property: "smartInsertionEnabled",
-          exposure: .settingsRow(tab: "text", title: "Умная вставка", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Умная вставка", toggleTest: true, fold: "text"),
           why: "Подгонка текста под место вставки стоит рядом с хвостом: пробел "
                + "перед текстом — зеркало пробела после него."),
     .init(property: "removeFillerWords",
-          exposure: .settingsRow(tab: "text", title: "Убирать слова-паразиты",
-                                 toggleTest: true),
+          exposure: .settingsRow(tab: "app", title: "Убирать слова-паразиты",
+                                 toggleTest: true, fold: "text"),
           why: "Правка речи после распознавания — тоже вид текста."),
     .init(property: "builtInSpellingsEnabled",
-          exposure: .settingsRow(tab: "text", title: "Написание названий", toggleTest: true),
+          exposure: .settingsRow(tab: "app", title: "Написание названий", toggleTest: true, fold: "text"),
           why: "Встроенный набор правок. Карточка-дубль в разделе «Словарь» снята: "
                + "два места для одной настройки расходятся сначала подписью, "
                + "потом поведением."),
     .init(property: "latinTermRestorationsEnabled",
-          exposure: .settingsRow(tab: "text", title: "Названия латиницей", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Названия латиницей", toggleTest: true, fold: "text"),
           why: "Второй встроенный набор — рядом с первым, тоже без дубля."),
     .init(property: "phoneticTermMatchingEnabled",
           exposure: .internalState,
           why: "Правило ещё доводится и людям не показано: тумблер появится "
                + "вместе с ним, а до тех пор оно включается только ключом."),
     .init(property: "transcriptCorrectionsSyncFile",
-          exposure: .settingsRow(tab: "text", title: "Синхронизация файлом",
-                                 toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Синхронизация файлом",
+                                 toggleTest: false, fold: "dictionary"),
           why: "Файл синхронизации — свойство своего словаря, стоит рядом с ним."),
 
-    // MARK: Бывшая вкладка «Вид» — теперь «Диктовка»: выбор индикатора и цвет на виду,
-    // подробности капсулы и света — под «Дополнительно»
+    // MARK: Как видна запись: выбор — в «Основном», подробности — в разделе «Капсула и свет»
     .init(property: "showRecordingWaveform",
-          exposure: .settingsRow(tab: "dictation", title: "Показывать капсулу", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Показывать капсулу", toggleTest: true, fold: "look"),
           why: "Первая строка группы «Капсула записи»: остальные настраивают то, "
                + "что она показывает."),
     .init(property: "recordingHUDSize",
-          exposure: .settingsRow(tab: "dictation", title: "Размер", toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Размер", toggleTest: false, fold: "look"),
           why: "Размер капсулы стоит под её же превью — главный шов старой "
                + "раскладки (тумблер во «Внешнем виде», размер в «Продвинутых») закрыт."),
     .init(property: "recordingHUDPlacement",
-          exposure: .settingsRow(tab: "dictation", title: "Положение", toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Положение", toggleTest: false, fold: "look"),
           why: "Положение капсулы — соседняя строка к размеру, в той же группе."),
     .init(property: "recordingHUDBackgroundStyle",
-          exposure: .settingsRow(tab: "dictation", title: "Фон", toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Фон", toggleTest: false, fold: "look"),
           why: "Вид капсулы записи, в одной группе с её размером и положением."),
     .init(property: "recordingHUDRecordingColor",
-          exposure: .settingsRow(tab: "dictation", title: "Цвет волны", toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Цвет волны", toggleTest: false, fold: "look"),
           why: "Один цвет для записи и бренда — рядом с фоном."),
     .init(property: "liveTextEnabled",
-          exposure: .settingsRow(tab: "dictation", title: "Живой текст", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Живой текст", toggleTest: true, fold: "look"),
           why: "Живой текст показывает капсула записи — строка в её группе. Владелец "
                + "просил выбор и из меню: там же пункт с галочкой по правому клику."),
     .init(property: "edgeGlowEnabled",
-          exposure: .settingsRow(tab: "dictation", title: "Свет по краям экрана", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Свет по краям экрана", toggleTest: true, fold: "look"),
           why: "Второй индикатор записи, независимый от капсулы: своя группа сразу "
                + "под капсулой, чтобы были видны все сочетания — капсула, свет, оба."),
     .init(property: "edgeGlowPalette",
-          exposure: .settingsRow(tab: "dictation", title: "Цвет света", toggleTest: false),
+          exposure: .settingsRow(tab: "app", title: "Цвет света", toggleTest: false, fold: "look"),
           why: "Цвет света — соседняя строка к его тумблеру, в той же группе."),
     .init(property: "recordingIndicatorMode",
           exposure: .settingsRow(tab: "dictation", title: "Как показывать запись", toggleTest: false),
           why: "Готовые сочетания капсулы, света и текста у курсора в один клик — первая "
                + "строка вкладки: тумблеры ниже остаются для тонкой настройки."),
     .init(property: "ghostTextEnabled",
-          exposure: .settingsRow(tab: "dictation", title: "Текст у курсора", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Текст у курсора", toggleTest: true, fold: "look"),
           why: "Черновик у курсора — пара к свету вместо капсулы: строка в группе света."),
     .init(property: "cornerCounterStyle",
-          exposure: .settingsRow(tab: "dictation", title: "Счётчик в углу", toggleTest: false, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Счётчик в углу", toggleTest: false, fold: "look"),
           why: "Счётчик живёт только вместе со светом — строка в группе света."),
     .init(property: "floatingCapsuleEnabled",
-          exposure: .settingsRow(tab: "dictation", title: "Постоянная капсула", toggleTest: true, advanced: true),
+          exposure: .settingsRow(tab: "app", title: "Постоянная капсула", toggleTest: true, fold: "look"),
           why: "Своя группа, а не соседняя строка: из настроек капсулы записи на "
                + "постоянную действует только размер, и соседство в карточке обещало "
                + "бы все."),
     .init(property: "showInDock",
-          exposure: .settingsRow(tab: "app", title: "Значок в Dock", toggleTest: true, advanced: true),
-          why: "Значок принадлежит самому приложению, а не записи: место во «Общем», "
-               + "рядом с запуском при входе."),
+          exposure: .settingsRow(tab: "app", title: "Значок в Dock", toggleTest: true, fold: "app"),
+          why: "Значок принадлежит самому приложению, а не записи: место рядом "
+               + "с запуском при входе."),
     .init(property: "recordingHUDTranscribingColor",
           exposure: .internalState,
           why: "Цвет фазы распознавания; контрола нет — фаза длится доли "
                + "секунды, и отдельный свотч для неё дороже пользы. Ключ "
                + "читается капсулой записи, строка «Цвет волны» об этом говорит."),
 
-    // MARK: Бывшая вкладка «Приватность» — теперь «Общее» (подробности под «Дополнительно»)
+    // MARK: История и приватность
     .init(property: "recentTranscriptLimit",
           exposure: .settingsRow(tab: "app", title: "Хранить историю диктовок",
-                                 toggleTest: true),
+                                 toggleTest: true, fold: "history"),
           why: "Хранение текстов — решение о приватности; вторая строка "
                + "(«Недавнее в панели меню-бара») управляет той же настройкой."),
     .init(property: "preferredRecentTranscriptLimit",
@@ -259,22 +283,22 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
           why: "Память последнего ненулевого лимита: выключение и включение "
                + "истории возвращает прежнюю длину списка."),
 
-    // MARK: Вкладка «Общее» (id "app") — про сам продукт
+    // MARK: Приложение
     .init(property: "interfaceLanguage",
-          exposure: .settingsRow(tab: "app", title: "Язык интерфейса", toggleTest: false),
+          exposure: .settingsRow(tab: "app", title: "Язык интерфейса", toggleTest: false, fold: "app"),
           why: "Свойство продукта, а не диктовки: ищут рядом с версией и обновлениями."),
     .init(property: "agentEnabled",
           exposure: .settingsRow(tab: "app", title: "Запускать диктовку в фоне",
-                                 toggleTest: false),
+                                 toggleTest: false, fold: "app"),
           why: "Только автозапуск. Раньше тот же ключ значил ещё и «включена "
                + "сейчас» — состояние уехало в панель меню-бара (пауза) и в "
                + "подвал сайдбара. Кликом в тесте не дёргаем: тумблер "
                + "устанавливает и снимает службу."),
     .init(property: "checkForUpdates",
           exposure: .settingsRow(tab: "app", title: "Проверять обновления",
-                                 toggleTest: true),
+                                 toggleTest: true, fold: "app"),
           why: "Единственный сетевой запрос живёт одной строкой; факт «Сетевые "
-               + "запросы» под «Дополнительно» той же вкладки ссылается сюда."),
+               + "запросы» в «Истории и приватности» ссылается сюда."),
 
     // MARK: Пользовательские данные
     .init(property: "transcriptCorrections",
@@ -294,7 +318,7 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "recentTranscriptEntries",
           exposure: .userData,
           why: "Архив истории: живёт в разделе «История», стирается кнопкой "
-               + "под «Дополнительно» во «Общем»."),
+               + "в «Истории и приватности»."),
     .init(property: "recentTranscriptHistory",
           exposure: .userData,
           why: "Строковый архив старых версий: читается, если нового нет, "

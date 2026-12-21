@@ -13,6 +13,9 @@ extension DictorSelfTest {
         let german = FillerWordRemover.apply(to: "Er kommt um acht, äh, uh, nach Hause.", language: DictationLanguage([.german]))
         try expect(german.text, equals: "Er kommt um acht, äh, nach Hause.",
                    "German «er» and «um» are words; a real filler still goes")
+        let russianFillers = FillerWordRemover.apply(to: "Эээ, давай, ммм, возьмём доску 20 мм и винты М8.", language: .russian)
+        try expect(russianFillers.text, equals: "Давай, возьмём доску 20 мм и винты М8.",
+                   "stretched Russian fillers go, millimetres stay")
         let portuguese = FillerWordRemover.apply(to: "Tenho um carro novo.", language: DictationLanguage([.portuguese]))
         try expect(portuguese.text, equals: "Tenho um carro novo.", "Portuguese «um» is an article")
         let autoGerman = FillerWordRemover.apply(

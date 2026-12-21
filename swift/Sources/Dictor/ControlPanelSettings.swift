@@ -23,10 +23,8 @@ extension DictorControlPanelApp {
         content.edgeInsets = NSEdgeInsets(top: 20, left: 22, bottom: 20, right: 22)
         content.translatesAutoresizingMaskIntoConstraints = false
         switch settingsTab {
-        case "text":
-            addTextTabRows(to: content, draft: draft)
         case "app":
-            addAppTabRows(to: content)
+            addFineTuningRows(to: content, draft: draft)
         case "service":
             addServiceTabRows(to: content)
         default:
@@ -110,8 +108,8 @@ extension DictorControlPanelApp {
            let parentID = page.parentTab,
            let parent = SETTINGS_TABS.first(where: { $0.id == parentID }) {
             // Страница вне полосы: вместо вкладок — путь назад и её имя.
-            // Полоса с тремя неактивными вкладками читалась бы как «ничего
-            // не выбрано», а не как «вы на странице внутри «Общего»».
+            // Полоса с неактивными вкладками читалась бы как «ничего
+            // не выбрано», а не как «вы на странице внутри «Основного»».
             let back = NSButton(title: " " + parent.title(language), target: self,
                                 action: #selector(settingsTabClicked(_:)))
             back.isBordered = false
@@ -164,7 +162,7 @@ extension DictorControlPanelApp {
             button.isActiveTab = settingsTab == id
             // Обновление — единственная новость, которую человек иначе не
             // заметит: версия лежит внутри вкладки, а не на виду.
-            button.showsBadge = id == "app" && updateAvailable
+            button.showsBadge = id == "dictation" && updateAvailable
             button.identifier = NSUserInterfaceItemIdentifier(id)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.heightAnchor.constraint(equalToConstant: 27).isActive = true

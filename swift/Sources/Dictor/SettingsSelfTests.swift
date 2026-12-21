@@ -43,20 +43,24 @@ extension DictorSelfTest {
             }
 
             var byTab: [String: [(title: String, toggleTest: Bool, property: String)]] = [:]
-            var advancedTitles: [String: Set<String>] = [:]
+            var foldOf: [String: String] = [:]
             for entry in SETTINGS_CATALOG {
-                if case .settingsRow(let tab, let title, let toggleTest, let advanced) = entry.exposure {
+                if case .settingsRow(let tab, let title, let toggleTest, let fold) = entry.exposure {
                     byTab[tab, default: []].append((title, toggleTest, entry.property))
-                    if advanced { advancedTitles[tab, default: []].insert(title) }
+                    foldOf[title] = fold
                 }
             }
-            let savedOpenAdvanced = DictorControlPanelApp.openAdvancedTabs
-            defer { DictorControlPanelApp.openAdvancedTabs = savedOpenAdvanced }
+            let savedOpenFolds = DictorControlPanelApp.openFolds
+            defer { DictorControlPanelApp.openFolds = savedOpenFolds }
 
-            // «Дополнительно» свёрнуто: основные строки на виду, редкие
-            // спрятаны, а сама раскрывашка есть и принимает клик. Иначе
-            // строка из реестра оказалась бы за дверью без ручки.
-            DictorControlPanelApp.openAdvancedTabs = []
+            // Разделы свёрнуты: основные строки на виду, редкие спрятаны, а
+            // строка каждого раздела есть и принимает клик. Иначе настройка
+            // из реестра оказалась бы за дверью без ручки.
+            DictorControlPanelApp.openFolds = []
+            // Обещание «Основного»: шесть строк. Седьмая — повод спросить,
+            // какая из них лишняя.
+            try expect(Set(byTab["dictation", default: []].map(\.title)).count, equals: 6,
+                       "the main tab promises six settings")
             for (tab, expectations) in byTab.sorted(by: { $0.key < $1.key }) {
                 panel.settingsTab = tab
                 let view = panel.makeSettingsContentView()
@@ -67,39 +71,39 @@ extension DictorSelfTest {
                 try expect(view.frame.height <= MAIN_WINDOW_SIZE.height * 2, equals: true,
                            "the folded \(tab) tab exploded to \(view.frame.height) pt")
                 let shown = Set(rows(in: view).map(\.rowTitle))
-                let hidden = advancedTitles[tab] ?? []
                 for expectation in expectations {
                     try expect(shown.contains(expectation.title),
-                               equals: !hidden.contains(expectation.title),
+                               equals: foldOf[expectation.title] == nil,
                                "\(expectation.property): row «\(expectation.title)» in the \(tab) "
-                               + (hidden.contains(expectation.title)
-                                  ? "tab must hide under «Дополнительно» until it is opened"
-                                  : "tab must be visible without opening «Дополнительно»"))
+                               + "tab must be visible exactly when it belongs to no fold")
                 }
                 @MainActor
-                func disclosure(in v: NSView) -> SDDisclosureRow? {
-                    if let row = v as? SDDisclosureRow { return row }
-                    for sub in v.subviews { if let found = disclosure(in: sub) { return found } }
-                    return nil
+                func disclosures(in v: NSView) -> [SDDisclosureRow] {
+                    ((v as? SDDisclosureRow).map { [$0] } ?? []) + v.subviews.flatMap { disclosures(in: $0) }
                 }
-                let row = disclosure(in: view)
-                try expect(row != nil, equals: !hidden.isEmpty,
-                           "the \(tab) tab must show «Дополнительно» exactly when it hides rows")
-                if let button = row?.button {
+                let foldRows = disclosures(in: view)
+                try expect(foldRows.compactMap { $0.button.identifier?.rawValue },
+                           equals: tab == "app" ? SETTINGS_FOLDS.map(\.id) : [],
+                           "the \(tab) tab shows the wrong folds")
+                for button in foldRows.map(\.button) {
                     let centre = button.convert(NSPoint(x: button.bounds.midX,
                                                         y: button.bounds.midY), to: view)
                     let hit = view.hitTest(centre)
                     try expect(hit === button || (hit?.isDescendant(of: button) ?? false),
                                equals: true,
-                               "a click on «Дополнительно» in the \(tab) tab lands on "
+                               "a click on the fold in the \(tab) tab lands on "
                                + (hit.map { "\(type(of: $0))" } ?? "nothing"))
                     let receiver = button.target as? NSObject
                     try expect(button.action.map { receiver?.responds(to: $0) == true } ?? false,
-                               equals: true, "«Дополнительно» in the \(tab) tab has no receiver")
+                               equals: true, "a fold in the \(tab) tab has no receiver")
                 }
             }
-            // Дальше — достижимость каждой строки, с раскрытым «Дополнительно».
-            DictorControlPanelApp.openAdvancedTabs = Set(SETTINGS_TABS.map(\.id))
+
+            // Дальше — достижимость каждой строки. Разделы раскрываются по
+            // одному: так их и открывает человек.
+            let usedFolds = Set(foldOf.values)
+            try expect(usedFolds, equals: Set(SETTINGS_FOLDS.map(\.id)),
+                       "every fold must hold a setting, and every setting a real fold")
 
             // Вкладка из реестра обязана существовать. Без этой проверки
             // запись с чужим идентификатором молча получала бы вкладку по
@@ -153,8 +157,12 @@ extension DictorSelfTest {
                            "tab «\(tab.id)» holds no settings and must say so on screen")
             }
 
-            for (tab, expectations) in byTab.sorted(by: { $0.key < $1.key }) {
+            let screens: [(tab: String, fold: String?)] =
+                [("dictation", nil)] + SETTINGS_FOLDS.map { ("app", $0.id) }
+            for (tab, fold) in screens {
+                let expectations = byTab[tab, default: []].filter { foldOf[$0.title] == fold }
                 panel.settingsTab = tab
+                DictorControlPanelApp.openFolds = fold.map { [$0] } ?? []
                 let view = panel.makeSettingsContentView()
                 let height = DictorControlPanelApp.settingsContentHeight(for: view,
                                                                          width: width)
@@ -162,9 +170,7 @@ extension DictorSelfTest {
                 view.layoutSubtreeIfNeeded()
 
                 // Вкладки живут в скролле, поэтому «не выше панели» здесь —
-                // потолок на взрыв раскладки, а не пиксельная граница. Здесь
-                // «Дополнительно» раскрыто, и вкладка законно длиннее: три
-                // высоты окна. Свёрнутую держит проверка выше — две.
+                // потолок на взрыв раскладки, а не пиксельная граница.
                 try expect(height <= MAIN_WINDOW_SIZE.height * 3, equals: true,
                            "the \(tab) tab exploded to \(height) pt — nobody scrolls that")
 
@@ -237,7 +243,8 @@ extension DictorSelfTest {
             ]
             for state in shareStates {
                 settings.transcriptCorrections = state.corrections
-                panel.settingsTab = "text"
+                panel.settingsTab = "app"
+                DictorControlPanelApp.openFolds = ["dictionary"]
                 let view = panel.makeSettingsContentView()
                 view.frame = NSRect(x: 0, y: 0, width: width,
                                     height: DictorControlPanelApp.settingsContentHeight(
@@ -247,7 +254,7 @@ extension DictorSelfTest {
                     $0.rowTitle == "Поделиться словарём"
                 }), let button = row.control as? NSButton else {
                     throw SelfTestFailure.failed(
-                        "the «Поделиться словарём» row with its button is missing from the text tab")
+                        "the «Поделиться словарём» row with its button is missing from the dictionary fold")
                 }
                 let centre = button.convert(NSPoint(x: button.bounds.midX,
                                                     y: button.bounds.midY),
@@ -332,7 +339,8 @@ extension DictorSelfTest {
             let scrollPanel = DictorControlPanelApp()
             scrollPanel.window = scrollWindow
             scrollPanel.mainSection = .settings
-            scrollPanel.settingsTab = "dictation"
+            DictorControlPanelApp.openFolds = ["look"]
+            scrollPanel.settingsTab = "app"
             scrollPanel.refresh(force: true)
             scrollWindow.contentView?.layoutSubtreeIfNeeded()
             guard let scroll = scrollPanel.settingsScrollView(in: scrollWindow) else {
@@ -343,17 +351,17 @@ extension DictorSelfTest {
             let kept = scrollPanel.settingsScrollView(in: scrollWindow)?
                 .contentView.bounds.origin.y ?? -1
             try expect(kept, equals: 120, "a rebuild threw the settings scroll back to the top")
-            scrollPanel.settingsTab = "text"
+            scrollPanel.settingsTab = "dictation"
             scrollPanel.refresh(force: true)
             scrollWindow.contentView?.layoutSubtreeIfNeeded()
             let reset = scrollPanel.settingsScrollView(in: scrollWindow)?
                 .contentView.bounds.origin.y ?? -1
             try expect(reset, equals: 0, "another tab must open from its first row")
 
-            // Раскрытие «Дополнительно» внизу вкладки доезжает до открытых
+            // Раскрытие раздела внизу вкладки доезжает до открытых
             // строк: иначе они ложились под край окна, и менялся один шеврон.
-            DictorControlPanelApp.openAdvancedTabs = []
-            scrollPanel.settingsTab = "dictation"
+            DictorControlPanelApp.openFolds = []
+            scrollPanel.settingsTab = "app"
             // Сообщение о втором сочетании стоит под его группой и после
             // раскрытия видно вместе с ней, а не над раскрывашкой за краем.
             let savedNoticeKind = DictorControlPanelApp.hotkeyNoticeKind
@@ -372,10 +380,12 @@ extension DictorSelfTest {
                 return nil
             }
             guard let root = scrollWindow.contentView,
-                  let opener = firstView(SDDisclosureRow.self, in: root) else {
-                throw SelfTestFailure.failed("«Дополнительно» is missing from the dictation tab")
+                  let opener = firstView(SDDisclosureRow.self, in: root, where: {
+                      $0.button.identifier?.rawValue == "keys"
+                  }) else {
+                throw SelfTestFailure.failed("the second-shortcut fold is missing")
             }
-            // Свёрнуто: группы «Завершение» нет на экране, сообщение — наверху,
+            // Свёрнуто: второго сочетания нет на экране, сообщение — наверху,
             // одно. Раскрыто: под своей группой, и снова одно.
             @MainActor
             func noticeCount(in v: NSView) -> Int {
@@ -383,42 +393,42 @@ extension DictorSelfTest {
                     + v.subviews.reduce(0) { $0 + noticeCount(in: $1) }
             }
             try expect(noticeCount(in: root), equals: 1,
-                       "with «Дополнительно» collapsed the finish-shortcut notice must show once, at the top")
-            scrollPanel.advancedDisclosureClicked(opener.button)
+                       "with the fold collapsed the finish-shortcut notice must show once, at the top")
+            scrollPanel.foldClicked(opener.button)
             // Пересборка заменила contentView окна: искать — в новом.
             guard let openedRoot = scrollWindow.contentView,
                   let openedScroll = scrollPanel.settingsScrollView(in: scrollWindow),
                   let openedRow = firstView(SDRowView.self, in: openedRoot, where: {
                       $0.rowTitle == "Отдельное сочетание для завершения"
                   }) else {
-                throw SelfTestFailure.failed("opening «Дополнительно» showed no advanced rows")
+                throw SelfTestFailure.failed("opening the fold showed no rows")
             }
             let rowFrame = openedRow.convert(openedRow.bounds, to: openedScroll.contentView)
             try expect(openedScroll.contentView.bounds.contains(rowFrame), equals: true,
-                       "opening «Дополнительно» left its rows below the window edge")
+                       "opening the fold left its rows below the window edge")
             guard let notice = firstView(NSTextField.self, in: openedRoot, where: {
                 $0.identifier?.rawValue == "dictor.settings.hotkey-notice"
             }) else {
                 throw SelfTestFailure.failed("the finish-shortcut notice is missing after opening")
             }
             try expect(noticeCount(in: openedRoot), equals: 1,
-                       "after opening «Дополнительно» the finish-shortcut notice must show once")
+                       "after opening the fold the finish-shortcut notice must show once")
             let noticeFrame = notice.convert(notice.bounds, to: openedScroll.contentView)
             try expect(openedScroll.contentView.bounds.contains(noticeFrame), equals: true,
-                       "the finish-shortcut notice is off screen after opening «Дополнительно»")
+                       "the finish-shortcut notice is off screen after opening the fold")
 
             // «Состояние и диагностика» — страница вне полосы вкладок. Путь
-            // туда — строка «Общего», обратно — «назад» в шапке; кнопки
+            // туда — кнопка «Основного», обратно — «назад» в шапке; кнопки
             // «Разрешить» на странице обязаны куда-то вести.
             @MainActor
             func allViews<T: NSView>(_ type: T.Type, in v: NSView) -> [T] {
                 ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { allViews(type, in: $0) }
             }
             scrollPanel.hotkeyNotice = nil
-            scrollPanel.settingsTab = "app"
+            scrollPanel.settingsTab = "dictation"
             scrollPanel.refresh(force: true)
             guard let appRoot = scrollWindow.contentView else {
-                throw SelfTestFailure.failed("the General tab did not build")
+                throw SelfTestFailure.failed("the Main tab did not build")
             }
             let stripIDs = Set(allViews(SDTabButton.self, in: appRoot)
                 .compactMap { $0.identifier?.rawValue })
@@ -428,11 +438,11 @@ extension DictorSelfTest {
                 $0.action == #selector(DictorControlPanelApp.openServiceSectionFromPanel(_:))
                     && $0.target != nil
             }) else {
-                throw SelfTestFailure.failed("General has no door to «Состояние и диагностика»")
+                throw SelfTestFailure.failed("Main has no door to «Состояние и диагностика»")
             }
             statusDoor.performClick(nil)
             try expect(scrollPanel.settingsTab, equals: "service",
-                       "the General row did not open the status page")
+                       "the Main row did not open the status page")
             guard let statusRoot = scrollWindow.contentView else {
                 throw SelfTestFailure.failed("the status page did not build")
             }
@@ -443,13 +453,13 @@ extension DictorSelfTest {
                            "a «Разрешить» button on the status page leads nowhere")
             }
             guard let back = allViews(NSButton.self, in: statusRoot).first(where: {
-                $0.identifier?.rawValue == "app" && $0.target != nil
+                $0.identifier?.rawValue == "dictation" && $0.target != nil
             }) else {
-                throw SelfTestFailure.failed("the status page has no way back to General")
+                throw SelfTestFailure.failed("the status page has no way back to Main")
             }
             back.performClick(nil)
-            try expect(scrollPanel.settingsTab, equals: "app",
-                       "«назад» on the status page did not return to General")
+            try expect(scrollPanel.settingsTab, equals: "dictation",
+                       "«назад» on the status page did not return to Main")
             scrollPanel.window = nil
         }
     }

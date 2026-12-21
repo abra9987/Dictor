@@ -1,7 +1,7 @@
 import AppKit
 
 extension DictorControlPanelApp {
-    // MARK: Свет по краям экрана (вкладка «Диктовка», под «Дополнительно»)
+    // MARK: Свет по краям экрана (раздел «Капсула и свет»)
 
     /// Своя группа под капсулой записи: свет — независимый индикатор, его
     /// можно включить вместо капсулы или вместе с ней.
@@ -57,7 +57,7 @@ extension DictorControlPanelApp {
         )
 
         root.addArrangedSubview(settingsGroup(t("Свет по краям", "Edge glow"),
-                                              rows: [showRow, ghostRow, counterRow]))
+                                              rows: [showRow, edgeGlowPaletteRow(), ghostRow, counterRow]))
     }
 
     func localizedEdgeGlowPaletteName(_ palette: EdgeGlowPalette) -> String {
@@ -68,10 +68,6 @@ extension DictorControlPanelApp {
         }
     }
 
-    /// «Как показывать запись»: готовые сочетания в один клик. Выбор пишет
-    /// тумблеры ниже, а тумблеры — выбор: оба перерисовывают вкладку.
-    /// Цвет света — рядом с выбором индикатора: это единственное, что у
-    /// света меняют, и прятать его под «Дополнительно» незачем.
     func edgeGlowPaletteRow() -> NSView {
         let pills = SDPills(options: EdgeGlowPalette.allCases.map {
             .init(title: localizedEdgeGlowPaletteName($0), value: $0.rawValue)
@@ -94,16 +90,20 @@ extension DictorControlPanelApp {
         return paletteRow
     }
 
-    func addRecordingIndicatorGroup(to root: NSStackView) {
+    /// «Как показывать запись»: готовые сочетания одним меню. Выбор пишет
+    /// тумблеры раздела «Капсула и свет», а тумблеры — выбор.
+    func recordingIndicatorRow() -> NSView {
         let mode = settings.recordingIndicatorMode
-        let pills = SDPills(options: RecordingIndicatorMode.presets.map {
-            .init(title: localizedRecordingIndicatorModeName($0), value: $0.rawValue)
-        }, selected: mode.rawValue)
-        pills.onSelect = { [weak self] raw in
-            guard let mode = RecordingIndicatorMode(rawValue: raw) else { return }
-            self?.settings.recordingIndicatorMode = mode
-            self?.refresh(force: true)
+        let popup = NSPopUpButton()
+        // «Свой набор» есть в списке, только пока он и выбран: сам по себе он
+        // ничего не включает.
+        for option in RecordingIndicatorMode.presets + (mode == .custom ? [.custom] : []) {
+            popup.addItem(withTitle: localizedRecordingIndicatorModeName(option))
+            popup.lastItem?.representedObject = option.rawValue
+            if option == mode { popup.select(popup.lastItem) }
         }
+        popup.target = self
+        popup.action = #selector(recordingIndicatorModeChanged(_:))
         let subtitle: String
         switch mode {
         case .glowAndText:
@@ -119,15 +119,20 @@ extension DictorControlPanelApp {
             subtitle = t("Капсула с волной и таймером у поля, без света",
                          "A capsule with wave and timer by the field, no glow")
         case .custom:
-            subtitle = t("Свой набор: настроен тумблерами под «Дополнительно»",
-                         "Your own mix, set with the switches under More options")
+            subtitle = t("Свой набор: собран в разделе «Капсула и свет»",
+                         "Your own mix, set under Capsule and glow")
         }
-        let row = SDRowView(title: t("Как показывать запись", "How recording shows"),
-                            subtitle: subtitle,
-                            control: pills,
-                            style: .card)
-        root.addArrangedSubview(settingsGroup(t("Как видно запись", "On screen while recording"),
-                                              rows: [row, edgeGlowPaletteRow()]))
+        return SDRowView(title: t("Как показывать запись", "How recording shows"),
+                         subtitle: subtitle,
+                         control: SDFieldButton(popup: popup),
+                         style: .card)
+    }
+
+    @objc private func recordingIndicatorModeChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let mode = RecordingIndicatorMode(rawValue: raw), mode != .custom else { return }
+        settings.recordingIndicatorMode = mode
+        refresh(force: true)
     }
 
     func localizedRecordingIndicatorModeName(_ mode: RecordingIndicatorMode) -> String {

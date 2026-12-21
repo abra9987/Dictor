@@ -25,23 +25,17 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
                           defer: false)
     window.colorSpace = .sRGB
     var exported = 0
-    // Каждая вкладка — свёрнутой, а где есть «Дополнительно», ещё и
-    // раскрытой: спрятанные строки тоже кто-то будет читать.
-    let savedOpenAdvanced = DictorControlPanelApp.openAdvancedTabs
-    defer { DictorControlPanelApp.openAdvancedTabs = savedOpenAdvanced }
-    var frames: [(tab: String, name: String, advanced: Bool)] = []
-    for tab in SETTINGS_TABS.map(\.id) {
-        frames.append((tab, tab, false))
-        let hasAdvanced = SETTINGS_CATALOG.contains {
-            if case .settingsRow(tab, _, _, true) = $0.exposure { return true }
-            return false
-        }
-        if hasAdvanced { frames.append((tab, tab + "-advanced", true)) }
-    }
+    // Каждая вкладка — свёрнутой, и каждый раздел «Тонкой настройки» —
+    // раскрытым: спрятанные строки тоже кто-то будет читать.
+    let savedOpenFolds = DictorControlPanelApp.openFolds
+    defer { DictorControlPanelApp.openFolds = savedOpenFolds }
+    let frames: [(tab: String, name: String, open: Set<String>)] =
+        SETTINGS_TABS.map { ($0.id, $0.id, []) }
+        + SETTINGS_FOLDS.map { ("app", "app-" + $0.id, [$0.id]) }
     for frame in frames {
         let tab = frame.name
         panel.settingsTab = frame.tab
-        DictorControlPanelApp.openAdvancedTabs = frame.advanced ? [frame.tab] : []
+        DictorControlPanelApp.openFolds = frame.open
         for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                          ("dark", NSAppearance.Name.darkAqua)] {
             window.appearance = NSAppearance(named: appearanceName)
@@ -73,8 +67,7 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
     }
 
     // Отдельными кадрами — строка «Версия» в трёх состояниях. «Доступно»:
-    // у вкладки «Общее» появляется точка, и это единственное место, где
-    // она вообще бывает. «Скачивание» и «сбой» — тексты загрузчика как в бою:
+    // на «Основном» появляется строка, а у вкладки — точка. «Скачивание» и «сбой» — тексты загрузчика как в бою:
     // сбой длинный, и влезает ли он в подзаголовок, видно только на снимке.
     let previewLanguage = Settings.shared.interfaceLanguage
     let updateStates: [(String, ControlPanelUpdateState)] = [
@@ -87,7 +80,7 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
             .downloadInterrupted(received: 1_234_567, total: 4_292_088)
             .message(language: previewLanguage))),
     ]
-    panel.settingsTab = "app"
+    panel.settingsTab = "dictation"
     for (stateName, state) in updateStates {
     panel.updateState = state
     for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),

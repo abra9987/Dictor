@@ -1,12 +1,11 @@
 import AppKit
 
 extension DictorControlPanelApp {
-    // MARK: Вкладка «Диктовка» — всё, что происходит до текста
+    // MARK: Вкладка «Основное» — шесть строк, без которых диктовку не настроить
 
     /// К какому сочетанию относится hotkeyNotice. Сообщение стоит под своей
-    /// группой: второе сочетание живёт под «Дополнительно», и его конфликт,
-    /// показанный над раскрывашкой, уезжал за верхний край экрана, пока
-    /// вкладка докручивала до открытых строк.
+    /// строкой: главное сочетание — в «Основном», второе — в своём разделе
+    /// «Тонкой настройки».
     static var hotkeyNoticeKind: ControlPanelShortcutKind = .dictation
 
     func addHotkeyNotice(to root: NSStackView) {
@@ -24,7 +23,7 @@ extension DictorControlPanelApp {
         // «Состояние и диагностика», где у каждого разрешения своя кнопка.
         // Две двери к одному ответу только делили внимание.
 
-        var startRows: [NSView] = [
+        var rows: [NSView] = [
             SDRowView(
                 title: t("Начать и остановить диктовку", "Start and stop dictation"),
                 subtitle: t("Работает в любом приложении, пока служба включена",
@@ -44,7 +43,7 @@ extension DictorControlPanelApp {
             guard let mode = TriggerMode(rawValue: raw) else { return }
             self?.settings.triggerMode = mode
         }
-        startRows.append(SDRowView(
+        rows.append(SDRowView(
             title: t("Режим клавиши", "Key behavior"),
             subtitle: t("Удерживать — запись, пока клавиша зажата. Переключать — "
                         + "нажатие включает, следующее выключает",
@@ -54,19 +53,20 @@ extension DictorControlPanelApp {
             style: .card
         ))
 
-        root.addArrangedSubview(settingsGroup(t("Как начать", "How it starts"), rows: startRows))
-        // Сообщение о втором сочетании живёт под его группой, но при
-        // свёрнутом «Дополнительно» его группы нет на экране — тогда оно
-        // здесь, иначе пропало бы совсем.
-        if Self.hotkeyNoticeKind == .dictation
-            || !Self.openAdvancedTabs.contains("dictation") {
-            addHotkeyNotice(to: root)
+        let languageChips = LanguageChipsView(selection: settings.dictationLanguage,
+                                              interfaceLanguage: language,
+                                              maxWidth: 330, trailing: true)
+        languageChips.onChange = { [weak self] chosen in
+            self?.settings.dictationLanguage = chosen
+            // Подпись строки говорит, что меняет выбор, — её надо обновить.
+            DispatchQueue.main.async { self?.refresh() }
         }
-        // Бывшая вкладка «Вид»: как видна запись — главный выбор, остальное
-        // о капсуле и свете — под «Дополнительно» ниже.
-        addRecordingIndicatorGroup(to: root)
-
-        var inputRows: [NSView] = []
+        rows.append(SDRowView(
+            title: t("Языки диктовки", "Dictation languages"),
+            subtitle: settings.dictationLanguage.effectNote(language),
+            control: languageChips,
+            style: .card
+        ))
 
         let microphonePopup = NSPopUpButton()
         microphonePopup.addItem(withTitle: t("Системный по умолчанию", "System default"))
@@ -95,96 +95,44 @@ extension DictorControlPanelApp {
             microphoneSubtitle = t("Если этот пропадёт — вернёмся ко встроенному",
                                    "Falls back to the built-in mic if this one disappears")
         }
-        inputRows.append(SDRowView(
+        rows.append(SDRowView(
             title: t("Микрофон", "Microphone"),
             subtitle: microphoneSubtitle,
             control: SDFieldButton(popup: microphonePopup),
             style: .card
         ))
 
-        let languageChips = LanguageChipsView(selection: settings.dictationLanguage,
-                                              interfaceLanguage: language,
-                                              maxWidth: 330, trailing: true)
-        languageChips.onChange = { [weak self] chosen in
-            self?.settings.dictationLanguage = chosen
-            // Подпись строки говорит, что меняет выбор, — её надо обновить.
-            DispatchQueue.main.async { self?.refresh() }
-        }
-        inputRows.append(SDRowView(
-            title: t("Языки диктовки", "Dictation languages"),
-            subtitle: settings.dictationLanguage.effectNote(language),
-            control: languageChips,
-            style: .card
-        ))
+        rows.append(recordingIndicatorRow())
+        rows.append(completionRow())
+        root.addArrangedSubview(settingsGroup(nil, rows: rows))
+        if Self.hotkeyNoticeKind == .dictation { addHotkeyNotice(to: root) }
 
-        // Глушение жило только в старом меню («Mute system audio…»).
-        let muteToggle = SDToggle()
-        muteToggle.isOn = settings.muteWhileRecording
-        muteToggle.onToggle = { [weak self] enabled in
-            self?.settings.muteWhileRecording = enabled
+        // Обновление и сбой его установки — новость, её не прячут в раздел.
+        switch updateState {
+        case .available, .preparing, .failed:
+            root.addArrangedSubview(settingsGroup(nil, rows: [versionRow()]))
+        case .notChecked, .checking, .upToDate:
+            break
         }
-        inputRows.append(SDRowView(
-            title: t("Глушить звук во время записи", "Mute audio while recording"),
-            subtitle: t("Музыка и уведомления приглушаются, чтобы не попасть в диктовку",
-                        "Music and alerts are ducked so they don't leak into the dictation"),
-            control: muteToggle,
-            style: .card
-        ))
 
-        let soundsToggle = SDToggle()
-        soundsToggle.isOn = settings.playFeedbackSounds
-        soundsToggle.onToggle = { [weak self] enabled in
-            self?.settings.playFeedbackSounds = enabled
-        }
-        inputRows.append(SDRowView(
-            title: t("Звуки диктовки", "Dictation sounds"),
-            subtitle: t("Сигналы начала, конца и ошибки",
-                        "Cues for start, finish and errors"),
-            control: soundsToggle,
+        // Состояние службы вкладкой не является: переключать там нечего.
+        // Дверь туда стоит рядом с «написать»: обе ищет человек, у которого
+        // что-то сломалось.
+        let help = NSStackView(views: [
+            panelButton(t("Состояние…", "Status…"),
+                        action: #selector(openServiceSectionFromPanel(_:))),
+            panelButton(t("Написать…", "Write…"),
+                        action: #selector(reportProblemFromPanel(_:))),
+        ])
+        help.orientation = .horizontal
+        help.spacing = 8
+        root.addArrangedSubview(settingsGroup(nil, rows: [SDRowView(
+            title: t("Что-то не работает?", "Something not working?"),
+            subtitle: t("Проверьте разрешения и модель или опишите проблему",
+                        "Check permissions and the model, or describe the problem"),
+            control: help,
             style: .card
-        ))
-        root.addArrangedSubview(settingsGroup(t("Чем слушаем", "What listens"),
-                                              rows: inputRows))
-
-        // Редкое — под «Дополнительно» в конце вкладки (SettingsAdvanced.swift).
-        addAdvancedSection(to: root, summary: t("Второе сочетание, капсула, свет",
-                                                "Second shortcut, capsule, glow")) {
-            var advancedRows: [NSView] = []
-            // Тумблер существовал только как ключ в настройках: выключить
-            // альтернативное завершение из интерфейса было нельзя вовсе.
-            let altToggle = SDToggle()
-            altToggle.isOn = draft.alternateCompletionEnabled
-            altToggle.onToggle = { [weak self] enabled in
-                guard let self else { return }
-                var draft = self.settingsDraft ?? ControlPanelSettingsDraft(settings: self.settings)
-                draft.alternateCompletionEnabled = enabled
-                self.settingsDraft = draft
-                self.hotkeyNotice = self.settingsValidationMessage(draft)
-                Self.hotkeyNoticeKind = .alternateCompletion
-                self.scheduleSettingsApply(after: 0.15)
-                self.refreshAfterToggle()
-            }
-            advancedRows.append(SDRowView(
-                title: t("Отдельное сочетание для завершения", "Separate finish shortcut"),
-                subtitle: t("Второе сочетание завершает диктовку противоположным действием",
-                            "A second shortcut finishes dictation with the opposite action"),
-                control: altToggle,
-                style: .card
-            ))
-            // Сочетание — условие тумблера над ним, а не самостоятельная строка:
-            // вложенность видна отступом, и объяснять её словами не приходится.
-            if draft.alternateCompletionEnabled {
-                advancedRows.append(SDRowView(
-                    title: t("Сочетание завершения", "Finish shortcut"),
-                    control: hotkeyControl(shortcut: draft.alternateCompletionHotkey,
-                                           kind: .alternateCompletion),
-                    style: .cardNested
-                ))
-            }
-            root.addArrangedSubview(settingsGroup(t("Завершение", "Finishing"), rows: advancedRows))
-            if Self.hotkeyNoticeKind == .alternateCompletion { addHotkeyNotice(to: root) }
-            addIndicatorDetailRows(to: root)
-        }
+        )]))
     }
 
     @objc private func selectMicrophoneFromPanel(_ sender: NSPopUpButton) {

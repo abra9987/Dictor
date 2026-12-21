@@ -1,13 +1,10 @@
 import AppKit
 
 extension DictorControlPanelApp {
-    // MARK: Вкладка «Текст» — в каком виде придёт сказанное
+    // MARK: Текст: что происходит после диктовки
 
-    func addTextTabRows(to root: NSStackView, draft: ControlPanelSettingsDraft) {
-        var insertedRows: [NSView] = []
-        // Тонкая настройка вставки — под «Дополнительно» (см. конец функции).
-        var tuningRows: [NSView] = []
-
+    /// Строка «Основного».
+    func completionRow() -> NSView {
         let completionPills = SDPills(options: [
             .init(title: t("Ничего", "Nothing"), value: DictationCompletionBehavior.insert.rawValue),
             .init(title: t("Нажать Enter", "Press Enter"),
@@ -24,14 +21,18 @@ extension DictorControlPanelApp {
             // перерисовываем, иначе строка врёт про своё состояние.
             self.refresh(force: true)
         }
-        insertedRows.append(SDRowView(
+        return SDRowView(
             title: t("После вставки текста", "After inserting text"),
             subtitle: t("Enter отправляет сообщение в мессенджерах и почте",
                         "Enter sends the message in chat apps and mail"),
             control: completionPills,
             style: .card
-        ))
+        )
+    }
 
+    /// Раздел «Текст» в «Тонкой настройке».
+    func addTextDetailRows(to root: NSStackView) {
+        var tuningRows: [NSView] = []
         let delayStepper = SDStepperRow(value: settings.enterDelayMilliseconds,
                                         step: 20,
                                         range: 0...ENTER_DELAY_MAX_MILLISECONDS,
@@ -95,20 +96,9 @@ extension DictorControlPanelApp {
             control: smartToggle,
             style: .card
         ))
-        root.addArrangedSubview(settingsGroup(t("Когда текст вставлен", "Once the text is in"),
-                                              rows: insertedRows))
-
+        root.addArrangedSubview(settingsGroup(t("Вставка", "Insertion"), rows: tuningRows))
         addTextCleanupGroup(to: root)
-        addAdvancedSection(to: root, summary: t("Задержка Enter, пробел после текста, умная вставка, словарь",
-                                                "Enter delay, trailing space, smart insertion, dictionary")) {
-            root.addArrangedSubview(settingsGroup(t("Тонкая настройка вставки", "Insertion details"),
-                                                  rows: tuningRows))
-            root.addArrangedSubview(settingsGroup(t("Названия", "Names"),
-                                                  rows: [latinNamesRow()]))
-            addTextDictionaryGroup(to: root)
-        }
     }
-
 
     func hotkeyControl(shortcut: HotkeyChoice, kind: ControlPanelShortcutKind) -> NSView {
         let caps = SDKeycaps(keys: keycapLabels(for: shortcut, language: language))
@@ -159,11 +149,10 @@ extension DictorControlPanelApp {
         )
 
         root.addArrangedSubview(settingsGroup(t("Чистится само", "Cleaned up automatically"),
-                                              rows: [fillerRow, spellingsRow]))
+                                              rows: [fillerRow, spellingsRow, latinNamesRow()]))
     }
 
-    /// «Названия латиницей» — вторая половина исправления названий, нужна
-    /// реже первой: под «Дополнительно». Сливать с «Написанием названий» в
+    /// «Названия латиницей» — вторая половина исправления названий. Сливать с «Написанием названий» в
     /// одну строку в 1.15 не стали — у кого ключи разные, слияние поменяло
     /// бы поведение без его ведома.
     private func latinNamesRow() -> NSView {
@@ -182,24 +171,10 @@ extension DictorControlPanelApp {
         return latinRow
     }
 
-    /// «Свой словарь» — настройки списка замен и явная дверь в сам список.
-    /// Список остался разделом окна: с ним работают долго, как с историей,
-    /// и строкой настроек он не притворяется.
-    private func addTextDictionaryGroup(to root: NSStackView) {
+    /// Файл словаря. Сам список — раздел окна: с ним работают долго, как с
+    /// историей, и строкой настроек он не притворяется.
+    func addTextDictionaryGroup(to root: NSStackView) {
         let count = settings.transcriptCorrections.count
-        let openButton = panelButton(t("Открыть словарь", "Open dictionary"),
-                                     action: #selector(openDictionarySectionFromPanel(_:)))
-        let listRow = SDRowView(
-            title: t("Список автозамен", "Correction list"),
-            subtitle: count == 0
-                ? t("Пока пусто — сам список живёт в разделе «Словарь»",
-                    "Empty so far — the list itself lives in the Dictionary section")
-                : t("\(count) \(pluralizeRU(count, "своя замена", "свои замены", "своих замен")) · сам список живёт в разделе «Словарь»",
-                    "\(count) own \(count == 1 ? "replacement" : "replacements") · the list itself lives in the Dictionary section"),
-            control: openButton,
-            style: .card
-        )
-
         // Синхронизация и перенос жили только в старом меню по правому клику —
         // то есть их не существовало ни для кого, кто в это меню не заглядывал.
         let syncPath = settings.transcriptCorrectionsSyncFile
@@ -261,8 +236,8 @@ extension DictorControlPanelApp {
             style: .card
         )
 
-        root.addArrangedSubview(settingsGroup(t("Свой словарь", "Your dictionary"),
-                                              rows: [listRow, syncRow, transferRow, shareRow]))
+        root.addArrangedSubview(settingsGroup(nil,
+                                              rows: [syncRow, transferRow, shareRow]))
     }
 
     @objc private func shareDictionaryFromPanel(_ sender: NSButton) {
@@ -271,12 +246,7 @@ extension DictorControlPanelApp {
                               language: settings.interfaceLanguage)
     }
 
-    @objc private func openDictionarySectionFromPanel(_ sender: NSButton) {
-        mainSection = .dictionary
-        refresh(force: true)
-    }
-
-    /// Диплинк на страницу состояния — из «Общего», из подвала сайдбара и
+    /// Диплинк на страницу состояния — из «Основного», из подвала сайдбара и
     /// из баннера «текст не вставился». Состояние прячется за кликом, поэтому
     /// каждое место, где человек упирается в неработающую диктовку, обязано
     /// вести прямо сюда, а не «в настройки, там разберётесь».

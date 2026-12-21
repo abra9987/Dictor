@@ -1,56 +1,53 @@
 import AppKit
 
-// MARK: - «Дополнительно» во вкладке настроек
+// MARK: - Свёрнутые разделы «Тонкой настройки»
 //
 // Владелец: «обилие кнопок — жесть», но «не делай деревянным». Поэтому
-// редкие настройки не удаляются, а уходят под одну строку-раскрывашку в
-// конце вкладки: на виду то, что трогают каждую неделю, а всё остальное
-// в одном клике и на своём месте. Какие строки там живут, говорит реестр
-// (SettingsExposure.settingsRow(..., advanced: true)), а самотест
-// settings-reachable проверяет оба положения: свёрнутая вкладка их прячет,
-// раскрытая — показывает и даёт до них дотянуться.
+// редкие настройки не удаляются, а лежат по разделам, свёрнутым в одну
+// строку. Какая строка в каком разделе, говорит реестр
+// (SettingsExposure.settingsRow(..., fold:)), а самотест settings-reachable
+// проверяет оба положения: закрытый раздел прячет, открытый показывает.
 
 extension DictorControlPanelApp {
-    /// Вкладки, где «Дополнительно» раскрыто. Это положение экрана, а не
-    /// предпочтение: в Settings не пишется (иначе — лишняя запись реестра и
-    /// миграция), живёт, пока открыто окно, и каждая вкладка помнит своё.
-    static var openAdvancedTabs: Set<String> = []
+    /// Раскрытые разделы. Это положение экрана, а не предпочтение: в Settings
+    /// не пишется и живёт, пока открыто окно.
+    static var openFolds: Set<String> = []
 
-    /// Строка «Дополнительно» и, если она раскрыта, группы под ней. `build`
-    /// добавляет группы в тот же стек вкладки, что и основные.
-    func addAdvancedSection(to root: NSStackView, summary: String, build: () -> Void) {
-        let isOpen = Self.openAdvancedTabs.contains(settingsTab)
-        let row = SDDisclosureRow(title: t("Дополнительно", "More options"),
-                                  summary: summary, isOpen: isOpen)
+    /// Строка раздела и, если он раскрыт, его группы под ней.
+    func addFold(_ fold: SettingsFold, to root: NSStackView, build: () -> Void) {
+        let isOpen = Self.openFolds.contains(fold.id)
+        let row = SDDisclosureRow(title: t(fold.ru, fold.en),
+                                  summary: t(fold.summaryRu, fold.summaryEn), isOpen: isOpen)
+        row.button.identifier = NSUserInterfaceItemIdentifier(fold.id)
         row.button.target = self
-        row.button.action = #selector(advancedDisclosureClicked(_:))
+        row.button.action = #selector(foldClicked(_:))
         root.addArrangedSubview(row)
         if isOpen { build() }
     }
 
-    @objc func advancedDisclosureClicked(_ sender: NSButton) {
-        let opening = !Self.openAdvancedTabs.contains(settingsTab)
+    @objc func foldClicked(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        let opening = !Self.openFolds.contains(id)
         if opening {
-            Self.openAdvancedTabs.insert(settingsTab)
+            Self.openFolds.insert(id)
         } else {
-            Self.openAdvancedTabs.remove(settingsTab)
+            Self.openFolds.remove(id)
         }
         // Прокрутку вкладки пересборка сохраняет: раскрытие внизу не
         // отбрасывает человека к первой строке.
         refresh(force: true)
-        if opening { revealAdvancedSection() }
+        if opening { revealFold(id) }
     }
 
-    /// Раскрывашка стоит в самом низу вкладки, и открытые строки ложились
-    /// под край окна: менялся только шеврон, и казалось, что клик не
+    /// Открытые строки нижнего раздела ложились под край окна: менялся только шеврон, и казалось, что клик не
     /// сработал. Поэтому после раскрытия вкладка доезжает до них сама —
     /// ровно настолько, чтобы раскрывашка и строки под ней были на экране.
-    func revealAdvancedSection() {
+    func revealFold(_ id: String) {
         guard let window, let scroll = settingsScrollView(in: window),
               let document = scroll.documentView else { return }
         window.contentView?.layoutSubtreeIfNeeded()
         func disclosure(in view: NSView) -> SDDisclosureRow? {
-            if let row = view as? SDDisclosureRow { return row }
+            if let row = view as? SDDisclosureRow, row.button.identifier?.rawValue == id { return row }
             for child in view.subviews {
                 if let found = disclosure(in: child) { return found }
             }
@@ -67,7 +64,7 @@ extension DictorControlPanelApp {
     }
 }
 
-/// Строка-раскрывашка: шеврон и «Дополнительно», справа — что внутри, пока
+/// Строка-раскрывашка: шеврон и название раздела, справа — что внутри, пока
 /// закрыто. Подпись — подсказка для поиска глазами: человек, который ищет
 /// «размер капсулы», должен понять, что он здесь, не раскрывая.
 final class SDDisclosureRow: NSView {

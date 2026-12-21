@@ -36,7 +36,9 @@ enum FillerWordRemover {
     /// ("ummm", "uhhhh", "ahhh", "hmmm") and the word-boundary lookahead
     /// would otherwise reject them. "er" and "erm" deliberately have no
     /// repeat quantifier: "er+" would also match the real word "err".
-    private static let fillerPatterns = ["um+", "uh+", "ah+", "er", "erm", "hm+"]
+    private static let fillerPatterns = ["um+", "uh+", "ah+", "er", "erm", "hm+",
+                                         // «мм» — миллиметры, «эм» — буква: берём только протянутое.
+                                         "э{2,}м*", "эм{2,}", "м{3,}", "хм+"]
 
     /// Языки, в которых «междометие» — обычное слово: немецкие «er» (он) и
     /// «um» (в, около), португальское «um» (один), «um» (ум, разум) в
