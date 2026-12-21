@@ -102,9 +102,9 @@ extension DictorControlPanelApp {
             cardDetail = speechModelUpdateDetail(modelUpdate, newModelName: profile.shortName)
         } else {
             cardTitle = profile.shortName + " · " + t("используется", "in use")
-            cardDetail = t("~630 МБ · русский, английский и ещё 16 языков · Neural Engine. "
+            cardDetail = t("~630 МБ · русский, английский и ещё 23 языка · Neural Engine. "
                            + "Работает целиком на этом Mac; скачивается с huggingface.co при установке.",
-                           "~630 MB · Russian, English and 16 more · Neural Engine. "
+                           "~630 MB · Russian, English and 23 more · Neural Engine. "
                            + "Runs entirely on this Mac; downloads from huggingface.co at setup.")
         }
         let card = SDModelCard(

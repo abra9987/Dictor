@@ -169,19 +169,17 @@ versions back stops being a fallback.
 
 ## How the settings are divided
 
-A tab answers one question a person has, not one region of the code:
-**Dictation** is everything before the text, **Text** is everything after,
-**Look** is what shows up on screen, **Privacy** is what leaves this Mac,
-**App** is the product itself, **Service** is whether any of it works right
-now. A setting lives where it is looked for at the
-moment it is needed — the microphone is remembered when you are about to
-speak, not while reading a tab called "General".
+By how often a person touches them. **Main** holds the six rows without which
+dictation is not set up; a self-test keeps it at six. **Fine-tuning** holds
+everything else in seven closed sections named after what they change. News is
+the exception: an available, running or failed update shows on Main as well,
+because nobody opens a section to look for it.
 
 Two consequences worth keeping:
 
 - **State is not a preference.** Permissions, the model, the measurements and
-  the maintenance actions have nothing to toggle. They live in a tab of their
-  own ("Service") whose caption says so in words — a tab row promises
+  the maintenance actions have nothing to toggle. They live on a page of their
+  own ("Service", opened from Main) whose caption says so in words — a tab row promises
   preferences, and the promise has to be withdrawn out loud. A tab that is
   settings-free declares itself in `SETTINGS_TABS` with a reason; every other
   tab must hold at least one row, which is how the old empty "Model" tab is
@@ -191,8 +189,7 @@ Two consequences worth keeping:
   with no control column. A switch that switches nothing is worse than an
   absent one, but the fact itself must not disappear either.
 
-Navigation stays flat: six tabs fit 767 pt in both languages, so a group
-header inside a tab does the job a sub-tab would have done. The badge dot on a
+Navigation stays shallow: two tabs, and sections that open in place. The badge dot on a
 tab label is reserved for news the person would otherwise miss — an available
 update — and not for state, which already calls out from the sidebar footer
 and the "text wasn't inserted" banner.
@@ -259,7 +256,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `HotkeyTapThread.swift`, `HotkeyStallTool.swift` | the hotkey event tap on its own thread (decisions under a lock, actions queued to main), main-thread checkpoints for late-press logging, and the debug stall check |
 | `IndicatorSelfTests.swift` | self-tests for the edge glow and live text |
 | `UpdateProgressApp.swift` | the separate process that shows install progress while the helper replaces the app |
-| `ControlPanel.swift`, `ControlPanel*.swift` | the window, `DictorControlPanelApp`: `ControlPanel.swift` holds its state and lifecycle; sections (`Sidebar`, `Today`, `Stats`, `History`, `Dictionary`), settings (`Settings` plus a file per tab: `DictationTab`, `TextTab`, `LookTab`, `AppPrivacyTabs`, `ServiceTab`), `Updates`, `Refresh`, `Previews` |
+| `ControlPanel.swift`, `ControlPanel*.swift` | the window, `DictorControlPanelApp`: `ControlPanel.swift` holds its state and lifecycle; sections (`Sidebar`, `Today`, `Stats`, `History`, `Dictionary`), settings (`Settings`, the Main tab in `DictationTab`, the folds in `FineTuning` with rows in `TextTab`, `LookTab`, `EdgeGlow`, `AppPrivacyTabs`, the status page in `ServiceTab`), `Updates`, `Refresh`, `Previews` |
 | `MainWindow.swift`, `SettingsUI.swift`, `SDTheme.swift` | the design system — every control is drawn by hand to match the mockups in both themes. Window pieces: `MainWindowCards`, `MainWindowRows`, `HistoryListViews`, `EnamelAndHintViews`; settings pieces: `SettingsControls`, `SettingsFieldControls`, `SettingsCards` |
 | `HotkeyListener.swift`, `HotkeyRecorder.swift`, `HotkeyChoice.swift` | the event tap and chord handling; recording a new shortcut in the window; the shortcut type and key names |
 | `AudioCapture.swift`, `AudioInputDevices.swift` | recording, conversion, the list of input devices and the default one |
@@ -275,7 +272,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `BrowserTyping.swift` | the one place insertion types instead of pasting: a text field inside a Chrome web page, where ⌘V is lost every other time |
 | `Settings.swift`, `SettingsHistory.swift`, `SettingsUpdateState.swift`, `SettingsIndicators.swift`, `CoreTypes.swift`, `DictationOptions.swift`, `DictationHistoryTypes.swift` | stored settings (history and update state are `extension Settings`, which `check.sh` reads together with the class) and shared types: constants, dictation options, history and usage records |
 | `SettingsCatalog.swift` | the tab list and the settings registry: every `Settings` var is declared shown-somewhere, internal, or user data — `check.sh` cross-checks the list, the `settings-reachable` suite proves the shown rows are clickable and that every declared tab exists and holds at least one row |
-| `SettingsAdvanced.swift` | the «More options» disclosure at the end of a settings tab: rows marked `advanced: true` in the registry live under it; open state is per tab and per window session, never stored in `Settings` |
+| `SettingsAdvanced.swift`, `ControlPanelFineTuning.swift` | the Fine-tuning tab: seven folds from `SETTINGS_FOLDS`, each closed until clicked; rows marked `fold:` in the registry live there; open state is per window session, never stored in `Settings` |
 | `Statistics.swift`, `StatisticsCharts.swift` | what the Statistics section shows, and its charts |
 | `UpdateCheck.swift`, `UpdateWindow.swift`, `UpdateHelperScript.swift` | the updater; the helper script that replaces the app, and the private files it writes |
 | `UpdateDownload.swift` | fetching the archive over a bad link: a stall (not slowness) breaks the connection, the next attempt resumes with `Range`/`If-Range`, progress in bytes for both install paths |

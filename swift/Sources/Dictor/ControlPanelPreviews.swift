@@ -32,10 +32,17 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
     let frames: [(tab: String, name: String, open: Set<String>)] =
         SETTINGS_TABS.map { ($0.id, $0.id, []) }
         + SETTINGS_FOLDS.map { ("app", "app-" + $0.id, [$0.id]) }
+        + [("dictation", "dictation-languages", [])]
     for frame in frames {
         let tab = frame.name
         panel.settingsTab = frame.tab
         DictorControlPanelApp.openFolds = frame.open
+        // Выбранные языки подставляются только этому процессу, поверх
+        // настоящих настроек: снимок не должен менять язык живой диктовки.
+        UserDefaults.standard.setVolatileDomain(
+            frame.name == "dictation-languages"
+                ? ["dictation_language": DictationLanguage.russianEnglish.rawValue] : [:],
+            forName: UserDefaults.argumentDomain)
         for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                          ("dark", NSAppearance.Name.darkAqua)] {
             window.appearance = NSAppearance(named: appearanceName)
