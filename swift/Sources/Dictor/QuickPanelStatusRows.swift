@@ -31,7 +31,7 @@ extension DictorQuickPanel {
         let title = label(view.title, size: 14, weight: .semibold,
                           color: kind == .off ? SD.C.graphite : SD.C.ink)
         let subtitle = label(view.subtitle, size: 12,
-                             color: kind == .off ? SD.C.hintText : SD.C.graphite)
+                             color: SD.C.graphite)
         subtitle.maximumNumberOfLines = 2
         subtitle.preferredMaxLayoutWidth = Self.panelWidth - 32 - 36 - 12
 

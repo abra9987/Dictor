@@ -293,12 +293,28 @@ extension DictorSelfTest {
             editor.toggle(.russian)
             try expect(editor.selection, equals: .russian,
                        "unticking the last language must not silently turn on auto")
-            // Галочки настоящие: клик по языку доходит до выбора, а «Другие
-            // языки» открывают остальные.
             @MainActor
             func editorButtons(_ v: NSView) -> [NSButton] {
                 ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap { editorButtons($0) }
             }
+            // Из «Авто» — туда, где большинство и стоит до первого выбора.
+            @MainActor
+            func fromAuto() -> LanguageEditorView {
+                LanguageEditorView(selection: .auto,
+                                   state: LanguageEditorState(selection: .auto, preferred: .russianEnglish),
+                                   interfaceLanguage: .russian)
+            }
+            let manual = fromAuto()
+            editorButtons(manual).first { $0.title == "Выбрать языки" }?.performClick(nil)
+            try expect(manual.selection, equals: .russianEnglish,
+                       "leaving auto must tick the languages of this Mac")
+            let single = fromAuto()
+            editorButtons(single).first { $0.identifier?.rawValue == "ru" }?.performClick(nil)
+            try expect(single.selection, equals: .russian, "one tick from auto means exactly that language")
+            editorButtons(single).first { $0.identifier?.rawValue == "en" }?.performClick(nil)
+            try expect(single.selection, equals: .russianEnglish, "the second tick adds to the first")
+            // Галочки настоящие: клик по языку доходит до выбора, а «Другие
+            // языки» открывают остальные.
             editorButtons(editor).first { $0.identifier?.rawValue == "de" }?.performClick(nil)
             try expect(editor.selection.contains(.german), equals: true, "a click on a language must tick it")
             @MainActor

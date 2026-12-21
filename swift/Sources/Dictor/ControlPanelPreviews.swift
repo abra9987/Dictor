@@ -32,7 +32,8 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
     let frames: [(tab: String, name: String, open: Set<String>)] =
         SETTINGS_TABS.map { ($0.id, $0.id, []) }
         + SETTINGS_FOLDS.map { ("app", "app-" + $0.id, [$0.id]) }
-        + [("dictation", "dictation-languages", []), ("dictation", "dictation-languages-open", [])]
+        + [("dictation", "dictation-languages", []), ("dictation", "dictation-languages-open", []),
+           ("dictation", "dictation-auto-open", [])]
     // Язык интерфейса на снимке — тоже только для этого процесса.
     let base: [String: Any] = interfaceLanguage.map { ["interface_language": $0] } ?? [:]
     for frame in frames {
@@ -47,8 +48,15 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
             forName: UserDefaults.argumentDomain)
         DictorControlPanelApp.languageEditor = frame.name == "dictation-languages-open"
             ? LanguageEditorState(selection: .russianEnglish) : nil
-        // Самый высокий вариант: раскрыты и остальные языки.
-        DictorControlPanelApp.languageEditor?.showsOthers = true
+        if frame.name == "dictation-auto-open" {
+            DictorControlPanelApp.languageEditor = LanguageEditorState(selection: .auto)
+            UserDefaults.standard.setVolatileDomain(
+                base.merging(["dictation_language": DictationLanguage.auto.rawValue]) { $1 },
+                forName: UserDefaults.argumentDomain)
+        } else {
+            // Самый высокий вариант: раскрыты и остальные языки.
+            DictorControlPanelApp.languageEditor?.showsOthers = true
+        }
         for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                          ("dark", NSAppearance.Name.darkAqua)] {
             window.appearance = NSAppearance(named: appearanceName)
