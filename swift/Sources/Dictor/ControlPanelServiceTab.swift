@@ -5,7 +5,7 @@ extension DictorControlPanelApp {
 
     /// Разрешения, модель, измерения и обслуживание. Ни одного переключателя
     /// предпочтений: всё здесь — ответ на вопрос «что там со службой», и
-    /// приходят сюда из подвала сайдбара или из «Общего».
+    /// приходят сюда из подвала сайдбара или из «Основного».
     // MARK: Страница состояния — работает ли всё это сейчас
 
     /// Разрешения, модель, измерения и обслуживание. Ни одного переключателя:
@@ -17,7 +17,7 @@ extension DictorControlPanelApp {
         let caption = panelLabel(
             t("Состояние диктовки на этом Mac. Здесь нечего настраивать — только увидеть и починить.",
               "How dictation is doing on this Mac. Nothing to configure here — only to see and to fix."),
-            size: 11.5, color: SD.C.subtle)
+            size: 11.5, color: SD.C.graphite)
         caption.preferredMaxLayoutWidth = 640
         root.addArrangedSubview(caption)
 
@@ -82,7 +82,7 @@ extension DictorControlPanelApp {
             // остальное бесполезно. Он всегда первый и выделен цветом.
             let isBlocker = index == 0 && !report.isInstalledInApplications
             root.addArrangedSubview(permissionsNoteRow(line,
-                                                       color: isBlocker ? SD.C.voice : SD.C.subtle))
+                                                       color: isBlocker ? SD.C.voice : SD.C.graphite))
         }
     }
 
@@ -209,8 +209,16 @@ extension DictorControlPanelApp {
                                  enabled: dismissed > 0),
             style: .card
         )
+        // Сюда приходят, когда что-то сломалось: здесь же и письмо автору.
+        let writeRow = SDRowView(
+            title: t("Написать автору", "Write to the author"),
+            subtitle: t("К письму можно приложить отчёт о состоянии", "A status report can go with the message"),
+            control: panelButton(t("Написать…", "Write…"),
+                                 action: #selector(reportProblemFromPanel(_:))),
+            style: .card
+        )
         root.addArrangedSubview(settingsGroup(t("Обслуживание", "Maintenance"),
-                                              rows: [hintsRow]))
+                                              rows: [writeRow, hintsRow]))
     }
 
     /// Заголовок группы раздела «Служба» — тот же, что у групп настроек:

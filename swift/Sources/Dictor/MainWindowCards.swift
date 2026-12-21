@@ -25,7 +25,7 @@ final class SDStatCardView: NSView {
             string: caption.uppercased(),
             attributes: [
                 .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                .foregroundColor: SD.C.subtle,
+                .foregroundColor: SD.C.graphite,
                 .kern: 0.55,
             ])
 
@@ -48,7 +48,7 @@ final class SDStatCardView: NSView {
             deltaLabel.font = .systemFont(ofSize: 12, weight: .semibold)
             // Рост — зелёным, падение — приглушённым: «минус» зелёным
             // читается как успех.
-            deltaLabel.textColor = delta.isPositive ? SD.C.positive : SD.C.subtle
+            deltaLabel.textColor = delta.isPositive ? SD.C.positive : SD.C.graphite
             valueRow.addArrangedSubview(deltaLabel)
         }
 
@@ -64,7 +64,7 @@ final class SDStatCardView: NSView {
         } else if let footnote {
             let footnoteLabel = NSTextField(labelWithString: footnote)
             footnoteLabel.font = .systemFont(ofSize: 11.5)
-            footnoteLabel.textColor = SD.C.subtle
+            footnoteLabel.textColor = SD.C.graphite
             footnoteLabel.lineBreakMode = .byTruncatingTail
             column.addArrangedSubview(footnoteLabel)
             column.setCustomSpacing(10, after: valueRow)

@@ -108,7 +108,9 @@ final class SDRowView: NSView, SettingsRowProviding {
         if let subtitle, !subtitle.isEmpty {
             let subtitleLabel = NSTextField(labelWithString: subtitle)
             subtitleLabel.font = .systemFont(ofSize: style.subtitleSize)
-            subtitleLabel.textColor = SD.C.subtle
+            // graphite, а не subtle: бледная подпись на белой карточке не
+            // дотягивала до контраста 4,5:1, а в ней половина смысла строки.
+            subtitleLabel.textColor = SD.C.graphite
             // Длинная подпись переносится, а не толкает контрол за правый
             // край панели: однострочная intrinsic-ширина у трёх вкладок
             // выжимала строки на 26 pt за пределы видимой области.

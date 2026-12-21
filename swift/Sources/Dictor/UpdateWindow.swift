@@ -109,7 +109,7 @@ final class UpdateAvailableWindow: NSWindow {
         // вправе знать, почему подсунуть чужую сборку по этому пути нельзя.
         let assurance = label(t("Архив сверяется с контрольной суммой и подписью Dictor.",
                                 "The archive is checked against its checksum and Dictor’s signature."),
-                              size: 11.5, color: SD.C.subtle)
+                              size: 11.5, color: SD.C.graphite)
         assurance.preferredMaxLayoutWidth = Self.windowWidth - 56
         root.addArrangedSubview(assurance)
         root.setCustomSpacing(18, after: assurance)

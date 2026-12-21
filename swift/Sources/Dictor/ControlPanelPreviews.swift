@@ -8,7 +8,7 @@ struct SettingsPreviewExportError: LocalizedError {
 }
 
 @MainActor
-func exportSettingsPanelPreviews(to directory: URL) throws {
+func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? = nil) throws {
     let fileManager = FileManager.default
     try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
     let panel = DictorControlPanelApp()
@@ -32,7 +32,9 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
     let frames: [(tab: String, name: String, open: Set<String>)] =
         SETTINGS_TABS.map { ($0.id, $0.id, []) }
         + SETTINGS_FOLDS.map { ("app", "app-" + $0.id, [$0.id]) }
-        + [("dictation", "dictation-languages", [])]
+        + [("dictation", "dictation-languages", []), ("dictation", "dictation-languages-open", [])]
+    // Язык интерфейса на снимке — тоже только для этого процесса.
+    let base: [String: Any] = interfaceLanguage.map { ["interface_language": $0] } ?? [:]
     for frame in frames {
         let tab = frame.name
         panel.settingsTab = frame.tab
@@ -40,9 +42,13 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
         // Выбранные языки подставляются только этому процессу, поверх
         // настоящих настроек: снимок не должен менять язык живой диктовки.
         UserDefaults.standard.setVolatileDomain(
-            frame.name == "dictation-languages"
-                ? ["dictation_language": DictationLanguage.russianEnglish.rawValue] : [:],
+            frame.name.hasPrefix("dictation-languages")
+                ? base.merging(["dictation_language": DictationLanguage.russianEnglish.rawValue]) { $1 } : base,
             forName: UserDefaults.argumentDomain)
+        DictorControlPanelApp.languageEditor = frame.name == "dictation-languages-open"
+            ? LanguageEditorState(selection: .russianEnglish) : nil
+        // Самый высокий вариант: раскрыты и остальные языки.
+        DictorControlPanelApp.languageEditor?.showsOthers = true
         for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                          ("dark", NSAppearance.Name.darkAqua)] {
             window.appearance = NSAppearance(named: appearanceName)
@@ -72,10 +78,13 @@ func exportSettingsPanelPreviews(to directory: URL) throws {
             exported += 1
         }
     }
+    // Дальше — кадры обновлений: им ни чужой язык, ни редактор не нужны.
+    UserDefaults.standard.setVolatileDomain(base, forName: UserDefaults.argumentDomain)
+    DictorControlPanelApp.languageEditor = nil
 
     // Отдельными кадрами — строка «Версия» в трёх состояниях. «Доступно»:
-    // на «Основном» появляется строка, а у вкладки — точка. «Скачивание» и «сбой» — тексты загрузчика как в бою:
-    // сбой длинный, и влезает ли он в подзаголовок, видно только на снимке.
+    // новость стоит в шапке. «Скачивание» и «сбой» — тексты загрузчика как в бою:
+    // сбой длинный, и не режется ли он, видно только на снимке.
     let previewLanguage = Settings.shared.interfaceLanguage
     let updateStates: [(String, ControlPanelUpdateState)] = [
         ("update", .available(DictorRelease(tagName: "v1.8.0", version: "1.8.0",

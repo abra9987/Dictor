@@ -26,8 +26,8 @@ extension DictorControlPanelApp {
         var rows: [NSView] = [
             SDRowView(
                 title: t("Начать и остановить диктовку", "Start and stop dictation"),
-                subtitle: t("Работает в любом приложении, пока служба включена",
-                            "Works in any app while the service is running"),
+                subtitle: t("Работает в любом приложении. Чтобы изменить, нажмите на клавишу справа",
+                            "Works in any app. Click the key on the right to change it"),
                 control: hotkeyControl(shortcut: draft.dictationHotkey, kind: .dictation),
                 style: .card
             ),
@@ -42,31 +42,19 @@ extension DictorControlPanelApp {
         triggerPills.onSelect = { [weak self] raw in
             guard let mode = TriggerMode(rawValue: raw) else { return }
             self?.settings.triggerMode = mode
+            self?.refreshAfterToggle()
         }
         rows.append(SDRowView(
             title: t("Режим клавиши", "Key behavior"),
-            subtitle: t("Удерживать — запись, пока клавиша зажата. Переключать — "
-                        + "нажатие включает, следующее выключает",
-                        "Hold records while the key is down. Toggle starts on one "
-                        + "press and stops on the next"),
+            // Только про выбранный режим: два объяснения сразу не читали.
+            subtitle: settings.triggerMode == .hold
+                ? t("Запись идёт, пока клавиша зажата", "Records while the key is down")
+                : t("Нажатие начинает запись, следующее заканчивает", "One press starts recording, the next one stops it"),
             control: triggerPills,
             style: .card
         ))
 
-        let languageChips = LanguageChipsView(selection: settings.dictationLanguage,
-                                              interfaceLanguage: language,
-                                              maxWidth: 330, trailing: true)
-        languageChips.onChange = { [weak self] chosen in
-            self?.settings.dictationLanguage = chosen
-            // Подпись строки говорит, что меняет выбор, — её надо обновить.
-            DispatchQueue.main.async { self?.refresh() }
-        }
-        rows.append(SDRowView(
-            title: t("Языки диктовки", "Dictation languages"),
-            subtitle: settings.dictationLanguage.effectNote(language),
-            control: languageChips,
-            style: .card
-        ))
+        rows += languageRows()
 
         let microphonePopup = NSPopUpButton()
         microphonePopup.addItem(withTitle: t("Системный по умолчанию", "System default"))
@@ -107,32 +95,73 @@ extension DictorControlPanelApp {
         root.addArrangedSubview(settingsGroup(nil, rows: rows))
         if Self.hotkeyNoticeKind == .dictation { addHotkeyNotice(to: root) }
 
-        // Обновление и сбой его установки — новость, её не прячут в раздел.
-        switch updateState {
-        case .available, .preparing, .failed:
-            root.addArrangedSubview(settingsGroup(nil, rows: [versionRow()]))
-        case .notChecked, .checking, .upToDate:
-            break
-        }
+        root.addArrangedSubview(settingsGroup(nil, rows: [statusDoorRow()]))
+    }
 
-        // Состояние службы вкладкой не является: переключать там нечего.
-        // Дверь туда стоит рядом с «написать»: обе ищет человек, у которого
-        // что-то сломалось.
-        let help = NSStackView(views: [
-            panelButton(t("Состояние…", "Status…"),
-                        action: #selector(openServiceSectionFromPanel(_:))),
-            panelButton(t("Написать…", "Write…"),
-                        action: #selector(reportProblemFromPanel(_:))),
-        ])
-        help.orientation = .horizontal
-        help.spacing = 8
-        root.addArrangedSubview(settingsGroup(nil, rows: [SDRowView(
-            title: t("Что-то не работает?", "Something not working?"),
-            subtitle: t("Проверьте разрешения и модель или опишите проблему",
-                        "Check permissions and the model, or describe the problem"),
-            control: help,
+    /// Дверь на страницу состояния. Справа — ответ, ради которого туда
+    /// обычно идут, теми же словами, что в подвале сайдбара.
+    private func statusDoorRow() -> NSView {
+        let status = serviceStatusPresentation(currentServiceStatus(), language: language)
+        return SDRowView(
+            title: t("Состояние и диагностика", "Status and diagnostics"),
+            subtitle: t("Разрешения macOS, модель, письмо автору", "macOS permissions, the model, a message to the author"),
+            control: SDValueButton(title: status.title, symbol: "chevron.right",
+                                   color: status.wantsAttention ? SD.C.danger : SD.C.graphite,
+                                   filled: false, target: self,
+                                   action: #selector(openServiceSectionFromPanel(_:))),
             style: .card
-        )]))
+        )
+    }
+
+    // MARK: Языки
+
+    /// Раскрытый редактор языков; nil — видна одна строка с итогом. Положение
+    /// экрана, как openFolds: в Settings не пишется.
+    static var languageEditor: LanguageEditorState?
+
+    private func languageRows() -> [NSView] {
+        let editing = Self.languageEditor
+        let summary = SDValueButton(title: settings.dictationLanguage.summary(language),
+                                    symbol: editing == nil ? "chevron.down" : "chevron.up",
+                                    filled: true, target: self,
+                                    action: #selector(languageSummaryClicked(_:)))
+        summary.setAccessibilityExpanded(editing != nil)
+        let row = SDRowView(
+            title: t("Языки диктовки", "Dictation languages"),
+            // Раскрытый редактор говорит то же самое внизу.
+            subtitle: editing == nil ? settings.dictationLanguage.effectNote(language) : nil,
+            control: summary,
+            style: .card
+        )
+        guard let editing else { return [row] }
+
+        let editor = LanguageEditorView(selection: settings.dictationLanguage, state: editing,
+                                        interfaceLanguage: language)
+        editor.onChange = { [weak self] chosen in
+            self?.settings.dictationLanguage = chosen
+            // Итог в строке выше меняется вместе с галочкой.
+            DispatchQueue.main.async { self?.refresh() }
+        }
+        editor.onStateChange = { [weak self] state in
+            Self.languageEditor = state
+            DispatchQueue.main.async { self?.refresh(force: true) }
+        }
+        let holder = NSView()
+        editor.translatesAutoresizingMaskIntoConstraints = false
+        holder.addSubview(editor)
+        NSLayoutConstraint.activate([
+            editor.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 14),
+            editor.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor, constant: -14),
+            editor.topAnchor.constraint(equalTo: holder.topAnchor, constant: 14),
+            editor.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -14),
+        ])
+        return [row, holder]
+    }
+
+    @objc func languageSummaryClicked(_ sender: NSButton) {
+        Self.languageEditor = Self.languageEditor == nil
+            ? LanguageEditorState(selection: settings.dictationLanguage) : nil
+        refresh(force: true)
     }
 
     @objc private func selectMicrophoneFromPanel(_ sender: NSPopUpButton) {

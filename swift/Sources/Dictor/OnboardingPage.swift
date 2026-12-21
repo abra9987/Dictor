@@ -103,7 +103,7 @@ final class OnboardingPageView: NSView {
         }
 
         railHint.font = .systemFont(ofSize: 11.5)
-        railHint.textColor = SD.C.subtle
+        railHint.textColor = SD.C.graphite
         railHint.stringValue = t("Шаги переключаются сами, как только macOS выдаёт разрешение или модель дочитывается.",
                                  "Steps advance by themselves as macOS grants a permission or the model finishes downloading.")
 
@@ -280,7 +280,7 @@ final class OnboardingRailRow: NSView {
         titleLabel.lineBreakMode = .byWordWrapping
 
         noteLabel.font = .systemFont(ofSize: 11.5)
-        noteLabel.textColor = SD.C.subtle
+        noteLabel.textColor = SD.C.graphite
         noteLabel.maximumNumberOfLines = 1
 
         let text = NSStackView(views: [titleLabel, noteLabel])
@@ -323,13 +323,13 @@ final class OnboardingRailRow: NSView {
             badge.state = .current
             titleLabel.font = .systemFont(ofSize: 13.5, weight: .semibold)
             titleLabel.textColor = SD.C.ink
-            noteLabel.textColor = SD.C.subtle
+            noteLabel.textColor = SD.C.inkSecondary
             highlight.fill = SD.C.sidebarSelection
         case .todo:
             badge.state = .todo
             titleLabel.font = .systemFont(ofSize: 13.5, weight: .medium)
             titleLabel.textColor = SD.C.graphite
-            noteLabel.textColor = SD.C.subtle
+            noteLabel.textColor = SD.C.graphite
             highlight.fill = .clear
         }
     }
@@ -374,7 +374,7 @@ final class OnboardingBadgeView: NSView {
             circle.lineWidth = 1.5
             circle.stroke()
             label = String(number)
-            labelColor = SD.C.subtle
+            labelColor = SD.C.graphite
         }
 
         let font = NSFont.systemFont(ofSize: state == .done ? 10 : 11, weight: .semibold)
@@ -484,7 +484,7 @@ final class OnboardingKeycapsView: NSStackView {
             if index > 0 {
                 let plus = NSTextField(labelWithString: "+")
                 plus.font = .systemFont(ofSize: 12)
-                plus.textColor = SD.C.subtle
+                plus.textColor = SD.C.graphite
                 addArrangedSubview(plus)
             }
             addArrangedSubview(OnboardingKeycapView(text: cap))

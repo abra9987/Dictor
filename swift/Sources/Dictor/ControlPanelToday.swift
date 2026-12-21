@@ -278,7 +278,7 @@ extension DictorControlPanelApp {
     /// Пустое состояние по макету 5f: волна, заголовок, что нажать.
     func makeTodayEmptyState() -> NSView {
         let wave = SDMiniWaveView(values: [0.09, 0.09, 0.09, 0.3, 0.09, 0.09, 0.09],
-                                  color: SD.C.subtle,
+                                  color: SD.C.graphite,
                                   barWidth: 2,
                                   gap: 2)
         wave.translatesAutoresizingMaskIntoConstraints = false

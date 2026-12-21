@@ -51,7 +51,7 @@ struct SettingsTab {
 }
 
 let SETTINGS_TABS: [SettingsTab] = [
-    // Идентификаторы прежние: на них держатся точка обновления, внешние
+    // Идентификаторы прежние: на них держатся внешние
     // ссылки и память прокрутки.
     .init(id: "dictation", ru: "Основное", en: "Main"),
     .init(id: "app", ru: "Тонкая настройка", en: "Fine-tuning"),
@@ -77,24 +77,28 @@ struct SettingsFold {
     /// Что внутри: по этой подписи человек находит настройку, не раскрывая.
     let summaryRu: String
     let summaryEn: String
+    /// Первая группа — про саму диктовку, вторая — про данные и программу.
+    let group: Group
+
+    enum Group: CaseIterable { case dictation, data }
 }
 
 let SETTINGS_FOLDS: [SettingsFold] = [
     .init(id: "look", ru: "Капсула и свет", en: "Capsule and glow",
-          summaryRu: "Размер, место, цвета, живой текст", summaryEn: "Size, place, colors, live text"),
+          summaryRu: "Размер, место, цвета, живой текст", summaryEn: "Size, place, colors, live text", group: .dictation),
     .init(id: "text", ru: "Текст", en: "Text",
           summaryRu: "Пробел в конце, названия, слова-паразиты",
-          summaryEn: "Trailing space, names, filler words"),
-    .init(id: "dictionary", ru: "Файл словаря", en: "Dictionary file",
-          summaryRu: "Синхронизация, импорт и экспорт", summaryEn: "Sync, import and export"),
+          summaryEn: "Trailing space, names, filler words", group: .dictation),
     .init(id: "sound", ru: "Звук", en: "Sound",
-          summaryRu: "Сигналы и музыка во время записи", summaryEn: "Cues, and music while recording"),
+          summaryRu: "Сигналы и музыка во время записи", summaryEn: "Cues, and music while recording", group: .dictation),
     .init(id: "keys", ru: "Второе сочетание", en: "Second shortcut",
-          summaryRu: "Завершить диктовку иначе", summaryEn: "Finish a dictation differently"),
-    .init(id: "app", ru: "Приложение", en: "App",
-          summaryRu: "Язык интерфейса, запуск, обновления", summaryEn: "Interface language, startup, updates"),
+          summaryRu: "Завершить диктовку иначе", summaryEn: "Finish a dictation differently", group: .dictation),
+    .init(id: "dictionary", ru: "Файл словаря", en: "Dictionary file",
+          summaryRu: "Синхронизация, импорт и экспорт", summaryEn: "Sync, import and export", group: .data),
     .init(id: "history", ru: "История и приватность", en: "History and privacy",
-          summaryRu: "Что хранится и что уходит с Mac", summaryEn: "What is kept and what leaves the Mac"),
+          summaryRu: "Что хранится и что уходит с Mac", summaryEn: "What is kept and what leaves the Mac", group: .data),
+    .init(id: "app", ru: "Приложение", en: "App",
+          summaryRu: "Язык интерфейса, запуск, обновления", summaryEn: "Interface language, startup, updates", group: .data),
 ]
 
 enum SettingsExposure {

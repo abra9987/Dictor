@@ -177,7 +177,7 @@ final class SDSidebarItemView: NSControl {
         if let count, count > 0 {
             let countLabel = NSTextField(labelWithString: formattedUsageInteger(count, language: language))
             countLabel.font = .systemFont(ofSize: 11.5)
-            countLabel.textColor = isSelected ? SD.C.graphite : SD.C.subtle
+            countLabel.textColor = SD.C.graphite
             countLabel.translatesAutoresizingMaskIntoConstraints = false
             addSubview(countLabel)
             NSLayoutConstraint.activate([

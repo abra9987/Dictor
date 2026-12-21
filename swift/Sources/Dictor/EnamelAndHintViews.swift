@@ -194,7 +194,7 @@ final class SDHintBannerView: NSView {
         addSubview(enamel)
 
         let wave = SDMiniWaveView(values: [0.09, 0.09, 0.09, 0.3, 0.09, 0.09, 0.09],
-                                  color: SD.C.subtle,
+                                  color: SD.C.graphite,
                                   barWidth: 2,
                                   gap: 2)
         wave.translatesAutoresizingMaskIntoConstraints = false

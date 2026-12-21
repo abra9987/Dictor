@@ -57,6 +57,9 @@ extension DictorSelfTest {
             // строка каждого раздела есть и принимает клик. Иначе настройка
             // из реестра оказалась бы за дверью без ручки.
             DictorControlPanelApp.openFolds = []
+            let savedLanguageEditor = DictorControlPanelApp.languageEditor
+            DictorControlPanelApp.languageEditor = nil
+            defer { DictorControlPanelApp.languageEditor = savedLanguageEditor }
             // Обещание «Основного»: шесть строк. Седьмая — повод спросить,
             // какая из них лишняя.
             try expect(Set(byTab["dictation", default: []].map(\.title)).count, equals: 6,
@@ -272,20 +275,46 @@ extension DictorSelfTest {
                            "the share button has no receiver for its action")
             }
 
-            // Каждый язык модели достижим: выбран чипом или стоит в меню
-            // «Добавить язык», и ровно один раз.
-            let chips = LanguageChipsView(selection: .russianEnglish, interfaceLanguage: .russian,
-                                          maxWidth: 330, trailing: true)
-            let addable = chips.addableLanguages(preferred: DictationLanguage([.russian, .german]))
-            let offered = chips.selection.languages + addable.first + addable.rest
+            // Каждый язык модели стоит в редакторе ровно один раз.
+            let state = LanguageEditorState(selection: .russianEnglish,
+                                            preferred: DictationLanguage([.russian, .german]))
+            let offered = state.pinned + state.others(.russian)
             try expect(offered.count == SpeechLanguage.supported.count
                         && Set(offered) == Set(SpeechLanguage.supported),
                        equals: true, "every model language must be reachable exactly once")
-            try expect(addable.first, equals: [.german], "the languages of this Mac come first")
+            try expect(Set(state.pinned), equals: [.russian, .german, .english],
+                       "the languages of this Mac and the chosen ones are visible at once")
+            let editor = LanguageEditorView(selection: .russianEnglish, state: state, interfaceLanguage: .russian)
             var reported: DictationLanguage?
-            chips.onChange = { reported = $0 }
-            chips.select(chips.selection.adding(.polish))
+            editor.onChange = { reported = $0 }
+            editor.toggle(.polish)
             try expect(reported?.rawValue, equals: "ru+en+pl", "a new language must reach the settings")
+            editor.select(.russian)
+            editor.toggle(.russian)
+            try expect(editor.selection, equals: .russian,
+                       "unticking the last language must not silently turn on auto")
+            // Галочки настоящие: клик по языку доходит до выбора, а «Другие
+            // языки» открывают остальные.
+            @MainActor
+            func editorButtons(_ v: NSView) -> [NSButton] {
+                ((v as? NSButton).map { [$0] } ?? []) + v.subviews.flatMap { editorButtons($0) }
+            }
+            editorButtons(editor).first { $0.identifier?.rawValue == "de" }?.performClick(nil)
+            try expect(editor.selection.contains(.german), equals: true, "a click on a language must tick it")
+            @MainActor
+            func secondLanguageX() -> CGFloat {
+                editor.frame = NSRect(origin: .zero, size: editor.fittingSize)
+                editor.layoutSubtreeIfNeeded()
+                let box = editorButtons(editor).filter { $0.identifier != nil }[1]
+                return box.convert(NSPoint.zero, to: editor).x
+            }
+            let before = secondLanguageX()
+            editorButtons(editor).first { $0.title == "Другие языки" }?.performClick(nil)
+            try expect(abs(secondLanguageX() - before) < 1, equals: true,
+                       "opening the list must not move the languages already on screen")
+            try expect(editorButtons(editor).compactMap { $0.identifier }.count, equals: SpeechLanguage.supported.count,
+                       "the opened list must show every language")
+
             // Шаг языков не проскакивает, даже когда разрешения уже выданы и
             // модель на месте: автопереходы его не трогают.
             if let flow = OnboardingFlow.makeIfNeeded(force: true) {

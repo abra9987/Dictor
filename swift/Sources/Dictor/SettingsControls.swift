@@ -9,36 +9,6 @@ final class SDTabButton: NSButton {
         didSet { restyle() }
     }
 
-    /// Точка у ярлыка — новость, а не состояние: её ставит доступное
-    /// обновление. Состояние («разрешение отозвано») зовёт человека подвалом
-    /// сайдбара и баннером, где он в него и упирается; точка бережётся для
-    /// того, чего он иначе не заметит вовсе.
-    var showsBadge = false {
-        didSet {
-            guard showsBadge != oldValue else { return }
-            invalidateIntrinsicContentSize()
-            needsDisplay = true
-        }
-    }
-
-    static let badgeSize: CGFloat = 6
-    static let badgeGap: CGFloat = 6
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard showsBadge else { return }
-        // Заголовок кнопка центрирует сама, поэтому точку ставим от его
-        // правого края, а не от края кнопки: иначе при разной длине названий
-        // она гуляла бы то вплотную к тексту, то далеко от него.
-        let titleWidth = title.size(withAttributes: [.font: font ?? .systemFont(ofSize: 12.5)]).width
-        let size = SDTabButton.badgeSize
-        let rect = NSRect(x: bounds.midX + titleWidth / 2 + SDTabButton.badgeGap,
-                          y: bounds.midY - size / 2,
-                          width: size, height: size)
-        SD.C.voice.setFill()
-        NSBezierPath(ovalIn: rect).fill()
-    }
-
     /// Активная вкладка приподнята над полосой: белая карточка с мягкой
     /// тенью (в тёмной теме — светлее фона полосы). Прежняя заливка
     /// «чуть темнее фона» читалась как нажатая, а не как выбранная.
@@ -434,4 +404,90 @@ func keycapLabels(for choice: HotkeyChoice, language: InterfaceLanguage) -> [Str
         labels.append(hotkeyKeyName(for: choice.keycode))
     }
     return labels
+}
+
+// MARK: - Кнопка-значение
+
+/// Текущее значение и стрелка: вниз — раскроется под строкой, вправо —
+/// откроется другая страница.
+final class SDValueButton: NSButton {
+    private let filled: Bool
+
+    init(title: String, symbol: String, color: NSColor = SD.C.ink, filled: Bool,
+         target: AnyObject?, action: Selector) {
+        self.filled = filled
+        super.init(frame: .zero)
+        // Пробел — зазор до стрелки: imageHugsTitle кладёт её вплотную.
+        self.title = title + " "
+        setAccessibilityLabel(title)
+        self.target = target
+        self.action = action
+        isBordered = false
+        font = .systemFont(ofSize: 12, weight: .medium)
+        contentTintColor = color
+        lineBreakMode = .byTruncatingTail
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        imagePosition = .imageTrailing
+        imageHugsTitle = true
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(equalToConstant: 27).isActive = true
+        widthAnchor.constraint(lessThanOrEqualToConstant: 330).isActive = true
+        restyle()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return NSSize(width: size.width + (filled ? 20 : 4), height: 27)
+    }
+
+    private func restyle() {
+        guard filled else { return }
+        layer?.backgroundColor = effectiveAppearance.isDark
+            ? NSColor.white.withAlphaComponent(0.07).cgColor
+            : NSColor.black.withAlphaComponent(0.05).cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        restyle()
+    }
+}
+
+/// Клавиши, которые меняются нажатием на них самих: отдельная кнопка
+/// «Изменить» рядом была вторым элементом ради того же действия.
+final class SDKeycapButton: NSView {
+    let button: NSButton
+
+    init(keys: [String], accessibilityLabel: String, toolTip: String,
+         target: AnyObject?, action: Selector) {
+        button = NSButton(title: "", target: target, action: action)
+        super.init(frame: .zero)
+        let caps = SDKeycaps(keys: keys)
+        button.isBordered = false
+        button.isTransparent = false
+        button.toolTip = toolTip
+        button.setAccessibilityLabel(accessibilityLabel)
+        // Кнопка лежит поверх клавиш и забирает клик целиком.
+        for view in [caps, button] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: trailingAnchor),
+                view.topAnchor.constraint(equalTo: topAnchor),
+                view.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
 }

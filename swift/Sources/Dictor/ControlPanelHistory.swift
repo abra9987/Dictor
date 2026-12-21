@@ -140,7 +140,7 @@ extension DictorControlPanelApp {
             string: historyMatchesCaption(count: entries.count).uppercased(),
             attributes: [
                 .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
-                .foregroundColor: SD.C.subtle,
+                .foregroundColor: SD.C.graphite,
                 .kern: 0.5,
             ])
         let countRow = NSStackView(views: [countLabel])
@@ -282,7 +282,7 @@ extension DictorControlPanelApp {
         ])
 
         let badge = SDMiniWaveView(values: [0.35, 0.8, 0.5, 0.6],
-                                   color: SD.C.subtle,
+                                   color: SD.C.graphite,
                                    barWidth: 1.5,
                                    gap: 1.5)
         badge.translatesAutoresizingMaskIntoConstraints = false

@@ -75,7 +75,7 @@ extension DictorQuickPanel {
         // и два пути в одно окно на 300 pt — это шум, а не удобство.
         let row = NSView()
         let caption = label(t("Недавнее", "Recent"), size: 11.5, weight: .semibold,
-                            color: SD.C.subtle)
+                            color: SD.C.graphite)
         caption.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(caption)
         NSLayoutConstraint.activate([
@@ -105,7 +105,7 @@ extension DictorQuickPanel {
             parts.append(formatter.string(from: createdAt))
         }
         parts.append(dictatedWordsLabel(words, language: state.interfaceLanguage))
-        let meta = label(parts.joined(separator: " · "), size: 10.5, color: SD.C.subtle)
+        let meta = label(parts.joined(separator: " · "), size: 10.5, color: SD.C.graphite)
 
         let copyButton = NSButton(title: t("Скопировать", "Copy"),
                                   target: self, action: #selector(copyRecentClicked(_:)))

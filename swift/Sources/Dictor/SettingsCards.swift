@@ -21,7 +21,7 @@ final class SDModelCard: NSView {
         titleLabel.textColor = SD.C.ink
         let detailLabel = NSTextField(labelWithString: detail)
         detailLabel.font = .systemFont(ofSize: 11)
-        detailLabel.textColor = SD.C.subtle
+        detailLabel.textColor = SD.C.graphite
         // Подпись переносится. Однострочной она была шире вкладки: рендер
         // «Службы» выходил 858 pt вместо 767, а в окне правый край текста
         // уезжал за карточку.

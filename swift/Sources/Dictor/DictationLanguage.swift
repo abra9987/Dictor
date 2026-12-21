@@ -140,11 +140,16 @@ struct DictationLanguage: RawRepresentable, Hashable, Sendable {
         guard !isAuto else {
             return localizedText("Определяются сами", "Detected automatically", language: interfaceLanguage)
         }
-        return languages.enumerated().map { index, language in
+        // Длинный набор не влезает в строку настроек и в панель меню-бара.
+        let shown = languages.count > 3 ? Array(languages.prefix(2)) : languages
+        let names = shown.enumerated().map { index, language in
             let name = language.name(interfaceLanguage)
             // В русском названия языков внутри фразы — со строчной.
             return index > 0 && interfaceLanguage == .russian ? name.lowercased() : name
         }.joined(separator: ", ")
+        let hidden = languages.count - shown.count
+        return hidden == 0 ? names : names + localizedText(" и ещё \(hidden)", " and \(hidden) more",
+                                                           language: interfaceLanguage)
     }
 
     /// Что этот выбор на самом деле меняет.
@@ -222,6 +227,8 @@ extension DictorSelfTest {
                    "removing the last language returns to auto")
         try expect(DictationLanguage.russianEnglish.summary(.russian), equals: "Русский, английский",
                    "the summary reads as a phrase")
+        try expect(choice(.russian, .english, .german, .polish).summary(.russian).hasSuffix(" и ещё 2"), equals: true,
+                   "a long set must fit into one row")
         for interfaceLanguage in [InterfaceLanguage.russian, .english] {
             for language in SpeechLanguage.allCases {
                 try expect(language.name(interfaceLanguage).lowercased() == language.rawValue, equals: false,

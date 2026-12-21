@@ -70,7 +70,7 @@ class OnboardingStepView: NSView {
         bodyStack.spacing = 14
 
         footNote.font = .systemFont(ofSize: 12)
-        footNote.textColor = SD.C.subtle
+        footNote.textColor = SD.C.graphite
         footNote.maximumNumberOfLines = 2
         footNote.lineBreakMode = .byWordWrapping
 
@@ -167,7 +167,7 @@ final class OnboardingWelcomeStepView: OnboardingStepView {
 
         let caption = NSTextField(labelWithString: t("ТАК ЭТО ВЫГЛЯДИТ", "HOW IT LOOKS"))
         caption.font = .systemFont(ofSize: 11, weight: .medium)
-        caption.textColor = SD.C.subtle
+        caption.textColor = SD.C.graphite
         bodyStack.addArrangedSubview(caption)
         bodyStack.setCustomSpacing(9, after: caption)
 
@@ -297,7 +297,7 @@ final class OnboardingPermissionRowView: NSView {
         grantButton.font = .systemFont(ofSize: 12.5, weight: .semibold)
 
         waitingLabel.font = .systemFont(ofSize: 12)
-        waitingLabel.textColor = SD.C.subtle
+        waitingLabel.textColor = SD.C.graphite
         waitingLabel.stringValue = localizedText("Следующим", "Up next", language: language)
 
         let row = NSStackView(views: [iconWell, text, NSView(), chip, grantButton, waitingLabel])
@@ -454,9 +454,9 @@ final class OnboardingModelStepView: OnboardingStepView {
 
         let size = NSTextField(labelWithString: t("~630 МБ · один раз", "~630 MB · once"))
         size.font = .systemFont(ofSize: 12)
-        size.textColor = SD.C.subtle
+        size.textColor = SD.C.graphite
         stateLabel.font = .systemFont(ofSize: 12)
-        stateLabel.textColor = SD.C.subtle
+        stateLabel.textColor = SD.C.graphite
         let foot = NSStackView(views: [size, NSView(), stateLabel])
         foot.orientation = .horizontal
         foot.translatesAutoresizingMaskIntoConstraints = false

@@ -108,6 +108,8 @@ enum DictorSelfTest {
             return runSuite("insertion-target-live", testLiveInsertionTargetProbe)
         case "dock-policy":
             return runSuite("dock-policy", testDockActivationPolicy)
+        case "settings-page":
+            return runSuite("settings-page", testSettingsPage)
         case "settings-reachable":
             return runSuite("settings-reachable", testSettingsReachability)
         case "smart-insertion":
@@ -183,6 +185,7 @@ enum DictorSelfTest {
         try testSmartInsertion()
         try testBrowserTyping()
         try testDictationLanguage()
+        try testSettingsPage()
         try testForeignLanguageGuard()
         try testDiagnosticAudioSamples()
     }

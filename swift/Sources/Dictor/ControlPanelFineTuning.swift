@@ -9,8 +9,10 @@ extension DictorControlPanelApp {
         if Self.hotkeyNoticeKind == .alternateCompletion, !Self.openFolds.contains("keys") {
             addHotkeyNotice(to: root)
         }
-        for fold in SETTINGS_FOLDS {
-            addFold(fold, to: root) {
+        for group in SettingsFold.Group.allCases {
+            let title = group == .dictation ? t("Диктовка", "Dictation")
+                                            : t("Данные и приложение", "Data and app")
+            addFolds(SETTINGS_FOLDS.filter { $0.group == group }, title: title, to: root) { fold, root in
                 switch fold.id {
                 case "look": addIndicatorDetailRows(to: root)
                 case "text": addTextDetailRows(to: root)
@@ -85,6 +87,7 @@ extension DictorControlPanelApp {
         if draft.alternateCompletionEnabled {
             rows.append(SDRowView(
                 title: t("Сочетание завершения", "Finish shortcut"),
+                subtitle: t("Чтобы изменить, нажмите на клавиши", "Click the keys to change them"),
                 control: hotkeyControl(shortcut: draft.alternateCompletionHotkey,
                                        kind: .alternateCompletion),
                 style: .cardNested

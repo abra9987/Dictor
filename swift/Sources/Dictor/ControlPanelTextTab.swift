@@ -101,18 +101,13 @@ extension DictorControlPanelApp {
     }
 
     func hotkeyControl(shortcut: HotkeyChoice, kind: ControlPanelShortcutKind) -> NSView {
-        let caps = SDKeycaps(keys: keycapLabels(for: shortcut, language: language))
-        let change = NSButton(title: t("Изменить", "Change"),
-                              target: self,
-                              action: #selector(recordDictationShortcutClicked(_:)))
-        change.isBordered = false
-        change.font = .systemFont(ofSize: 11)
-        change.contentTintColor = SD.C.graphite
-        change.tag = kind.rawValue
-        let stack = NSStackView(views: [caps, change])
-        stack.orientation = .horizontal
-        stack.spacing = 11
-        return stack
+        let caps = SDKeycapButton(
+            keys: keycapLabels(for: shortcut, language: language),
+            accessibilityLabel: t("Изменить сочетание: \(shortcut.name)", "Change the shortcut: \(shortcut.name)"),
+            toolTip: t("Нажмите, чтобы изменить", "Click to change"),
+            target: self, action: #selector(recordDictationShortcutClicked(_:)))
+        caps.button.tag = kind.rawValue
+        return caps
     }
 
     /// «Чистится само» — встроенные правки, которые применяются без участия

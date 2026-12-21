@@ -37,8 +37,9 @@ extension DictorControlPanelApp {
             button = panelButton(t("Обновить", "Update"),
                                  action: #selector(updateRowButtonClicked(_:)),
                                  enabled: false)
-        case .failed(let message):
-            subtitle = message
+        case .failed:
+            // Причина — вверху страницы, под шапкой.
+            subtitle = t("Последнее обновление не удалось", "The last update failed")
             button = panelButton(t("Повторить", "Retry"),
                                  action: #selector(updateRowButtonClicked(_:)))
         }
@@ -53,6 +54,38 @@ extension DictorControlPanelApp {
                          subtitle: subtitle,
                          control: control,
                          style: .card)
+    }
+
+    /// Обновление в шапке настроек; nil — сказать нечего.
+    func updateNotice() -> NSView? {
+        let text: String
+        var action: String?
+        switch updateState {
+        case .notChecked, .checking, .upToDate:
+            return nil
+        case .available(let release):
+            text = t("Доступна версия \(release.version)", "Version \(release.version) is available")
+            action = t("Обновить", "Update")
+        case .preparing(let target, let phase):
+            text = "\(t("Обновляю до", "Updating to")) \(target): \(phase)"
+        case .failed:
+            text = t("Обновление не удалось", "The update failed")
+            action = t("Повторить", "Retry")
+        }
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 12, weight: .medium)
+        label.textColor = SD.C.ink
+        label.lineBreakMode = .byTruncatingTail
+        label.toolTip = text
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let notice = NSStackView(views: [label])
+        notice.spacing = 10
+        if let action {
+            let button = panelButton(action, action: #selector(updateRowButtonClicked(_:)))
+            button.controlSize = .small
+            notice.addArrangedSubview(button)
+        }
+        return notice
     }
 
     @objc private func updateRowButtonClicked(_ sender: NSButton) {

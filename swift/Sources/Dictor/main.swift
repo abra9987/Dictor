@@ -89,13 +89,14 @@ if CommandLine.arguments.dropFirst().first == "--time-main-window" {
 let app = NSApplication.shared
 let launchArguments = Array(CommandLine.arguments.dropFirst())
 if launchArguments.first == "--export-settings-preview" {
-    guard launchArguments.count == 2 else {
-        fputs("usage: Dictor --export-settings-preview <directory>\n", stderr)
+    guard (2...3).contains(launchArguments.count) else {
+        fputs("usage: Dictor --export-settings-preview <directory> [ru|en]\n", stderr)
         exit(EXIT_FAILURE)
     }
     do {
         try exportSettingsPanelPreviews(to: URL(fileURLWithPath: launchArguments[1],
-                                                isDirectory: true))
+                                                isDirectory: true),
+                                        interfaceLanguage: launchArguments.dropFirst(2).first)
         exit(EXIT_SUCCESS)
     } catch {
         fputs("settings preview export failed: \(error.localizedDescription)\n", stderr)

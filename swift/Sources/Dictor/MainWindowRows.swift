@@ -75,7 +75,7 @@ final class SDRecentEntryRowView: NSControl {
 
         let timeLabel = NSTextField(labelWithString: time)
         timeLabel.font = .systemFont(ofSize: 11.5)
-        timeLabel.textColor = SD.C.subtle
+        timeLabel.textColor = SD.C.graphite
         timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         timeLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -324,7 +324,7 @@ final class SDHistoryResultRow: NSControl {
             badge = pin
         } else {
             badge = SDMiniWaveView(values: [0.35, 0.8, 0.5],
-                                   color: SD.C.subtle,
+                                   color: SD.C.graphite,
                                    barWidth: 1.5,
                                    gap: 1.5)
         }
@@ -332,12 +332,12 @@ final class SDHistoryResultRow: NSControl {
 
         let metaLabel = NSTextField(labelWithString: meta)
         metaLabel.font = .systemFont(ofSize: 11)
-        metaLabel.textColor = SD.C.subtle
+        metaLabel.textColor = SD.C.graphite
         metaLabel.lineBreakMode = .byTruncatingTail
 
         let timeLabel = NSTextField(labelWithString: time)
         timeLabel.font = .systemFont(ofSize: 11)
-        timeLabel.textColor = SD.C.subtle
+        timeLabel.textColor = SD.C.graphite
         timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let head = NSStackView(views: [badge, metaLabel, NSView(), timeLabel])

@@ -206,7 +206,7 @@ extension DictorControlPanelApp {
                                     weight: view.wantsAttention ? .semibold : .regular,
                                     color: view.wantsAttention
                                         ? SD.C.ink
-                                        : (kind == .off ? SD.C.subtle : SD.C.inkSecondary))
+                                        : (kind == .off ? SD.C.graphite : SD.C.inkSecondary))
         titleLabel.lineBreakMode = .byTruncatingTail
 
         let head = NSStackView(views: [marker, titleLabel])
@@ -215,7 +215,7 @@ extension DictorControlPanelApp {
         head.spacing = 8
 
         let detail = panelLabel(view.subtitle, size: 11,
-                                color: kind == .off ? SD.C.hintText : SD.C.subtle)
+                                color: SD.C.graphite)
         // Две строки и перенос по словам: подписи о загрузке модели и об
         // отказах в 188 px одной строкой не помещаются, а многоточие съело
         // бы ровно то, ради чего строка нужна.

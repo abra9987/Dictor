@@ -194,7 +194,7 @@ extension DictorControlPanelApp {
         }
         let subtitle = panelLabel(
             peakText ?? t("пока пусто", "no data yet"),
-            size: 11.5, color: SD.C.subtle)
+            size: 11.5, color: SD.C.graphite)
 
         let legendCurrent = statsLegendItem(color: SD.C.voice,
                                             text: t("сейчас", "current"))
@@ -285,7 +285,7 @@ extension DictorControlPanelApp {
         } else {
             streakText = t("серии пока нет", "no streak yet")
         }
-        let subtitle = panelLabel(streakText, size: 11.5, color: SD.C.subtle)
+        let subtitle = panelLabel(streakText, size: 11.5, color: SD.C.graphite)
         let head = NSStackView(views: [title, subtitle])
         head.orientation = .horizontal
         head.alignment = .firstBaseline
@@ -378,7 +378,7 @@ extension DictorControlPanelApp {
             sinceText = t("данные с \(formatter.string(from: first))",
                           "data since \(formatter.string(from: first))")
         }
-        let since = panelLabel(sinceText, size: 11.5, color: SD.C.subtle)
+        let since = panelLabel(sinceText, size: 11.5, color: SD.C.graphite)
         let head = NSStackView(views: [title, NSView(), since])
         head.orientation = .horizontal
         head.alignment = .firstBaseline

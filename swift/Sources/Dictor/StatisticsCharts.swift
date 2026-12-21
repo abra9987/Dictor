@@ -112,7 +112,7 @@ final class SDComparisonBarChart: NSView {
             if let axisLabel = bucket.axisLabel {
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: NSFont.systemFont(ofSize: 10.5),
-                    .foregroundColor: SD.C.subtle,
+                    .foregroundColor: SD.C.graphite,
                 ]
                 let text = axisLabel as NSString
                 let size = text.size(withAttributes: attributes)
@@ -270,7 +270,7 @@ final class SDHourHistogramView: NSView {
             if hour % 6 == 0 {
                 let attributes: [NSAttributedString.Key: Any] = [
                     .font: NSFont.systemFont(ofSize: 10.5),
-                    .foregroundColor: SD.C.subtle,
+                    .foregroundColor: SD.C.graphite,
                 ]
                 let text = "\(hour)" as NSString
                 let size = text.size(withAttributes: attributes)

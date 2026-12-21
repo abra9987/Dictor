@@ -17,7 +17,9 @@ enum SD {
         static let onVoice = NSColor(name: nil) { appearance in
             appearance.isDark ? NSColor(hex: 0x1C1B19) : NSColor.white
         }
-        static let graphite = adaptive(light: 0x6E6B66, dark: 0xA3A09A)
+        // 4,5:1 и на белой карточке, и на бумаге сайдбара: прежний #6E6B66
+        // давал на сайдбаре 4,2.
+        static let graphite = adaptive(light: 0x65625D, dark: 0xA3A09A)
         static let paper = adaptive(light: 0xF5F4F1, dark: 0x1E1D1B)
         /// Фон окна настроек по макету 2c/4b: #F5F4F1 / #262523.
         static let settingsPaper = adaptive(light: 0xF5F4F1, dark: 0x262523)

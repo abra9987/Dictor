@@ -171,9 +171,10 @@ versions back stops being a fallback.
 
 By how often a person touches them. **Main** holds the six rows without which
 dictation is not set up; a self-test keeps it at six. **Fine-tuning** holds
-everything else in seven closed sections named after what they change. News is
-the exception: an available, running or failed update shows on Main as well,
-because nobody opens a section to look for it.
+everything else in seven closed sections, in two groups: dictation, and data and
+the app. One section is open at a time. News is the exception: an available,
+running or failed update stands in the header of every settings page, because
+nobody opens a section to look for it.
 
 Two consequences worth keeping:
 
@@ -189,10 +190,10 @@ Two consequences worth keeping:
   with no control column. A switch that switches nothing is worse than an
   absent one, but the fact itself must not disappear either.
 
-Navigation stays shallow: two tabs, and sections that open in place. The badge dot on a
-tab label is reserved for news the person would otherwise miss — an available
-update — and not for state, which already calls out from the sidebar footer
-and the "text wasn't inserted" banner.
+Navigation stays shallow: two tabs, and sections that open in place. The header
+is reserved for news the person would otherwise miss — an update — and not for
+state, which already calls out from the sidebar footer, the "Status and
+diagnostics" row on Main and the "text wasn't inserted" banner.
 
 ## Where state lives
 
@@ -283,5 +284,5 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `InstallLocation.swift` | moving the app into Applications, quarantine |
 | `ServiceStatus.swift`, `FloatingCapsule.swift`, `QuickPanel*.swift` | service state, the floating capsule, the menu-bar popover (`QuickPanel` holds the panel, `QuickPanelStatusRows` and `QuickPanelRows` its rows, `QuickPanelViews` the small views, `QuickPanelPreviews` the export) |
 | `Onboarding*.swift` | first-run flow inside the window |
-| `DictationLanguage.swift`, `LanguageChips.swift` | the set of dictation languages (script hint and Cyrillic retry are derived from it) and its editor, shared by settings and the first run |
+| `DictationLanguage.swift`, `LanguageEditor.swift` | the set of dictation languages (script hint and Cyrillic retry are derived from it) and its editor, shared by settings and the first run |
 | `SelfTests.swift`, `*SelfTests.swift` | the suite registry and `all` live in `SelfTests.swift`; suite bodies are `extension DictorSelfTest` in `*SelfTests.swift` grouped by area, or next to their module (DEBUG only) |

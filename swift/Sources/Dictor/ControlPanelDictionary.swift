@@ -411,7 +411,7 @@ extension DictorControlPanelApp {
                 let badge = SDBadgeLabel(text: t("вручную", "manual"))
                 let heard = panelLabel(t("слышится как «\(correction.source)»",
                                          "heard as “\(correction.source)”"),
-                                       size: 11, color: SD.C.subtle)
+                                       size: 11, color: SD.C.graphite)
                 let remove = NSButton(title: "✕", target: self,
                                       action: #selector(removeCorrectionFromPanel(_:)))
                 remove.isBordered = false

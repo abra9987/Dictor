@@ -22,6 +22,14 @@ extension DictorControlPanelApp {
         content.spacing = 18
         content.edgeInsets = NSEdgeInsets(top: 20, left: 22, bottom: 20, right: 22)
         content.translatesAutoresizingMaskIntoConstraints = false
+        // Причина сбоя в шапку не помещается: она сразу под шапкой, на какой
+        // бы вкладке человек ни был. Повтор — в шапке.
+        if case .failed(let message) = updateState {
+            let reason = panelLabel(message, size: 12, color: SD.C.ink)
+            reason.identifier = NSUserInterfaceItemIdentifier("dictor.settings.update-failure")
+            reason.preferredMaxLayoutWidth = MAIN_WINDOW_SIZE.width - MAIN_WINDOW_SIDEBAR_WIDTH - 60
+            content.addArrangedSubview(reason)
+        }
         switch settingsTab {
         case "app":
             addFineTuningRows(to: content, draft: draft)
@@ -102,8 +110,6 @@ extension DictorControlPanelApp {
         // активный — 600 ink на белой карточке с мягкой тенью, неактивный —
         // 500 graphite без подложки. Отступ 11, а не 13: шесть вкладок
         // должны уместиться в 767 pt и по-русски, и по-английски.
-        let updateAvailable: Bool
-        if case .available = updateState { updateAvailable = true } else { updateAvailable = false }
         if let page = SETTINGS_TABS.first(where: { $0.id == settingsTab }),
            let parentID = page.parentTab,
            let parent = SETTINGS_TABS.first(where: { $0.id == parentID }) {
@@ -129,20 +135,32 @@ extension DictorControlPanelApp {
             bar.spacing = 8
             for view in [back, separator, title] { bar.addArrangedSubview(view) }
         } else {
-            addStripTabs(to: bar, updateAvailable: updateAvailable)
+            addStripTabs(to: bar)
         }
         bar.translatesAutoresizingMaskIntoConstraints = false
         let hairline = SDHairlineView()
         hairline.translatesAutoresizingMaskIntoConstraints = false
         wrapper.addSubview(bar)
         wrapper.addSubview(hairline)
+        // Обновление — новость, которую иначе не заметят: она в шапке, на
+        // какой бы вкладке человек ни был.
+        if let update = updateNotice() {
+            update.translatesAutoresizingMaskIntoConstraints = false
+            wrapper.addSubview(update)
+            NSLayoutConstraint.activate([
+                update.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor, constant: -22),
+                update.centerYAnchor.constraint(equalTo: wrapper.centerYAnchor),
+                update.leadingAnchor.constraint(greaterThanOrEqualTo: bar.trailingAnchor, constant: 16),
+            ])
+        } else {
+            bar.trailingAnchor.constraint(lessThanOrEqualTo: wrapper.trailingAnchor,
+                                          constant: -16).isActive = true
+        }
         NSLayoutConstraint.activate([
             // Ровно та же высота, что у верхней полосы сайдбара: вкладки —
             // первое, что есть в панели, и встают вровень с кнопками окна.
             wrapper.heightAnchor.constraint(equalToConstant: MAIN_WINDOW_HEADER_HEIGHT),
             bar.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor, constant: 16),
-            bar.trailingAnchor.constraint(lessThanOrEqualTo: wrapper.trailingAnchor,
-                                          constant: -16),
             bar.centerYAnchor.constraint(equalTo: wrapper.centerYAnchor),
             hairline.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor),
             hairline.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor),
@@ -153,26 +171,20 @@ extension DictorControlPanelApp {
     }
 
     /// Вкладки полосы. Страницы вне полосы (parentTab) сюда не попадают.
-    private func addStripTabs(to bar: NSStackView, updateAvailable: Bool) {
+    private func addStripTabs(to bar: NSStackView) {
         for tab in SETTINGS_TABS where tab.inStrip {
             let (id, title) = (tab.id, tab.title(language))
             let button = SDTabButton(title: title, target: self,
                                      action: #selector(settingsTabClicked(_:)))
             button.isBordered = false
             button.isActiveTab = settingsTab == id
-            // Обновление — единственная новость, которую человек иначе не
-            // заметит: версия лежит внутри вкладки, а не на виду.
-            button.showsBadge = id == "dictation" && updateAvailable
             button.identifier = NSUserInterfaceItemIdentifier(id)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.heightAnchor.constraint(equalToConstant: 27).isActive = true
             let textWidth = ceil(title.size(withAttributes: [
                 .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)
             ]).width)
-            let badgeWidth = button.showsBadge
-                ? SDTabButton.badgeSize + SDTabButton.badgeGap
-                : 0
-            button.widthAnchor.constraint(equalToConstant: textWidth + 22 + badgeWidth)
+            button.widthAnchor.constraint(equalToConstant: textWidth + 22)
                 .isActive = true
             bar.addArrangedSubview(button)
         }
