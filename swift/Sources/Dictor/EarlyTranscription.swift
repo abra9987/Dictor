@@ -20,8 +20,7 @@ enum EarlyTranscriptionOutcome: String {
 }
 
 struct EarlyTranscriptionAttempt {
-    /// Сколько отсчётов записи ушло в модель.
-    let sampleCount: Int
+    let snapshot: SpeechPause.Snapshot
     let language: DictationLanguage
     let task: Task<CompletedTranscriptionWorkerResult?, Never>
 }
@@ -31,6 +30,10 @@ enum EarlyTranscriptionTiming {
     /// Каждый проход распознаёт запись с начала, поэтому длинные диктовки
     /// стоили бы всё дороже. Дальше 30 с — обычный путь.
     static let maximumSeconds: Double = 30
+    static let maximumSamples = Int(maximumSeconds * SAMPLE_RATE)
+    #if DEBUG
+    static let pollSamples = Int(Double(pollNanoseconds) * SAMPLE_RATE / 1e9)
+    #endif
 }
 
 extension Settings {
@@ -46,25 +49,34 @@ extension DictorApp {
     /// распознавание на паузе не работает.
     func startEarlyTranscription() {
         stopEarlyTranscription()
+        // Прошлую запись могли отменить посреди прохода.
+        earlyTranscriptionAttempt?.task.cancel()
         earlyTranscriptionAttempt = nil
         guard settings.earlyTranscriptionEnabled, liveTextTask == nil else { return }
         let audio = self.audio
-        // Не на главном потоке: запись до 30 с просматривается 20 раз в секунду.
+        // Не на главном потоке: звук проверяется 20 раз в секунду.
         earlyTranscriptionTask = Task.detached(priority: .userInitiated) { [weak self] in
-            var previousSnapshot = 0
+            var scanner = SpeechPause.Scanner()
+            var active: EarlyTranscriptionAttempt?
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: EarlyTranscriptionTiming.pollNanoseconds)
-                let limit = Int(EarlyTranscriptionTiming.maximumSeconds * SAMPLE_RATE)
-                guard audio.capturedSampleCount <= limit else { return }
-                let samples = audio.recordingSnapshot(
-                    maxSeconds: EarlyTranscriptionTiming.maximumSeconds + 1)
-                // Между двумя чтениями запись могла перерасти предел, и
-                // снимок был бы уже хвостом, а не записью с начала.
-                guard samples.count <= limit else { return }
-                guard SpeechPause.endsInPause(samples, previousSnapshot: previousSnapshot) else { continue }
-                guard let task = await self?.beginEarlyTranscription(samples: samples) else { return }
-                previousSnapshot = samples.count
-                _ = await task.value
+                guard !Task.isCancelled,
+                      let segments = audio.recordingSegments(after: scanner.segmentCount,
+                                                              limit: EarlyTranscriptionTiming.maximumSamples)
+                else { return }
+                let snapshot = scanner.poll(segments)
+                // Заговорили снова — проход уже не пригодится. Отменяем сразу:
+                // иначе он держал бы модель, и его ждали бы и следующая
+                // пауза, и чистовик после отпускания (до 0,9 с в журнале).
+                if let stale = active, !stale.snapshot.staysQuiet(in: scanner.samples) {
+                    stale.task.cancel()
+                    _ = await stale.task.value
+                    active = nil
+                }
+                guard let snapshot else { continue }
+                guard let attempt = await self?.beginEarlyTranscription(samples: scanner.samples,
+                                                                       snapshot: snapshot) else { return }
+                active = attempt
             }
         }
     }
@@ -77,8 +89,8 @@ extension DictorApp {
     }
 
     private func beginEarlyTranscription(
-        samples: [Float]
-    ) -> Task<CompletedTranscriptionWorkerResult?, Never>? {
+        samples: [Float], snapshot: SpeechPause.Snapshot
+    ) -> EarlyTranscriptionAttempt? {
         guard !Task.isCancelled, isRecording, !isTerminating else { return nil }
         let worker = asr
         let language = settings.dictationLanguage
@@ -92,22 +104,26 @@ extension DictorApp {
                 transcription: transcription,
                 requestedAt: requestedAt,
                 completedAt: ProcessInfo.processInfo.systemUptime,
-                earlySampleCount: samples.count)
+                earlySampleCount: snapshot.sampleCount)
         }
-        earlyTranscriptionAttempt = EarlyTranscriptionAttempt(
-            sampleCount: samples.count, language: language, task: task)
-        return task
+        let attempt = EarlyTranscriptionAttempt(snapshot: snapshot, language: language, task: task)
+        earlyTranscriptionAttempt = attempt
+        return attempt
     }
 
     /// Распознавание, которое годится для законченной записи, — или nil.
     /// Решает звук, а не таймеры: после снимка в записи не должно быть речи.
+    /// Негодный проход отменяется, чтобы чистовик не ждал его конца.
     func claimEarlyTranscription(samples: [Float],
                                  language: DictationLanguage) -> EarlyTranscriptionAttempt? {
         defer { earlyTranscriptionAttempt = nil }
+        guard let attempt = earlyTranscriptionAttempt else { return nil }
         guard settings.earlyTranscriptionEnabled,
-              let attempt = earlyTranscriptionAttempt,
               attempt.language == language,
-              SpeechPause.staysQuiet(samples, afterSnapshot: attempt.sampleCount) else { return nil }
+              attempt.snapshot.staysQuiet(in: samples) else {
+            attempt.task.cancel()
+            return nil
+        }
         return attempt
     }
 
@@ -156,6 +172,15 @@ extension DictorSelfTest {
         try expect(SpeechPause.staysQuiet(click, afterSnapshot: snapshot), equals: true,
                    "the click of the released key is not speech")
 
+        // По обе стороны от снимка звуки коротки, а вместе это уже слово.
+        var crossing = quiet
+        let frame = SpeechPause.frameSamples
+        for index in (snapshot - 2 * frame)..<(snapshot + frame) { crossing[index] = 0.0015 }
+        var crossingScanner = SpeechPause.Scanner()
+        let boundary = crossingScanner.poll([Array(crossing[..<snapshot])])
+        try expect(boundary?.staysQuiet(in: crossing), equals: false,
+                   "speech spanning the snapshot must invalidate the early text")
+
         let nonstop = recording(seconds: 3, noise: 0.00003, speech: 0.01, spoken: [0.0...3.0])
         try expect(SpeechPause.endsInPause(nonstop, previousSnapshot: 0), equals: false,
                    "speech without a pause must not look like silence")
@@ -168,6 +193,83 @@ extension DictorSelfTest {
                    "broken samples are not silence")
         try expect(SpeechPause.staysQuiet(quiet, afterSnapshot: quiet.count + 1), equals: false,
                    "a snapshot longer than the recording belongs to another recording")
+
+        // Опрос не совпадает ни с границами буферов, ни с границами кадров.
+        var capture = AudioSampleAccumulator()
+        var scanner = SpeechPause.Scanner()
+        var hits: [SpeechPause.Snapshot] = []
+        let step = 793
+        for start in stride(from: 0, to: resumed.count, by: step) {
+            let end = min(start + step, resumed.count)
+            let split = min(start + 237, end)
+            capture.append(Array(resumed[start..<split]))
+            capture.append(Array(resumed[split..<end]))
+            guard let delta = capture.segments(after: scanner.segmentCount, limit: resumed.count) else {
+                throw SelfTestFailure.failed("capture rejected an in-range prefix")
+            }
+            let found = scanner.poll(delta)
+            let reference = SpeechPause.endsInPause(Array(resumed[..<end]),
+                                                     previousSnapshot: hits.last?.sampleCount ?? 0)
+            try expect(found != nil, equals: reference,
+                       "incremental pause detection agrees with full recording")
+            if let found {
+                try expect(found.sampleCount, equals: end, "a partial frame belongs to the model input")
+                try expect(found.staysQuiet(in: resumed),
+                           equals: SpeechPause.staysQuiet(resumed, afterSnapshot: end),
+                           "the saved threshold agrees with recomputing it at release")
+                hits.append(found)
+            }
+            try expect(scanner.poll([]), equals: nil, "an empty poll cannot repeat a pause")
+        }
+        try expect(hits.count, equals: 2, "both pauses reach early recognition once")
+        try expect(hits.map { $0.staysQuiet(in: resumed) }, equals: [false, true],
+                   "only the last pause is still usable on release")
+        try expect(hits[0].staysQuiet(in: Array(resumed.prefix(hits[0].sampleCount - 1))),
+                   equals: false, "a snapshot past the end of the recording must be rejected")
+        try expect(SpeechPause.snapshots(in: resumed, step: step), equals: hits,
+                   "file replay reaches the same pauses as a live capture")
+        try expect(SpeechPause.snapshots(in: resumed, step: step, limit: hits[0].sampleCount),
+                   equals: [hits[0]], "the early replay includes the limit and stops there")
+        try expect(scanner.samples == resumed, equals: true, "early recognition receives the entire prefix")
+        try expect(capture.segments(after: 0, limit: resumed.count - 1) == nil, equals: true,
+                   "long recordings stop polling")
+
+        // Доходим до решения службы на отпускании, не меняя настройку
+        // работающего агента: подмена видна только процессу самотеста.
+        try MainActor.assumeIsolated {
+            let app = DictorApp()
+            let defaults = app.settings.defaults
+            let domain = UserDefaults.argumentDomain
+            let saved = defaults.volatileDomain(forName: domain)
+            var enabled = saved
+            enabled[Settings.keyEarlyTranscriptionEnabled] = true
+            defaults.removeVolatileDomain(forName: domain)
+            defaults.setVolatileDomain(enabled, forName: domain)
+            defer {
+                defaults.removeVolatileDomain(forName: domain)
+                defaults.setVolatileDomain(saved, forName: domain)
+            }
+
+            @MainActor func claim(_ snapshot: SpeechPause.Snapshot,
+                                  language: DictationLanguage) throws -> Bool {
+                let task = Task<CompletedTranscriptionWorkerResult?, Never> { nil }
+                app.earlyTranscriptionAttempt = EarlyTranscriptionAttempt(
+                    snapshot: snapshot, language: .auto, task: task)
+                let claimed = app.claimEarlyTranscription(samples: resumed, language: language) != nil
+                // Иначе чистовик ждал бы конца прохода, который не нужен.
+                try expect(task.isCancelled, equals: !claimed,
+                           "only a rejected early pass is cancelled on release")
+                return claimed
+            }
+            try expect(try claim(hits[0], language: .auto), equals: false,
+                       "the agent discards early text when speech resumes")
+            try expect(try claim(hits[1], language: .english), equals: false,
+                       "changing the language still forces a full pass")
+            try expect(try claim(hits[1], language: .auto), equals: true,
+                       "a quiet tail reaches the early result on release")
+            try expect(app.claimEarlyTranscription(samples: resumed, language: .auto) == nil,
+                       equals: true, "an early result cannot be claimed twice")
+        }
 
         let defaults = UserDefaults(suiteName: "com.raul.dictor.selftest.early")!
         defaults.removePersistentDomain(forName: "com.raul.dictor.selftest.early")

@@ -99,9 +99,9 @@ actor TranscriptionWorker {
     /// Reentrancy backstop — see the comment above. True for the full
     /// duration of transcribe(), including across its await.
     private var inFlight = false
-    /// Черновик живого текста сейчас на модели. Отменить вызов Core ML
-    /// нельзя, поэтому финальный проход ждёт его конца, а не падает на
-    /// защите от повторного входа.
+    /// Черновик живого текста или проход на паузе сейчас на модели. Отмена
+    /// срабатывает между вызовами Core ML, а не мгновенно, поэтому финальный
+    /// проход ждёт его конца, а не падает на защите от повторного входа.
     private var draftInFlight = false
     private var draftWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -316,10 +316,11 @@ actor TranscriptionWorker {
     func transcribe(samples: [Float],
                     language: DictationLanguage = .auto,
                     requestedAt: TimeInterval) async throws -> TranscriptionWorkerResult {
-        let workerEnteredAt = ProcessInfo.processInfo.systemUptime
         while draftInFlight {
             await withCheckedContinuation { draftWaiters.append($0) }
         }
+        // После ожидания: иначе оно пряталось в журнале в framework_overhead.
+        let workerEnteredAt = ProcessInfo.processInfo.systemUptime
         guard let engine else { throw NSError(domain: "Dictor", code: -2) }
         guard !inFlight else {
             log("ASR: transcribe re-entered while another transcription is in flight — refusing (DictorApp.isBusy should make this impossible)")

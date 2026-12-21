@@ -88,12 +88,22 @@ struct CapturedAudioSegments {
     let segments: [[Float]]
     let sampleCount: Int
 
-    func flattened() -> [Float] {
-        guard sampleCount > 0 else { return [] }
+    func flattened(maximumSamples: Int = .max) -> [Float] {
+        let count = min(sampleCount, maximumSamples)
+        guard count > 0 else { return [] }
         var out: [Float] = []
-        out.reserveCapacity(sampleCount)
+        out.reserveCapacity(count)
+        // Граница окна обычно внутри буфера. Срезаем лишнее при сборке,
+        // иначе ради части первого буфера копируется всё окно ещё раз.
+        var skip = sampleCount - count
         for segment in segments {
-            out.append(contentsOf: segment)
+            if skip == 0 {
+                out.append(contentsOf: segment)
+            } else {
+                let dropped = min(skip, segment.count)
+                out.append(contentsOf: segment.dropFirst(dropped))
+                skip -= dropped
+            }
         }
         return out
     }
@@ -126,13 +136,23 @@ struct AudioSampleAccumulator {
     /// только последние куски (ссылки, copy-on-write): у 20-минутной записи
     /// иначе каждый проход копировал бы 77 МБ.
     func tail(minimumSamples: Int) -> CapturedAudioSegments {
-        var picked: [[Float]] = []
-        var count = 0
-        for segment in segments.reversed() where count < minimumSamples {
-            picked.append(segment)
-            count += segment.count
+        if sampleCount <= minimumSamples {
+            return CapturedAudioSegments(segments: segments, sampleCount: sampleCount)
         }
-        return CapturedAudioSegments(segments: picked.reversed(), sampleCount: count)
+        // Этот обход держит замок микрофона. Фильтр `where` проверял бы
+        // и все предыдущие буферы после того, как окно уже набрано.
+        var start = segments.endIndex
+        var count = 0
+        while start > 0, count < minimumSamples {
+            start -= 1
+            count += segments[start].count
+        }
+        return CapturedAudioSegments(segments: Array(segments[start...]), sampleCount: count)
+    }
+
+    func segments(after offset: Int, limit: Int) -> [[Float]]? {
+        guard sampleCount <= limit, offset <= segments.count else { return nil }
+        return Array(segments.dropFirst(offset))
     }
 
     mutating func drain() -> CapturedAudioSegments {
@@ -401,9 +421,14 @@ final class AudioCapture: @unchecked Sendable {
         lock.lock()
         let captured = _isRunning ? samples.tail(minimumSamples: limit) : nil
         lock.unlock()
-        guard let captured else { return [] }
-        let all = captured.flattened()
-        return all.count > limit ? Array(all.suffix(limit)) : all
+        return captured?.flattened(maximumSamples: limit) ?? []
+    }
+
+    /// Под замком копируем только ссылки на новые буферы, чтобы не задерживать микрофон.
+    func recordingSegments(after offset: Int, limit: Int) -> [[Float]]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return samples.segments(after: offset, limit: limit)
     }
 
     /// Сколько отсчётов набрала текущая запись; 0 вне записи.

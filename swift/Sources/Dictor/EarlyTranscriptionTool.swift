@@ -10,6 +10,8 @@ import FluidAudio
 //   - текст снимка против чистовика целой записи (расхождения печатаются);
 //   - чистовик, запущенный посреди раннего прохода, дожидается его, а не
 //     падает на защите от повторного входа, и даёт прежний текст;
+//   - отменённый проход освобождает модель, и чистовик после него даёт
+//     прежний текст (печатается, сколько пришлось ждать);
 //   - занятая модель отвечает раннему проходу nil — запись пойдёт обычным
 //     путём.
 // Расхождение текста — не провал, а материал для решения; провал — гонка.
@@ -28,22 +30,18 @@ func runEarlyTranscriptionTool(arguments: [String]) async -> Int32 {
         return EXIT_FAILURE
     }
     func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+    var fullWaits: [Double] = [], cancelledWaits: [Double] = []
     var usable = 0, differing = 0, races = 0, failures = 0
     for path in arguments {
         let name = URL(fileURLWithPath: path).lastPathComponent
         do {
             let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: path))
-            let limit = min(samples.count, Int(EarlyTranscriptionTiming.maximumSeconds * SAMPLE_RATE))
-            let step = Int(SAMPLE_RATE) / 20
-            var snapshot = 0
-            for end in stride(from: step, through: limit, by: step)
-            where SpeechPause.endsInPause(Array(samples[0..<end]), previousSnapshot: snapshot) {
-                snapshot = end
-            }
-            guard snapshot > 0, SpeechPause.staysQuiet(samples, afterSnapshot: snapshot) else { continue }
+            let snapshots = SpeechPause.snapshots(in: samples, step: EarlyTranscriptionTiming.pollSamples,
+                                                  limit: EarlyTranscriptionTiming.maximumSamples)
+            guard let snapshot = snapshots.last, snapshot.staysQuiet(in: samples) else { continue }
             usable += 1
             let full = try await worker.transcribe(samples: samples, requestedAt: now())
-            let prefix = Array(samples[0..<snapshot])
+            let prefix = Array(samples.prefix(snapshot.sampleCount))
             let earlyTask = Task {
                 await worker.transcribeEarly(samples: prefix, language: .auto, requestedAt: now())
             }
@@ -60,6 +58,22 @@ func runEarlyTranscriptionTool(arguments: [String]) async -> Int32 {
             }
             // Ждал ли чистовик: иначе гонка не разыграна.
             if waited > 0.01 { races += 1 }
+            let staleTask = Task {
+                await worker.transcribeEarly(samples: prefix, language: .auto, requestedAt: now())
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+            let cancelledAt = now()
+            staleTask.cancel()
+            let afterCancel = try await worker.transcribe(samples: samples, requestedAt: now())
+            let cancelledWait = now() - cancelledAt - afterCancel.fluidCallSeconds
+            _ = await staleTask.value
+            guard afterCancel.text == full.text else {
+                failures += 1
+                print("== \(name): TEXT CHANGED AFTER A CANCELLED PASS")
+                continue
+            }
+            fullWaits.append(waited)
+            cancelledWaits.append(cancelledWait)
             if early.text != full.text {
                 differing += 1
                 print("== \(name)\n   full:  \(full.text)\n   early: \(early.text)")
@@ -69,6 +83,11 @@ func runEarlyTranscriptionTool(arguments: [String]) async -> Int32 {
             print("== \(name): FAILED \(error.localizedDescription)")
         }
     }
+    func median(_ values: [Double]) -> Int {
+        values.isEmpty ? 0 : Int(values.sorted()[values.count / 2] * 1000)
+    }
+    print("wait for an early pass, median/max ms: finished \(median(fullWaits))/\(Int((fullWaits.max() ?? 0) * 1000))"
+        + " · cancelled \(median(cancelledWaits))/\(Int((cancelledWaits.max() ?? 0) * 1000))")
     print("recordings \(arguments.count) · usable early \(usable) · text differs \(differing) · "
         + "final waited for an early pass \(races) · failures \(failures)")
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE

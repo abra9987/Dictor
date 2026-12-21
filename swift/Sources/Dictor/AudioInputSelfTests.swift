@@ -286,6 +286,15 @@ extension DictorSelfTest {
         try rig.capture.startRecording()
         rig.inputs[0].speak()
         let before = rig.capture.capturedSampleCount
+        var scanner = SpeechPause.Scanner()
+        func pollCapture() throws {
+            guard let delta = rig.capture.recordingSegments(after: scanner.segmentCount,
+                                                            limit: EarlyTranscriptionTiming.maximumSamples) else {
+                throw SelfTestFailure.failed("the early scanner lost the recording across an input change")
+            }
+            _ = scanner.poll(delta)
+        }
+        try pollCapture()
         try rig.capture.restartEngineKeepingRecording(inputDevicePreference: "")
         try expect(rig.routes, equals: ["engine", "direct: MacBook Pro Microphone"],
                    "a silent engine is replaced with the direct input")
@@ -294,6 +303,14 @@ extension DictorSelfTest {
         try expect(rig.capture.capturedSampleCount, equals: before, "the old input is cut off")
         rig.inputs[1].speak()
         try expect(rig.capture.capturedSampleCount > before, equals: true, "the new one continues the recording")
+        try pollCapture()
+        // Смена входа не должна разрывать ни префикс на паузе, ни окно
+        // черновика. Сверяем оба с тем, что досталось чистовому проходу.
+        let draft = rig.capture.recordingSnapshot(maxSeconds: 0.125)
+        let final = rig.capture.endRecording().samples
+        try expect(scanner.samples == final, equals: true, "the scanner receives each buffer exactly once")
+        try expect(draft.elementsEqual(final.suffix(Int(0.125 * SAMPLE_RATE))), equals: true,
+                   "a draft spanning the input change uses exactly the latest samples")
         rig.capture.stopEngine()
     }
 

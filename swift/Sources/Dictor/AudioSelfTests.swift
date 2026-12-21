@@ -8,7 +8,16 @@ extension DictorSelfTest {
         var accumulator = AudioSampleAccumulator()
         accumulator.append([])
         accumulator.append([1, 2])
+        let shortDraft = accumulator.tail(minimumSamples: 4)
         accumulator.append([3, 4, 5])
+        try expect(shortDraft.flattened(), equals: [1, 2],
+                   "new microphone buffers must not change an in-flight draft")
+        try expect(accumulator.tail(minimumSamples: 3).segments, equals: [[3, 4, 5]],
+                   "an exact window must exclude older buffers")
+        try expect(accumulator.tail(minimumSamples: 4).flattened(maximumSamples: 4),
+                   equals: [2, 3, 4, 5], "a draft can start in the middle of a buffer")
+        try expect(accumulator.tail(minimumSamples: 0).flattened(), equals: [],
+                   "a zero-length draft must be empty")
         try expect(
             accumulator.sampleCount,
             equals: 5,

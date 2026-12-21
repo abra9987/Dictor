@@ -75,15 +75,23 @@ Eight links, `handleRelease` in `AppDictation.swift` being the spine:
    did pull the text — so the text is typed as Unicode key events instead, and
    the clipboard is not touched (`BrowserTyping`). It is a workaround: the
    trigger inside Chrome was not found.
-7. **`Statistics` and history** — both written before insertion and after
-   smart insertion, so what the person sees in History is exactly what was
-   pasted. The leading space and the configured suffix are glue between
-   neighbours, not part of the dictation, and are not stored.
+7. **`Statistics` and history** — normally saved after paste dispatch so a
+   large archive cannot hold up insertion. History keeps the result of smart
+   insertion even if the paste fails. The leading space and the configured
+   suffix are omitted.
 8. **`DictationLatencyMetrics`** — 26 measurements of that path, one line per
    dictation in `~/Library/Logs/Dictor.log`.
 
-Measured on real use: about **97% of the delay is the model itself**; everything
-else together is under 10 ms.
+On the ordinary path, the model has accounted for about **97% of the delay**.
+The optional early transcription trial can overlap that work with a pause
+while the key is held. It scans newly completed 20 ms frames, keeping the
+levels in time order and sorted for the two noise percentiles. Each attempt
+saves its own sample count and threshold. On release only the tail and two
+overlapping frames need checking. Resumed speech cancels the attempt at once,
+so the model is free for the next pause or for the final pass; FluidAudio
+honours cancellation between Core ML calls. Resumed speech or a language
+change sends the full recording through the ordinary path. With early transcription,
+`asr_total` can exceed `release_to_paste` because recognition began earlier.
 
 One deliberate exit from this path: the 20-minute recording ceiling. An
 auto-stopped recording is almost always a forgotten toggle-mode one, so the

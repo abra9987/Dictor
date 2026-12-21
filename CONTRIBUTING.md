@@ -71,6 +71,30 @@ swift/.build/debug/Dictor --transcribe-file auto <audio>
 swift/.build/debug/Dictor --transcribe-file auto --as-after-update <audio>
 ```
 
+## Measuring early transcription
+
+The optimized benchmark runs on synthetic 16 kHz audio without loading a model
+or reading preferences. `-DDEBUG` includes the full-scan reference for comparison.
+
+```bash
+mkdir -p swift/.build
+swiftc -O -DDEBUG -whole-module-optimization swift/Sources/Dictor/SpeechPause.swift \
+    scripts/benchmark-speech-pause.swift -o swift/.build/benchmark-speech-pause
+swift/.build/benchmark-speech-pause
+```
+
+`full_ms` and `scan_ms` measure all pause checks for one recording at 50 ms
+intervals. `recheck_ms` and `cached_ms` measure a single release check with
+the threshold recomputed or saved. Each column reports the median of seven
+batches. The benchmark checks that the pause positions and release decisions
+agree. Run `swift/.build/debug/Dictor --self-test speech-pause` for edge cases.
+
+For the delay a person experiences, group `release_to_paste` in Dictor's
+latency log by `early` and recording duration. A `hit` means the transcript
+was ready on release, `waited` means it finished afterward, and `miss` means
+the full recording went through recognition on release. The experiment is off
+by default and skips recordings that use live drafts.
+
 ## Versions and releases
 
 The version lives in `swift/Info.plist` and nowhere else — the git tag, the

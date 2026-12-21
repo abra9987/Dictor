@@ -32,7 +32,6 @@ func runSegmentStitchTool(arguments: [String]) async -> Int32 {
     }
     func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
     let rate = Int(SAMPLE_RATE)
-    let step = rate / 20
     let back = SpeechPause.frameSamples * 7
     print("ROW\tfile\taudio_s\tkind\tcut_s\ttail_s\tsnapshots\tprefix_audio_s\tfull_ms\ttail_ms\tidle_s")
     for path in arguments {
@@ -40,36 +39,31 @@ func runSegmentStitchTool(arguments: [String]) async -> Int32 {
         do {
             let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: path))
             let audio = Double(samples.count) / SAMPLE_RATE
-            var snapshots: [Int] = []
-            var previous = 0
-            for end in stride(from: step, through: samples.count, by: step)
-            where SpeechPause.endsInPause(Array(samples[0..<end]), previousSnapshot: previous) {
-                previous = end
-                snapshots.append(end)
-            }
+            // Для опыта со склейкой нужны и паузы за пределом раннего прохода.
+            let snapshots = SpeechPause.snapshots(in: samples, step: EarlyTranscriptionTiming.pollSamples)
             let fullStarted = now()
             let full = try await worker.transcribe(samples: samples, requestedAt: fullStarted)
             let fullMs = (now() - fullStarted) * 1000
             // Последний снимок, после которого ещё говорили.
             guard let snapshot = snapshots.last(where: {
-                !SpeechPause.staysQuiet(samples, afterSnapshot: $0) && $0 - back > rate
+                $0.sampleCount - back > rate && !$0.staysQuiet(in: samples)
             }) else {
-                let kind = snapshots.last.map { SpeechPause.staysQuiet(samples, afterSnapshot: $0) } == true
+                let kind = snapshots.last?.staysQuiet(in: samples) == true
                     ? "pause_at_end" : "no_pause"
                 print("ROW\t\(name)\t\(String(format: "%.2f", audio))\t\(kind)\t\t\t\(snapshots.count)\t\t\(Int(fullMs))\t\t")
                 continue
             }
-            let cut = snapshot - back
+            let cut = snapshot.sampleCount - back
             // Растущий префикс: при каждом снимке служба распознавала бы запись
             // с начала до него. Сумма — нагрузка на модель.
-            let prefixAudio = snapshots.filter { $0 <= snapshot }.reduce(0.0) {
-                $0 + Double($1 - back) / SAMPLE_RATE
+            let prefixAudio = snapshots.prefix { $0.sampleCount <= snapshot.sampleCount }.reduce(0.0) {
+                $0 + Double($1.sampleCount - back) / SAMPLE_RATE
             }
             let prefixStarted = now()
             let prefix = try await worker.transcribe(samples: Array(samples[0..<cut]),
                                                      requestedAt: prefixStarted)
             let prefixSeconds = now() - prefixStarted
-            let tailSpeech = Double(samples.count - snapshot) / SAMPLE_RATE
+            let tailSpeech = Double(samples.count - snapshot.sampleCount) / SAMPLE_RATE
             let idle = max(0, min(tailSpeech - prefixSeconds, 4))
             try await Task.sleep(nanoseconds: UInt64(idle * 1_000_000_000))
             let tailStarted = now()
