@@ -71,6 +71,22 @@ class Pure(unittest.TestCase):
         self.assertLess(small, 120)
         self.assertGreater(large, 20 * 60)
 
+    def test_clean_drops_control_characters_and_stops_at_the_limit(self):
+        self.assertEqual(feedback.clean("а\x00б\x1b\n\tв", 100), "аб\n\tв")
+        self.assertEqual(feedback.clean("\x00" * 5 + "абвг", 3), "абв")
+        self.assertEqual(feedback.clean(["не строка"], 10), "")
+
+        class Watched(str):
+            read = 0
+
+            def __iter__(self):
+                for ch in super().__iter__():
+                    Watched.read += 1
+                    yield ch
+
+        self.assertEqual(len(feedback.clean(Watched("ж" * 100_000), 8000)), 8000)
+        self.assertLess(Watched.read, 8002)            # остальное не разбирается вовсе
+
 
 class Live(unittest.TestCase):
     @classmethod
@@ -182,6 +198,31 @@ class Live(unittest.TestCase):
             sock.close()
         time.sleep(1.5)                                # потоки заметили простой и вышли
         self.assertEqual(self.post({"kind": "idea", "text": "снова можно"})[0], 200)
+
+    def test_dense_json_is_refused_before_parsing(self):
+        parsed = []
+        original = feedback.json.loads
+        feedback.json.loads = lambda body: parsed.append(len(body)) or original(body)
+        try:
+            for item in (b"{}", b"[]"):
+                bomb = b'{"kind":"idea","text":"x","a":[' + b",".join([item] * 1_000_000) + b"]}"
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+                conn.request("POST", "/api/feedback", bomb, {"X-Forwarded-For": "203.0.113.80"})
+                self.assertEqual(conn.getresponse().status, 400)
+                conn.close()
+        finally:
+            feedback.json.loads = original
+        self.assertEqual(parsed, [])
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(feedback._in_flight, set())
+        self.assertEqual(self.post({"kind": "idea", "text": "после"}, proxy_saw="203.0.113.80")[0], 200)
+
+    def test_honest_text_of_any_kind_is_accepted(self):
+        self.assertEqual(self.post({"kind": "idea", "text": "," * 8000})[0], 200)
+        # Кириллица без \u-последовательностей, как её шлёт приложение.
+        long = json.dumps({"kind": "problem", "text": "ж" * 3_000_000}, ensure_ascii=False).encode()
+        self.assertEqual(self.post(None, raw=long)[0], 200)
+        self.assertEqual([len(r["text"]) for r in self.rows()], [8000, 8000])
 
     def test_oversized_and_wrong_path(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

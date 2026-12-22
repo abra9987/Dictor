@@ -28,6 +28,7 @@
 import base64
 import datetime as dt
 import hashlib
+import itertools
 import json
 import os
 import secrets
@@ -48,6 +49,10 @@ LIMITS = {
     "text": 8000, "contact": 200, "version": 40, "build": 20, "os": 120,
     "summary": 6000, "language": 8,
 }
+# Скобок и запятых в теле: из каждых двух байт `{}` получается объект Python, и
+# 12 МБ такого «отчёта» съедают больше памяти, чем отпущено контейнеру. В base64
+# этих знаков нет, а полезного текста не больше 14 тысяч — честный отчёт далеко.
+MAX_JSON_MARKS = 100_000
 KINDS = {"problem", "idea"}
 STATUSES = {"new", "seen", "fixed", "wontfix", "idea-later"}
 PER_IP_WINDOW = 600                  # 10 минут
@@ -174,9 +179,14 @@ def read_body(stream, connection, length: int, idle_seconds: float) -> bytes:
 def clean(value, limit: int) -> str:
     if not isinstance(value, str):
         return ""
-    # Управляющие символы, кроме перевода строки и табуляции, — вон.
-    text = "".join(ch for ch in value if ch in "\n\t" or ch >= " ")
-    return text[:limit]
+    # Управляющие символы, кроме перевода строки и табуляции, — вон. Дальше
+    # предела не читаем: собрать сначала всю строку на 12 МБ стоило сотен МБ.
+    kept = (ch for ch in value if ch in "\n\t" or ch >= " ")
+    return "".join(itertools.islice(kept, limit))
+
+
+def too_dense(body: bytes) -> bool:
+    return sum(body.count(mark) for mark in (b"{", b"[", b",")) > MAX_JSON_MARKS
 
 
 def store(payload: dict, ip_hash: str) -> int:
@@ -276,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
                 sys.stderr.write("body read gave up after %d of the announced bytes\n" % length)
                 return
             try:
+                if too_dense(body):
+                    raise ValueError("structure")
                 payload = json.loads(body)
                 del body
                 if not isinstance(payload, dict):
