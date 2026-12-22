@@ -446,5 +446,10 @@ let CORE_AUDIO_DEFAULT_AGGREGATE_PREFIX = "CADefaultDeviceAggregate-"
 struct TranscriptCorrection: Codable, Equatable, Sendable {
     let source: String
     let replacement: String
+    /// Только в тексте, где есть кириллица (см. `BuiltInSpellings`). Бывает
+    /// лишь у встроенных записей, поэтому в настройках не хранится.
+    var cyrillicTextOnly = false
+
+    private enum CodingKeys: String, CodingKey { case source, replacement }
 }
 

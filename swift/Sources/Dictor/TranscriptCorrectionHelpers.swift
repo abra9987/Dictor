@@ -29,7 +29,8 @@ func normalizedTranscriptCorrections(
             continue
         }
 
-        let cleaned = TranscriptCorrection(source: source, replacement: replacement)
+        let cleaned = TranscriptCorrection(source: source, replacement: replacement,
+                                           cyrillicTextOnly: correction.cyrillicTextOnly)
         if let existing = indexBySource[key] {
             result[existing] = cleaned
         } else {

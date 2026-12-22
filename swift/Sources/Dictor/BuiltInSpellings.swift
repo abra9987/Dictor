@@ -18,6 +18,11 @@ import Foundation
 //   Односложное английское слово почти всегда встретится в своём прямом
 //   значении раньше, чем как название.
 //
+// Между этими двумя стоят слова из `ordinaryEnglishWords`: по-английски они
+// обычные («open the windows», «the rest of the day»), а внутри русской
+// фразы латиницей почти наверняка названы программа или термин. Их правим
+// только там, где есть кириллица.
+//
 // Набор не хранится в настройках: он живёт в коде и не занимает место в
 // пользовательском словаре, у которого свой предел в 512 записей.
 
@@ -26,8 +31,21 @@ enum BuiltInSpellings {
     /// регистронезависимое и по границам слова, поэтому строчная запись
     /// слева ловит и «Postgres», и «POSTGRES».
     static let all: [TranscriptCorrection] = pairs.map {
-        TranscriptCorrection(source: $0.0, replacement: $0.1)
+        TranscriptCorrection(source: $0.0, replacement: $0.1,
+                             cyrillicTextOnly: ordinaryEnglishWords.contains($0.0))
     }
+
+    /// Слова набора, у которых есть обычное значение: в английском — и в других
+    /// языках на латинице («roi» по-французски — «король», «ide» по-чешски —
+    /// «идёт»).
+    static let ordinaryEnglishWords: Set<String> = [
+        "angular", "apache", "asana", "azure", "babel", "bash", "bootstrap",
+        "confluence", "copilot", "core data", "elixir", "excel", "fedora",
+        "finder", "flask", "gif", "ide", "illustrator", "ip", "java", "lambda",
+        "notion", "outlook", "perl", "prettier", "prometheus",
+        "python", "rag", "rails", "ram", "rest", "roi", "scala", "slack",
+        "svelte", "vite", "windows", "yarn", "zoom",
+    ]
 
     static var count: Int { pairs.count }
 

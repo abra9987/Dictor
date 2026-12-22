@@ -216,6 +216,24 @@ extension DictorSelfTest {
         try expect(run("поставил postgres", user: mine), equals: "поставил Постгрес",
                    "a manual entry must win over the built-in spelling")
 
+        // Обычное английское слово остаётся словом: набор прошёл бы по
+        // английской диктовке и вписал в неё REST, Windows и Excel.
+        for plain in ["the rest of the day we open the windows", "she will excel, cut us some slack",
+                      "a zoom lens, a flask and some yarn", "the outlook is good, no notion of time",
+                      "a prettier dress on the rails", "do not bash the ram with a rag",
+                      "bootstrap the business with an illustrator"] {
+            try expect(run(plain), equals: plain, "plain English must not gain product names")
+        }
+        try expect(run("поставил windows и excel, сделал rest"), equals: "поставил Windows и Excel, сделал REST",
+                   "inside a Russian phrase the same words are product names")
+        try expect(run("i use github and postgres"), equals: "i use GitHub and PostgreSQL",
+                   "unambiguous names are still spelled right in English")
+        try expect(run("open the windows", user: [TranscriptCorrection(source: "windows", replacement: "Windows")]),
+                   equals: "open the Windows", "the user's own entry works in any language")
+        let known = Set(BuiltInSpellings.all.map(\.source))
+        try expect(BuiltInSpellings.ordinaryEnglishWords.subtracting(known).isEmpty, equals: true,
+                   "a guarded word that left the set must leave the guard list too")
+
         // Выключенный набор молчит.
         try expect(run("поставил postgres", enabled: false), equals: "поставил postgres",
                    "with the set off nothing should be rewritten")

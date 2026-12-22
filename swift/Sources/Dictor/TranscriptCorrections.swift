@@ -179,9 +179,11 @@ enum TranscriptCorrector {
 
         let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
         var matches: [Match] = []
+        let hasCyrillic = ForeignLanguageGuard.containsCyrillic(text)
 
         for rule in compiled.rules {
             let correction = rule.correction
+            if correction.cyrillicTextOnly, !hasCyrillic { continue }
             rule.regex.enumerateMatches(in: text, range: fullRange) { match, _, _ in
                 guard let range = match?.range, range.location != NSNotFound else { return }
                 guard !matches.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { return }
