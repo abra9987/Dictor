@@ -74,12 +74,16 @@ extension DictorApp {
         if audioStartMilliseconds >= 300 {
             log("press: audio input took \(audioStartMilliseconds) ms to open")
         }
-        MainThreadCheckpoint.mark("press: capsule and sounds")
+        // Индикаторы и звук — разные участки: нажатие однажды простояло здесь
+        // 2 с, и общая метка не сказала, на чём.
+        MainThreadCheckpoint.mark("press: indicators")
         isRecording = true
         startRecordingLevelMeter(initialContext: initialInsertionContext)
+        MainThreadCheckpoint.mark("press: start sound")
         if settings.playFeedbackSounds, !startFailed {
             Sounds.playStart()
         }
+        MainThreadCheckpoint.mark("press: mute and menu")
         muteIfNeededForRecording()
         log("press: recording")
         startCaptureKeeper(owesStartCue: startFailed)
