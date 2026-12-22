@@ -460,6 +460,26 @@ final class AudioCapture: @unchecked Sendable {
                         staying: staying)
     }
 
+    /// Вход открылся посреди записи уже после предела ожидания, и звук с него
+    /// пишется. Забираем его себе: иначе через `lateInputLifetime` его закроют
+    /// как ненужный посреди фразы. false — забирать пока нечего; звук может
+    /// прийти раньше, чем вход отложен, поэтому страж спросит ещё раз.
+    @discardableResult
+    func adoptLateInput() -> Bool {
+        lock.lock()
+        let token = activeToken
+        let isOpen = engineStarted
+        lock.unlock()
+        guard !isOpen, token != 0, let late = opener.takeLateInput(token: token)?.input else { return false }
+        log("AudioCapture: keeping the input that opened late (\(late.route.label))")
+        input = late
+        inputFallbackDeviceName = late.fallbackDeviceName
+        lock.lock()
+        engineStarted = true
+        lock.unlock()
+        return true
+    }
+
     func latestRecordingLevelSnapshot() -> (level: Float, sequence: UInt64) {
         lock.lock(); defer { lock.unlock() }
         return _isRunning

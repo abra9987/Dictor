@@ -328,7 +328,9 @@ final class AudioInputOpener: @unchecked Sendable {
             }
     }
 
-    private func takeLateInput(token: UInt64? = nil) -> (input: OpenedAudioInput, preference: String)? {
+    /// Забирает опоздавший вход под замком: таймер и запись его не поделят.
+    /// Без `token` — любой.
+    func takeLateInput(token: UInt64? = nil) -> (input: OpenedAudioInput, preference: String)? {
         lock.lock()
         defer { lock.unlock() }
         guard let late = lateInput, token == nil || late.input.token == token else { return nil }

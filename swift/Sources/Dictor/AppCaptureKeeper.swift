@@ -95,6 +95,7 @@ extension DictorApp {
                     lastCount = count
                     lastProgressAt = now
                     self.recordingInputPending = false
+                    if !self.audio.isEngineStarted { self.audio.adoptLateInput() }
                     if owesStartCue {
                         owesStartCue = false
                         if self.settings.playFeedbackSounds { Sounds.playStart() }

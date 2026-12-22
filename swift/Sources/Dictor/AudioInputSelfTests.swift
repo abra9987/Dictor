@@ -112,6 +112,7 @@ extension DictorSelfTest {
         try testStuckDirectInputFallsBack()
         try testEverythingStuck()
         try testSlowPhoneIsPickedUpLate()
+        try testLateInputIsKeptMidRecording()
         try testSilentEngineIsReplacedMidRecording()
         try testHeadphonesArriveMidRecording()
         try testHeadphonesArriveAfterRecording()
@@ -280,6 +281,53 @@ extension DictorSelfTest {
             rig.capture.stopEngine()
             try expect(rig.inputs[0].closeCount, equals: 1, "it closes with the recording")
         }
+    }
+
+    /// Страж переоткрыл iPhone посреди записи, а тот ответил после предела.
+    /// Проверяем вместе со стражем: забирает вход именно он.
+    private static func testLateInputIsKeptMidRecording() throws {
+        let phone = AudioInputDevice(id: 3, uid: "phone", name: "iPhone",
+                                     transport: kAudioDeviceTransportTypeContinuityCaptureWireless)
+        let rig = ProbeRig(preferred: phone, systemDefault: ProbeRig.builtIn,
+                           behaviours: ["direct: iPhone": .hangs])
+        func press() -> Bool {
+            do { try rig.capture.startRecording(inputDevicePreference: "phone"); return true } catch { return false }
+        }
+        try expect(press(), equals: false, "the phone is slow at the press too")
+        rig.inputs[0].release()
+        try expect(waitUntil { press() }, equals: true, "the recording runs on the phone")
+        rig.inputs[0].speak()
+
+        var reopened = true
+        do { try rig.capture.restartEngineKeepingRecording(inputDevicePreference: "phone") } catch { reopened = false }
+        try expect(reopened, equals: false, "reopened mid-recording, it is slow again")
+        try expect(rig.capture.adoptLateInput(), equals: false, "nothing to keep while it is still opening")
+        rig.inputs[1].release()
+
+        try MainActor.assumeIsolated {
+            let app = DictorApp()
+            app.audio = rig.capture
+            app.isRecording = true
+            app.startCaptureKeeper(owesStartCue: false)
+            defer { app.stopCaptureKeeper() }
+            func speakOn(_ seconds: Double, until done: () -> Bool = { false }) -> Bool {
+                let deadline = ProcessInfo.processInfo.systemUptime + seconds
+                while ProcessInfo.processInfo.systemUptime < deadline {
+                    if done() { return true }
+                    rig.inputs[1].speak()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                }
+                return done()
+            }
+            try expect(speakOn(2) { rig.capture.isEngineStarted }, equals: true,
+                       "the keeper takes over the input that audio already flows from")
+            _ = speakOn(0.9)
+            try expect(rig.inputs[1].closeCount, equals: 0, "it is not closed as unused in mid-sentence")
+            try expect(rig.inputs.count, equals: 2, "and nothing is opened again")
+        }
+        _ = rig.capture.endRecording()
+        rig.capture.stopEngine()
+        try expect(rig.inputs[1].closeCount, equals: 1, "it closes with the recording")
     }
 
     private static func testSilentEngineIsReplacedMidRecording() throws {
