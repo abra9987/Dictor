@@ -225,6 +225,26 @@ enum TranscriptCorrector {
         return (rewritten as String, matches.count)
     }
 
+    /// Одна очередь на все прогревы: параллельные задачи закончились бы в
+    /// любом порядке, и в кэше мог остаться прошлый словарь. Приоритет высокий,
+    /// потому что диктовка, попавшая на прогрев, ждёт его конца на том же замке.
+    private static let warmUpQueue = DispatchQueue(label: "DictorCorrectionRules",
+                                                   qos: .userInitiated)
+
+    /// Собрать правила заранее, вне главного потока. Иначе это делала первая
+    /// диктовка после запуска или правки словаря: 0,3 с сверх обычного между
+    /// распознаванием и вставкой. Список — ровно тот, что получит `apply`.
+    static func warmUp(_ corrections: [TranscriptCorrection]) {
+        warmUpQueue.async { _ = CompiledRules.shared.rules(for: corrections) }
+    }
+
+    #if DEBUG
+    static func waitForWarmUp() { warmUpQueue.sync {} }
+    static func isWarm(for corrections: [TranscriptCorrection]) -> Bool {
+        CompiledRules.shared.isCached(corrections)
+    }
+    #endif
+
     /// Скомпилированные правила для последнего набора записей.
     ///
     /// Раньше каждая диктовка заново нормализовала словарь, сортировала его и
@@ -247,6 +267,14 @@ enum TranscriptCorrector {
         private var source: [TranscriptCorrection]?
         private var ordered: [TranscriptCorrection] = []
         private var rules: [Rule] = []
+
+        #if DEBUG
+        func isCached(_ corrections: [TranscriptCorrection]) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return source == corrections
+        }
+        #endif
 
         func rules(for corrections: [TranscriptCorrection]) -> (ordered: [TranscriptCorrection], rules: [Rule]) {
             lock.lock()

@@ -212,7 +212,11 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// «человек поменял в окне» от «ничего не изменилось»: без сравнения
     /// перезапуск аудиовхода случался бы раз в секунду.
     var lastSeenInputDevice: String?
-    var lastSeenCorrections: [TranscriptCorrection]?
+    /// Сюда попадает каждый новый словарь — из окна, из файла синхронизации,
+    /// из открытого файла, поэтому правила для него собираются здесь.
+    var lastSeenCorrections: [TranscriptCorrection]? {
+        didSet { if oldValue != lastSeenCorrections { warmUpCorrectionRules() } }
+    }
     var lastSeenCorrectionSyncFilePath: String?
     /// Байты архива истории, какими агент видел их в последний раз. Обновляется
     /// и собственными записями (addToHistory), и наблюдателем — чтобы

@@ -10,6 +10,9 @@ extension DictorApp {
         }
 
         prepareForStartupAttempt()
+        // Пока модель грузится секундами: и первая диктовка, и восстановление
+        // прерванной записи уже застанут правила готовыми.
+        warmUpCorrectionRules()
         let speechModelProfile = settings.speechModelProfile
 
         // Load ASR FIRST, then audio + hotkey. Reversing this order
@@ -78,6 +81,10 @@ extension DictorApp {
                 recordStartupFailure(stage: stage, error: error, reason: reason)
             }
         }
+    }
+
+    func warmUpCorrectionRules() {
+        TranscriptCorrector.warmUp(settings.dictationTranscriptCorrections)
     }
 
     private func recoverPendingDictationsAfterStartup() async {

@@ -582,6 +582,34 @@ extension DictorSelfTest {
         )
 
         try testDictionaryShare()
+        try testCorrectionRulesWarmUp()
+    }
+
+    /// Первая диктовка после запуска и после правки словаря не должна сама
+    /// собирать правила.
+    private static func testCorrectionRulesWarmUp() throws {
+        func full(_ user: [TranscriptCorrection]) -> [TranscriptCorrection] {
+            dictationCorrections(user: user, includeBuiltInSpellings: true,
+                                 includeLatinTermRestorations: true)
+        }
+        let atStart = full([]), edited = full([TranscriptCorrection(source: "тазбар", replacement: "Taskbar")])
+        TranscriptCorrector.warmUp(atStart)
+        TranscriptCorrector.waitForWarmUp()
+        try expect(TranscriptCorrector.isWarm(for: atStart), equals: true,
+                   "the warm-up must leave the rules ready for the first dictation")
+        try expect(TranscriptCorrector.isWarm(for: edited), equals: false,
+                   "an edited dictionary needs its own rules")
+        // Правка за правкой: готовым остаётся последний словарь.
+        TranscriptCorrector.warmUp(atStart)
+        TranscriptCorrector.warmUp(edited)
+        // Диктовка посреди прогрева дожидается правильных правил.
+        try expect(TranscriptCorrector.apply(to: "открой тазбар", corrections: edited).text,
+                   equals: "открой Taskbar", "a dictation during the warm-up uses its own dictionary")
+        TranscriptCorrector.waitForWarmUp()
+        try expect(TranscriptCorrector.isWarm(for: edited), equals: true,
+                   "the last edit must win over earlier warm-ups")
+        try expect(TranscriptCorrector.apply(to: "открой тазбар", corrections: edited).appliedCount,
+                   equals: 1, "the prepared rules are the working ones")
     }
 
     /// «Поделиться словарём»: файл собирается тем же форматом, что экспорт, и
