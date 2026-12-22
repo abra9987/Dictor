@@ -139,7 +139,7 @@ final class OnboardingFlow {
 // MARK: - Экспорт превью
 
 @MainActor
-func exportOnboardingPreviews(to directory: URL) throws {
+func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .russian) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let size = MAIN_WINDOW_SIZE
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
@@ -153,9 +153,9 @@ func exportOnboardingPreviews(to directory: URL) throws {
                                      ("dark", NSAppearance.Name.darkAqua)] {
         window.appearance = NSAppearance(named: appearanceName)
         for step in OnboardingStep.allCases {
-            let page = OnboardingPageView(language: .russian, actions: nil)
+            let page = OnboardingPageView(language: language, actions: nil)
             window.contentView = page
-            page.apply(step: step, snapshot: previewSnapshot(for: step))
+            page.apply(step: step, snapshot: previewSnapshot(for: step, language: language))
             window.layoutIfNeeded()
 
             guard let view = window.contentView,
@@ -174,25 +174,26 @@ func exportOnboardingPreviews(to directory: URL) throws {
 }
 
 @MainActor
-private func previewSnapshot(for step: OnboardingStep) -> OnboardingSnapshot {
-    let caps = keycapLabels(for: Settings.shared.configuredHotkey, language: .russian)
+private func previewSnapshot(for step: OnboardingStep,
+                             language: InterfaceLanguage) -> OnboardingSnapshot {
+    let caps = keycapLabels(for: Settings.shared.configuredHotkey, language: language)
     switch step {
     case .welcome, .languages:
         return OnboardingSnapshot(granted: [], modelReady: false, downloadFraction: nil,
                                   hotkeyCaps: caps, dictatedText: nil, practiceDone: false,
-                                  language: .russian)
+                                  language: language)
     case .permissions:
         return OnboardingSnapshot(granted: [.microphone], modelReady: false,
                                   downloadFraction: nil, hotkeyCaps: caps,
-                                  dictatedText: nil, practiceDone: false, language: .russian)
+                                  dictatedText: nil, practiceDone: false, language: language)
     case .model:
         return OnboardingSnapshot(granted: Set(Permission.allCases), modelReady: false,
                                   downloadFraction: 0.64, hotkeyCaps: caps,
-                                  dictatedText: nil, practiceDone: false, language: .russian)
+                                  dictatedText: nil, practiceDone: false, language: language)
     case .practice:
         return OnboardingSnapshot(granted: Set(Permission.allCases), modelReady: true,
                                   downloadFraction: 1, hotkeyCaps: caps,
                                   dictatedText: "Проверка связи, кажется, всё работает как надо.",
-                                  practiceDone: true, language: .russian)
+                                  practiceDone: true, language: language)
     }
 }

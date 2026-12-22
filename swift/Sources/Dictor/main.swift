@@ -122,13 +122,14 @@ if launchArguments.first == "--export-history-preview" {
     }
 }
 if launchArguments.first == "--export-onboarding-preview" {
-    guard launchArguments.count == 2 else {
-        fputs("usage: Dictor --export-onboarding-preview <directory>\n", stderr)
+    guard (2...3).contains(launchArguments.count) else {
+        fputs("usage: Dictor --export-onboarding-preview <directory> [ru|en]\n", stderr)
         exit(EXIT_FAILURE)
     }
     do {
         try exportOnboardingPreviews(to: URL(fileURLWithPath: launchArguments[1],
-                                             isDirectory: true))
+                                             isDirectory: true),
+                                     language: launchArguments.dropFirst(2).first == "en" ? .english : .russian)
         exit(EXIT_SUCCESS)
     } catch {
         fputs("onboarding preview export failed: \(error.localizedDescription)\n", stderr)

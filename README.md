@@ -161,7 +161,7 @@ Screens are verified by rendering them, not by eye:
 ```bash
 swift/.build/debug/Dictor --export-history-preview    <dir> [ru|en]
 swift/.build/debug/Dictor --export-settings-preview   <dir>
-swift/.build/debug/Dictor --export-onboarding-preview <dir>
+swift/.build/debug/Dictor --export-onboarding-preview <dir> [ru|en]
 swift/.build/debug/Dictor --export-update-preview     <dir> [ru|en]
 swift/.build/debug/Dictor --export-popover-preview    <dir> [ru|en]
 swift/.build/debug/Dictor --export-status-preview     <dir>
