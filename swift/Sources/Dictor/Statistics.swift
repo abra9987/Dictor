@@ -212,16 +212,18 @@ enum StatsCalculator {
                                       current: (Date, Date),
                                       calendar: Calendar,
                                       usage: [DailyDictationUsage]) -> (Date, Date)? {
-        let component: Calendar.Component
+        let step: (component: Calendar.Component, value: Int)
         switch period {
-        case .week: component = .weekOfYear
-        case .month: component = .month
-        case .quarter: component = .quarter
-        case .year: component = .year
+        case .week: step = (.weekOfYear, -1)
+        case .month: step = (.month, -1)
+        // Не (.quarter, -1): система возвращает ту же дату, и квартал
+        // сравнивался сам с собой.
+        case .quarter: step = (.month, -3)
+        case .year: step = (.year, -1)
         case .all: return nil
         }
-        guard let start = calendar.date(byAdding: component, value: -1, to: current.0),
-              let end = calendar.date(byAdding: component, value: -1, to: current.1) else {
+        guard let start = calendar.date(byAdding: step.component, value: step.value, to: current.0),
+              let end = calendar.date(byAdding: step.component, value: step.value, to: current.1) else {
             return nil
         }
         return (start, end)

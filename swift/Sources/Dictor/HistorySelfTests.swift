@@ -285,6 +285,7 @@ extension DictorSelfTest {
         try expect(marchSummary.buckets[28].previousWords, equals: 0,
                    "29 March has no day in February; 1 March is not «the previous period»")
         try testPerformanceMetrics()
+        try testQuarterStatistics()
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
