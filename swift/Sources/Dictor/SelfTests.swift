@@ -116,6 +116,8 @@ enum DictorSelfTest {
             return runSuite("settings-page", testSettingsPage)
         case "shortcut-conflict":
             return runSuite("shortcut-conflict", testShortcutConflictIsRefusedAloud)
+        case "install-location":
+            return runSuite("install-location", testInstallKeepsTheOldAppUntilTheNewOneIsReady)
         case "settings-reachable":
             return runSuite("settings-reachable", testSettingsReachability)
         case "smart-insertion":
@@ -172,6 +174,7 @@ enum DictorSelfTest {
         try testSpeechPause()
         try testOnboardingTeachesTheTriggerMode()
         try testShortcutConflictIsRefusedAloud()
+        try testInstallKeepsTheOldAppUntilTheNewOneIsReady()
         try testBuiltInSpellings()
         try testLatinTermRestorations()
         try testClipboardPasteTransaction()
