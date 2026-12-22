@@ -40,8 +40,50 @@ struct PermissionsReport {
     }
 }
 
+/// Что из разрешений выдано на самом деле.
+///
+/// Ответ про мониторинг ввода процесс может помнить с самого запуска (причина
+/// 2 выше), поэтому у двух процессов ответы расходятся. Верим тому, кто
+/// запустился позже: после перезапуска службы это она, а не открытое окно.
+func effectivePermissions(seenHere: Set<Permission>, serviceMissing: [String]?,
+                          serviceIsNewer: Bool) -> Set<Permission> {
+    guard serviceIsNewer, let serviceMissing,
+          !serviceMissing.contains(Permission.inputMonitoring.rawValue) else { return seenHere }
+    return seenHere.union([.inputMonitoring])
+}
+
+/// Когда запустился процесс, в секундах Unix. `nil` — процесса нет.
+func processStartTime(pid: Int32) -> TimeInterval? {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.stride)
+    guard pid > 0, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+    return TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1_000_000
+}
+
+/// Через сколько после «Разрешить» предложить перезапуск. Раньше — человек ещё
+/// ищет тумблер в Системных настройках.
+let PERMISSION_RESTART_OFFER_SECONDS: TimeInterval = 10
+
+/// Пора ли предложить перезапуск диктовки: мониторинг ввода просили, тумблер,
+/// возможно, уже включён, а здесь этого не видно.
+func shouldOfferPermissionRestart(granted: Set<Permission>, askedAt: Date?, now: Date) -> Bool {
+    guard let askedAt, !granted.contains(.inputMonitoring) else { return false }
+    return now.timeIntervalSince(askedAt) >= PERMISSION_RESTART_OFFER_SECONDS
+}
+
 @MainActor
 enum PermissionsDoctor {
+    /// Разрешения с поправкой на то, что видит более свежая служба.
+    static func grantedNow() -> Set<Permission> {
+        let runtime = AgentRuntimeStateStore.read()
+        let serviceStart = runtime.flatMap { processStartTime(pid: $0.pid) }
+        let ownStart = processStartTime(pid: getpid())
+        return effectivePermissions(
+            seenHere: Set(Permission.allCases.filter { Permissions.isGranted($0) }),
+            serviceMissing: runtime?.missingPermissions,
+            serviceIsNewer: serviceStart.flatMap { service in ownStart.map { service > $0 } } ?? false)
+    }
+
     static func report() -> PermissionsReport {
         let runtime = AgentRuntimeStateStore.read()
         // Агент пишет сюда то, чего не хватает с его точки зрения. Именно
@@ -49,9 +91,9 @@ enum PermissionsDoctor {
         let agentMissing = Set(runtime?.missingPermissions ?? [])
         let agentRunning = DictorAgentService.isAgentRunning()
 
+        let granted = grantedNow()
         let rows = Permission.allCases.map { permission -> (Permission, PermissionDiagnosis) in
-            let grantedHere = Permissions.isGranted(permission)
-            guard grantedHere else { return (permission, .missing) }
+            guard granted.contains(permission) else { return (permission, .missing) }
             // Пока служба не запущена, сравнивать не с чем — верим панели.
             if agentRunning, agentMissing.contains(permission.rawValue) {
                 return (permission, .staleInAgent)

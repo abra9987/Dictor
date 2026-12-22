@@ -387,6 +387,8 @@ final class OnboardingTickView: NSView {
 @MainActor
 final class OnboardingPermissionsStepView: OnboardingStepView {
     private var rows: [OnboardingPermissionRowView] = []
+    /// Появляется, когда выданное разрешение здесь никак не увидят.
+    private var restartButton: NSButton?
 
     override init(language: InterfaceLanguage, actions: OnboardingPageActions?) {
         super.init(language: language, actions: actions)
@@ -405,17 +407,27 @@ final class OnboardingPermissionsStepView: OnboardingStepView {
             row.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
         }
 
-        setFoot(note: t("Разрешения проверяются каждые несколько секунд — возвращаться сюда не нужно",
-                        "Permissions are re-checked every few seconds — no need to come back here"),
-                button: nil)
+        let restart = onboardingButton(t("Перезапустить", "Restart"),
+                                       target: self, action: #selector(restartTapped))
+        restart.isHidden = true
+        restartButton = restart
+        setFoot(note: "", button: restart)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func restartTapped() { actions?.onboardingRecheckPermissionTapped() }
 
     override func apply(_ snapshot: OnboardingSnapshot) {
         // Активна ровно одна строка — первая невыданная по порядку. Так
         // человек не мечется между тремя тумблерами сразу.
         let firstMissing = ONBOARDING_PERMISSION_ORDER.first { !snapshot.granted.contains($0) }
+        restartButton?.isHidden = !snapshot.offersPermissionRestart
+        footNote.stringValue = snapshot.offersPermissionRestart
+            ? t("Уже включили «Мониторинг ввода»? Перезапустите диктовку — она проверит доступ заново",
+                "Already switched on Input Monitoring? Restart dictation and it will check again")
+            : t("Разрешения проверяются каждые несколько секунд — возвращаться сюда не нужно",
+                "Permissions are re-checked every few seconds — no need to come back here")
         for row in rows {
             if snapshot.granted.contains(row.permission) {
                 row.apply(state: .granted)

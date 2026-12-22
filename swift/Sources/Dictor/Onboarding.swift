@@ -30,6 +30,9 @@ struct OnboardingSnapshot {
     var triggerMode: TriggerMode
     /// Служба сообщила об ошибке, а модели так и нет: ждать больше нечего.
     var modelFailed = false
+    /// Мониторинг ввода просили давно, а его всё не видно: предложить
+    /// перезапустить диктовку.
+    var offersPermissionRestart = false
 }
 
 /// Удалась ли пробная диктовка — и где её теперь искать.
@@ -60,6 +63,7 @@ final class OnboardingFlow {
     private(set) var step: OnboardingStep
     private let settings = Settings.shared
     private let startedAt = Date()
+    private var inputMonitoringAskedAt: Date?
 
     private init(step: OnboardingStep) {
         self.step = step
@@ -109,14 +113,21 @@ final class OnboardingFlow {
         return OnboardingFlow(step: step)
     }
 
+    /// Нажали «Разрешить» или «Перезапустить»: дать время, прежде чем
+    /// предлагать перезапуск (снова).
+    func noteInputMonitoringAsked() {
+        inputMonitoringAskedAt = Date()
+    }
+
     func currentSnapshot(practiceFieldText: String = "") -> OnboardingSnapshot {
         let runtime = AgentRuntimeStateStore.read()
         let newest = settings.recentTranscriptEntries.first
         let practice = onboardingPractice(newestEntryAt: newest?.createdAt, startedAt: startedAt,
                                           historyOff: settings.recentTranscriptLimit == .off,
                                           fieldText: practiceFieldText)
+        let granted = PermissionsDoctor.grantedNow()
         return OnboardingSnapshot(
-            granted: Set(Permission.allCases.filter { Permissions.isGranted($0) }),
+            granted: granted,
             modelReady: runtime?.speechModelReady ?? false,
             downloadFraction: runtime?.downloadProgressFraction,
             hotkeyCaps: keycapLabels(for: settings.configuredHotkey,
@@ -125,7 +136,9 @@ final class OnboardingFlow {
             language: settings.interfaceLanguage,
             triggerMode: settings.triggerMode,
             modelFailed: onboardingModelFailed(status: runtime?.status,
-                                               speechModelReady: runtime?.speechModelReady)
+                                               speechModelReady: runtime?.speechModelReady),
+            offersPermissionRestart: shouldOfferPermissionRestart(
+                granted: granted, askedAt: inputMonitoringAskedAt, now: Date())
         )
     }
 
@@ -218,7 +231,9 @@ func troubledSnapshots(language: InterfaceLanguage) -> [(OnboardingStep, String,
     failed.modelFailed = true
     var unsaved = previewSnapshot(for: .practice, language: language, triggerMode: .toggle)
     unsaved.practice = .inField
-    return [(.model, "-failed", failed), (.practice, "-history-off", unsaved)]
+    var unnoticed = previewSnapshot(for: .permissions, language: language, triggerMode: .toggle)
+    unnoticed.offersPermissionRestart = true
+    return [(.permissions, "-restart", unnoticed), (.model, "-failed", failed), (.practice, "-history-off", unsaved)]
 }
 
 @MainActor

@@ -9,6 +9,7 @@ private final class OnboardingActionsProbe: OnboardingPageActions {
     func onboardingLanguagesChosen(_ languages: DictationLanguage) { calls.append("languages") }
     func onboardingGrantTapped(_ permission: Permission) { calls.append("grant") }
     func onboardingRetryModelTapped() { calls.append("retry") }
+    func onboardingRecheckPermissionTapped() { calls.append("recheck") }
     func onboardingSkipTapped() { calls.append("skip") }
     func onboardingFinishTapped() { calls.append("finish") }
 }
@@ -120,6 +121,59 @@ extension DictorSelfTest {
                 }
                 editor(in: page)?.string = "проба"
                 try expect(page.practiceFieldText, equals: "проба", "the page must report the practice field")
+            }
+        }
+    }
+
+    /// Тумблер мониторинга ввода включён, а окно этого не видит: через десять
+    /// секунд шаг предлагает перезапуск, а перезапущенной службе верит.
+    static func testOnboardingOffersPermissionRestart() throws {
+        let asked = Date(timeIntervalSince1970: 1_800_000_000)
+        func offers(_ granted: Set<Permission>, after seconds: TimeInterval?) -> Bool {
+            shouldOfferPermissionRestart(granted: granted, askedAt: seconds.map { _ in asked },
+                                         now: asked.addingTimeInterval(seconds ?? 0))
+        }
+        try expect(offers([.microphone], after: nil), equals: false, "nobody asked for it yet")
+        try expect(offers([.microphone], after: 3), equals: false, "the person is still in System Settings")
+        try expect(offers([.microphone], after: 11), equals: true, "a grant nobody sees needs a way out")
+        try expect(offers([.microphone, .inputMonitoring], after: 60), equals: false, "a granted row needs nothing")
+
+        let input = Permission.inputMonitoring, access = Permission.accessibility
+        func effective(_ missing: [Permission]?, newer: Bool) -> Set<Permission> {
+            effectivePermissions(seenHere: [.microphone], serviceMissing: missing?.map(\.rawValue),
+                                 serviceIsNewer: newer)
+        }
+        try expect(effective([access], newer: true), equals: [.microphone, input],
+                   "a service restarted after the grant knows better than the open window")
+        try expect(effective([access], newer: false), equals: [.microphone],
+                   "an older service may remember a grant that is gone")
+        try expect(effective([access, input], newer: true), equals: [.microphone], "the service does not see it either")
+        try expect(effective(nil, newer: true), equals: [.microphone], "no service, nobody to believe")
+        try expect(effective([], newer: true), equals: [.microphone, input],
+                   "only Input Monitoring is taken from the service")
+
+        guard let own = processStartTime(pid: getpid()) else {
+            throw SelfTestFailure.failed("the start time of a live process is unknown")
+        }
+        let age = Date().timeIntervalSince1970 - own
+        try expect(age >= 0 && age < 3600, equals: true, "this test run did not start \(age) s ago")
+        try expect(processStartTime(pid: 0), equals: nil, "a stopped service has no start time")
+
+        try MainActor.assumeIsolated {
+            for (language, title) in [(InterfaceLanguage.russian, "Перезапустить"), (.english, "Restart")] {
+                let probe = OnboardingActionsProbe()
+                let page = OnboardingPageView(language: language, actions: probe)
+                var snapshot = previewSnapshot(for: .permissions, language: language, triggerMode: .toggle)
+                page.apply(step: .permissions, snapshot: snapshot)
+                try expect(visibleButton(titled: title, in: page) == nil, equals: true,
+                           "no restart before it is needed, \(language)")
+                snapshot.offersPermissionRestart = true
+                page.apply(step: .permissions, snapshot: snapshot)
+                guard let button = visibleButton(titled: title, in: page) else {
+                    throw SelfTestFailure.failed("the restart offer has no button, \(language)")
+                }
+                _ = button.target?.perform(button.action, with: button)
+                try expect(probe.calls, equals: ["recheck"], "the button must ask to re-check the permission")
             }
         }
     }

@@ -205,7 +205,10 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         guard let flow = onboardingFlow, let page = onboardingPage else { return }
         var snapshot = flow.currentSnapshot(practiceFieldText: page.practiceFieldText)
         // Служба перезапускается, а в файле состояния ещё прошлая ошибка.
-        if serviceOperation != nil { snapshot.modelFailed = false }
+        if serviceOperation != nil {
+            snapshot.modelFailed = false
+            snapshot.offersPermissionRestart = false
+        }
         flow.advance(with: snapshot)
         page.apply(step: flow.step, snapshot: snapshot)
     }
@@ -516,7 +519,14 @@ extension DictorControlPanelApp: OnboardingPageActions {
 
     func onboardingGrantTapped(_ permission: Permission) {
         Permissions.request(permission)
+        if permission == .inputMonitoring { onboardingFlow?.noteInputMonitoringAsked() }
         applyOnboarding()
+    }
+
+    func onboardingRecheckPermissionTapped() {
+        log("onboarding: service restart requested to re-read Input Monitoring")
+        onboardingFlow?.noteInputMonitoringAsked()
+        beginServiceOperation(.restarting)
     }
 
     func onboardingRetryModelTapped() {

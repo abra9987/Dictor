@@ -18,6 +18,7 @@ protocol OnboardingPageActions: AnyObject {
     func onboardingLanguagesChosen(_ languages: DictationLanguage)
     func onboardingGrantTapped(_ permission: Permission)
     func onboardingRetryModelTapped()
+    func onboardingRecheckPermissionTapped()
     func onboardingSkipTapped()
     func onboardingFinishTapped()
 }
