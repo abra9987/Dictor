@@ -95,7 +95,7 @@ change sends the full recording through the ordinary path. With early transcript
 
 One deliberate exit from this path: the 20-minute recording ceiling. An
 auto-stopped recording is almost always a forgotten toggle-mode one, so the
-text goes to History (or, with history off, to the clipboard) — never to the
+text goes to History (or, with history off or unreadable, to the clipboard) — never to the
 cursor, which by then may sit in an unrelated field — and the error capsule
 says where to find it.
 

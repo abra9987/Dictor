@@ -539,7 +539,7 @@ extension DictorApp {
                                                            language: settings.dictationLanguage,
                                                            lexicon: settings.dictationTermLexicon)
                     if !processed.text.isEmpty {
-                        addToHistory(
+                        let stored = addToHistory(
                             processed.text,
                             transcriptionDurationSeconds: timing.totalSeconds,
                             asrTiming: timing
@@ -547,9 +547,8 @@ extension DictorApp {
                         recordDictationUsage(text: processed.text,
                                              audioSeconds: duration,
                                              asrSeconds: timing.totalSeconds)
-                        // Буфер отказал при выключенной «Истории» — текста нет нигде.
-                        outcome = settings.recentTranscriptLimit != .off ? .savedToHistory
-                            : copyIfHistoryIsOff(processed.text) ? .copiedToClipboard : .failed
+                        outcome = recoveredTextOutcome(
+                            stored: stored, copy: { copyIfHistoryIsOff(processed.text) })
                     } else {
                         outcome = .emptyTranscription
                     }

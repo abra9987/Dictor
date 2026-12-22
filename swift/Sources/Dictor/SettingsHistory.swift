@@ -70,6 +70,13 @@ extension Settings {
             && (try? JSONDecoder().decode([TranscriptHistoryEntry].self, from: data)) == nil
     }
 
+    /// Новая диктовка в «Историю» не попадёт: её выключили или архив не
+    /// читается. Один ответ на всех, кто решает, куда деть текст и что о нём
+    /// сказать: по одной настройке обещали «Историю», где текста нет.
+    func historyKeepsNothing() -> Bool {
+        recentTranscriptLimit == .off || storedHistoryIsUnreadable()
+    }
+
     var recentTranscriptEntries: [TranscriptHistoryEntry] {
         get {
             if let data = defaults.data(forKey: Self.keyRecentTranscriptEntries) {

@@ -44,8 +44,7 @@ extension DictorApp {
     /// сказанное без его воли — тоже. То же с архивом, который не читается:
     /// поверх него ничего не пишется, и в «Историю» текст не попал.
     func copyIfHistoryIsOff(_ text: String) -> Bool {
-        guard settings.recentTranscriptLimit == .off || settings.storedHistoryIsUnreadable(),
-              !text.isEmpty else { return false }
+        guard settings.historyKeepsNothing(), !text.isEmpty else { return false }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
@@ -56,11 +55,13 @@ extension DictorApp {
         return true
     }
 
+    /// `false` — «История» текст не сохранила, и обещать его там нельзя.
+    @discardableResult
     func addToHistory(_ text: String,
                               transcriptionDurationSeconds: Double?,
                               asrTiming: ASRTimingBreakdown? = nil,
-                              rebuildMenuAfterPersisting: Bool = true) {
-        guard settings.recentTranscriptLimit != .off else { return }
+                              rebuildMenuAfterPersisting: Bool = true) -> Bool {
+        guard settings.recentTranscriptLimit != .off else { return false }
         let entry = TranscriptHistoryEntry(
             text: text,
             transcriptionDurationSeconds: transcriptionDurationSeconds,
@@ -72,7 +73,7 @@ extension DictorApp {
         // !isRecording, !isBusy), и копия агента могла устареть — окно могло
         // успеть стереть историю или удалить запись.
         settings.refreshFromDisk()
-        guard let archive = settings.prependTranscriptEntry(entry) else { return }
+        guard let archive = settings.prependTranscriptEntry(entry) else { return false }
         // И отпечаток байтов — иначе наблюдатель настроек примет собственную
         // запись за внешнюю и перечитает архив впустую.
         history = archive
@@ -80,6 +81,7 @@ extension DictorApp {
         if rebuildMenuAfterPersisting {
             rebuildMenu()
         }
+        return true
     }
 
     @objc func historyClicked(_ sender: NSMenuItem) {

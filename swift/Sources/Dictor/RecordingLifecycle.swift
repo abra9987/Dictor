@@ -64,10 +64,18 @@ func processedDictationText(rawTranscript: String,
 enum DictationRecoveryOutcome: Equatable {
     case noAudio
     case savedToHistory
-    /// «История» выключена: единственная копия текста — в буфере обмена.
+    /// «История» выключена или не читается: единственная копия текста — в буфере обмена.
     case copiedToClipboard
     case emptyTranscription
     case failed
+}
+
+/// Куда делся распознанный текст прерванной записи. Решает ответ самой записи
+/// в «Историю», а не настройка: при нечитаемом архиве «История» включена, а
+/// текста в ней нет. Не взял и буфер — текста нет нигде.
+func recoveredTextOutcome(stored: Bool, copy: () -> Bool) -> DictationRecoveryOutcome {
+    if stored { return .savedToHistory }
+    return copy() ? .copiedToClipboard : .failed
 }
 
 /// Текст капсулы после автостопа по потолку записи. Автостоп не вставляет

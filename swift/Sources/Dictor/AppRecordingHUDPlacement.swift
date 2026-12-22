@@ -471,7 +471,7 @@ extension DictorApp {
             return
         }
         let message = pasteNeverReadMessage(keptInClipboard: keptInClipboard,
-                                            historyOff: settings.recentTranscriptLimit == .off,
+                                            historyOff: settings.historyKeepsNothing(),
                                             language: settings.interfaceLanguage)
         signalDictationFailure(message: message,
                                holdSeconds: PASTE_NEVER_READ_FLASH_SECONDS)

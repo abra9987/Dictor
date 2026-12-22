@@ -6,6 +6,7 @@ extension DictorSelfTest {
     static func testSettingsStore() throws {
         try testScratchStoreIsUsedOnlyByToolsThatFakeData()
         try testUnreadableHistoryIsNeverOverwritten()
+        try testNothingPromisesHistoryThatKeptNothing()
         try testNewDictationIsPrependedWithoutReencoding()
     }
 
@@ -91,6 +92,61 @@ extension DictorSelfTest {
             settings.recentTranscriptEntries = [entry]
             try expect(settings.recentTranscriptEntries, equals: [entry],
                        "after the erase the history works again")
+        }
+    }
+
+    /// «История» включена, но архив не читается: автостоп, потеря разрешения и
+    /// Esc обещали текст в «Истории», где его нет, и стирали журнал звука.
+    /// Идёт через службу, а не через одни настройки: дыра была между ними.
+    private static func testNothingPromisesHistoryThatKeptNothing() throws {
+        try MainActor.assumeIsolated {
+            let app = DictorApp()
+            let settings = app.settings, defaults = app.settings.defaults
+            let key = Settings.keyRecentTranscriptEntries
+            let savedArchive = defaults.object(forKey: key)
+            let savedLimit = settings.recentTranscriptLimit
+            // Не через `recentTranscriptEntries`: поверх битого архива он не пишет.
+            defer {
+                defaults.set(savedArchive, forKey: key)
+                settings.recentTranscriptLimit = savedLimit
+            }
+            // Буфер обмена здесь поддельный: настоящий — человека.
+            @MainActor func outcome(clipboardWorks: Bool) -> (DictationRecoveryOutcome, copies: Int) {
+                var copies = 0
+                let stored = app.addToHistory("прерванная диктовка", transcriptionDurationSeconds: nil,
+                                              rebuildMenuAfterPersisting: false)
+                let result = recoveredTextOutcome(stored: stored, copy: {
+                    copies += 1
+                    return settings.historyKeepsNothing() && clipboardWorks
+                })
+                return (result, copies)
+            }
+
+            settings.recentTranscriptLimit = DEFAULT_RECENT_TRANSCRIPT_LIMIT
+            defaults.removeObject(forKey: key)
+            let kept = outcome(clipboardWorks: true)
+            try expect(kept.0, equals: .savedToHistory, "a readable history keeps the text")
+            try expect(kept.copies, equals: 0, "a stored text must not touch the clipboard")
+            try expect(settings.recentTranscriptEntries.map(\.text), equals: ["прерванная диктовка"],
+                       "«saved» means it is really there")
+            try expect(settings.historyKeepsNothing(), equals: false, "and messages may point at History")
+
+            let broken = Data("[{\"text\":\"старая\"".utf8)
+            for limit in [DEFAULT_RECENT_TRANSCRIPT_LIMIT, .off] {
+                settings.recentTranscriptLimit = limit
+                defaults.set(broken, forKey: key)
+                try expect(outcome(clipboardWorks: true).0, equals: .copiedToClipboard,
+                           "history \(limit), unreadable: the text goes to the clipboard")
+                try expect(outcome(clipboardWorks: false).0, equals: .failed,
+                           "history \(limit), unreadable, no clipboard: nobody may call it saved")
+                try expect(defaults.data(forKey: key) == broken, equals: true,
+                           "the unreadable archive stays as it is")
+                let message = pasteNeverReadMessage(keptInClipboard: true,
+                                                    historyOff: settings.historyKeepsNothing(),
+                                                    language: .russian)
+                try expect(message.contains("Истори"), equals: false,
+                           "history \(limit), unreadable: «\(message)» promises a text that is not there")
+            }
         }
     }
 
