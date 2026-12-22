@@ -126,22 +126,62 @@ enum FloatingCapsuleMetrics {
                        y: min(max(origin.y, minY), max(minY, maxY)))
     }
 
+    /// Угол по умолчанию — правый нижний, чуть выше полосы Дока.
+    static func defaultOrigin(restSize: NSSize, visibleFrame: NSRect) -> NSPoint {
+        NSPoint(x: visibleFrame.maxX - snapMargin - restSize.width + shadowInset,
+                y: visibleFrame.minY + snapMargin + 40 - shadowInset)
+    }
+
     /// Прилипание к краям: капсула, отпущенная рядом с краем, встаёт ровно
     /// вдоль него. Иначе она навсегда остаётся «почти у края».
-    static func snappedOrigin(windowFrame: NSRect, visibleFrame: NSRect) -> NSPoint {
+    ///
+    /// Близость к краю меряется по тому, что человек отпустил, — а тащит он
+    /// всегда раскрытую капсулу. Ответ — место для неё же в покое
+    /// (`restSize`): покой уже, и сам по себе он до края не доставал бы.
+    static func snappedOrigin(windowFrame: NSRect, restSize: NSSize,
+                              visibleFrame: NSRect) -> NSPoint {
         let capsule = windowFrame.insetBy(dx: shadowInset, dy: shadowInset)
-        var origin = windowFrame.origin
-        if abs(capsule.minX - visibleFrame.minX) < snapDistance {
-            origin.x = visibleFrame.minX + snapMargin - shadowInset
-        } else if abs(visibleFrame.maxX - capsule.maxX) < snapDistance {
-            origin.x = visibleFrame.maxX - snapMargin - capsule.width - shadowInset
+        let origin = NSPoint(
+            x: snapped(center: capsule.midX, dropped: capsule.minX...capsule.maxX,
+                       rest: restSize.width - shadowInset * 2,
+                       limits: visibleFrame.minX...visibleFrame.maxX) - shadowInset,
+            y: snapped(center: capsule.midY, dropped: capsule.minY...capsule.maxY,
+                       rest: restSize.height - shadowInset * 2,
+                       limits: visibleFrame.minY...visibleFrame.maxY) - shadowInset)
+        return clampedOrigin(origin, windowSize: restSize, visibleFrame: visibleFrame)
+    }
+
+    /// Начало капсулы в покое по одной оси.
+    private static func snapped(center: CGFloat, dropped: ClosedRange<CGFloat>, rest: CGFloat,
+                                limits: ClosedRange<CGFloat>) -> CGFloat {
+        if abs(dropped.lowerBound - limits.lowerBound) < snapDistance {
+            return limits.lowerBound + snapMargin
         }
-        if abs(capsule.minY - visibleFrame.minY) < snapDistance {
-            origin.y = visibleFrame.minY + snapMargin - shadowInset
-        } else if abs(visibleFrame.maxY - capsule.maxY) < snapDistance {
-            origin.y = visibleFrame.maxY - snapMargin - capsule.height - shadowInset
+        if abs(limits.upperBound - dropped.upperBound) < snapDistance {
+            return limits.upperBound - snapMargin - rest
         }
-        return clampedOrigin(origin, windowSize: windowFrame.size, visibleFrame: visibleFrame)
+        return center - rest / 2
+    }
+
+    /// Окно состояния, которое растёт из капсулы в покое с центром `center`.
+    ///
+    /// У края капсула растёт внутрь экрана: по центру она выходила за него
+    /// на 45 pt, и «⋯» с «Историей» было не нажать. Место в покое всегда
+    /// остаётся внутри раскрытой капсулы — иначе курсор на нём оказывался бы
+    /// снаружи, и капсула мигала бы между состояниями.
+    static func frame(growingFrom center: NSPoint, restSize: NSSize,
+                      size: NSSize, visibleFrame: NSRect) -> NSRect {
+        func centered(_ size: NSSize, on center: NSPoint) -> NSPoint {
+            NSPoint(x: center.x - size.width / 2, y: center.y - size.height / 2)
+        }
+        let rest = NSRect(origin: clampedOrigin(centered(restSize, on: center), windowSize: restSize,
+                                                visibleFrame: visibleFrame),
+                          size: restSize)
+        let limits = visibleFrame.insetBy(dx: snapMargin, dy: snapMargin)
+            .union(rest.insetBy(dx: shadowInset, dy: shadowInset))
+        let origin = centered(size, on: NSPoint(x: rest.midX, y: rest.midY))
+        return NSRect(origin: clampedOrigin(origin, windowSize: size, visibleFrame: limits),
+                      size: size)
     }
 }
 
@@ -461,6 +501,7 @@ final class FloatingCapsuleView: NSView {
     }
 
     var onHoverChange: ((Bool) -> Void)?
+    var onDragStarted: (() -> Void)?
     var onDragMoved: (() -> Void)?
     var onDragEnded: (() -> Void)?
     var onAction: ((FloatingCapsuleAction) -> Void)?
@@ -482,6 +523,7 @@ final class FloatingCapsuleView: NSView {
         // к точке, где её взяли.
         guard didDrag || FloatingCapsuleMetrics.isDrag(from: dragStart, to: event.locationInWindow)
         else { return }
+        if !didDrag { onDragStarted?() }
         didDrag = true
         // Тащим за любую точку капсулы: положение окна = где сейчас курсор
         // минус то, за какое место его взяли.

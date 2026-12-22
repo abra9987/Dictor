@@ -10,6 +10,10 @@ final class FloatingCapsuleController {
     private var view: FloatingCapsuleView?
     private(set) var state: FloatingCapsuleState = .idle
     private var isHovered = false
+    /// Центр капсулы в покое. Все состояния растут из него, а не из рамки
+    /// окна: та посреди анимации ещё старая, а у края сдвинута внутрь экрана,
+    /// и после каждого наведения капсула отъезжала бы от своего места.
+    private var restCenter: NSPoint?
     /// Размер — общий с капсулой у курсора: одна настройка, одна геометрия.
     private var size: RecordingHUDSize = .standard
     private let settings = Settings.shared
@@ -20,7 +24,6 @@ final class FloatingCapsuleController {
         guard let view else { return }
         view.geometry = FloatingCapsuleGeometry(size: newSize)
         applyState(state, animated: false)
-        clampIntoScreen()
     }
 
     var isVisible: Bool { panel?.isVisible == true }
@@ -32,10 +35,11 @@ final class FloatingCapsuleController {
         self.panel = panel
         view?.hotkeyTitle = hotkeyTitle
         view?.language = language
+        let appearing = !panel.isVisible
+        let origin = restoredOrigin()
+        if appearing { rest(at: origin) }
         applyState(state, animated: false)
-        if !panel.isVisible {
-            let origin = restoredOrigin(for: panel)
-            panel.setFrameOrigin(origin)
+        if appearing {
             panel.orderFrontRegardless()
             let remembered = storedOrigin() != nil
             log("floating capsule shown at \(Int(origin.x)),\(Int(origin.y)) "
@@ -53,6 +57,7 @@ final class FloatingCapsuleController {
         view = nil
         state = .idle
         isHovered = false
+        restCenter = nil
     }
 
     private func makePanel() -> NSPanel {
@@ -82,11 +87,14 @@ final class FloatingCapsuleController {
             guard self.state != .recording else { return }
             self.applyState(hovered ? .hover : .idle, animated: true)
         }
-        view.onDragMoved = { [weak self] in self?.clampIntoScreen() }
-        view.onDragEnded = { [weak self] in
-            self?.snapToEdges()
-            self?.storeOrigin()
+        // Капсулу могли схватить, пока она ещё раскрывается: недоигранная
+        // анимация вернула бы окно на прежнее место.
+        view.onDragStarted = { [weak self] in
+            guard let self else { return }
+            self.applyState(self.state, animated: false)
         }
+        view.onDragMoved = { [weak self] in self?.keepDragOnScreen() }
+        view.onDragEnded = { [weak self] in self?.park() }
         view.onAction = { [weak self] action in
             guard let self else { return }
             switch action {
@@ -132,23 +140,22 @@ final class FloatingCapsuleController {
         guard let panel, let view else { return }
         state = newState
         view.state = newState
-        let size = view.windowSize(for: newState)
-        let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
-        let frame = NSRect(x: center.x - size.width / 2,
-                           y: center.y - size.height / 2,
-                           width: size.width, height: size.height)
-        if animated {
+        let center = restCenter ?? NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        if let screen = screen(at: center) {
+            let frame = FloatingCapsuleMetrics.frame(growingFrom: center,
+                                                     restSize: view.windowSize(for: .idle),
+                                                     size: view.windowSize(for: newState),
+                                                     visibleFrame: screen.visibleFrame)
+            // Всегда через animator: обычный setFrame посреди анимации
+            // отменяется её концом, а нулевая длительность — нет.
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = FloatingCapsuleMetrics.transitionSeconds
+                context.duration = animated ? FloatingCapsuleMetrics.transitionSeconds : 0
                 context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 panel.animator().setFrame(frame, display: true)
             }
-        } else {
-            panel.setFrame(frame, display: true)
         }
         view.needsDisplay = true
         panel.invalidateCursorRects(for: view)
-        clampIntoScreen()
     }
 
     // MARK: - Место на экране
@@ -159,28 +166,23 @@ final class FloatingCapsuleController {
         return number.map { "display-\($0.intValue)" } ?? "display-main"
     }
 
-    private func currentScreen() -> NSScreen? {
-        guard let panel else { return NSScreen.main }
-        let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
-        return NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.main
+    private func screen(at point: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
     }
 
-    /// Место, где капсула стояла в прошлый раз на этом мониторе. Незнакомый
-    /// монитор получает угол по умолчанию — правый нижний, подальше от Дока
-    /// внизу по центру.
-    private func restoredOrigin(for panel: NSPanel) -> NSPoint {
+    /// Начало окна капсулы в покое: место, где она стояла в прошлый раз на
+    /// этом мониторе. Незнакомый монитор получает угол по умолчанию — правый
+    /// нижний, подальше от Дока внизу по центру.
+    private func restoredOrigin() -> NSPoint {
         let screen = NSScreen.main ?? NSScreen.screens.first
-        guard let screen else { return .zero }
+        guard let screen, let view else { return .zero }
         let visible = screen.visibleFrame
+        let size = view.windowSize(for: .idle)
         if let stored = storedOrigin() {
-            return FloatingCapsuleMetrics.clampedOrigin(stored,
-                                                        windowSize: panel.frame.size,
+            return FloatingCapsuleMetrics.clampedOrigin(stored, windowSize: size,
                                                         visibleFrame: visible)
         }
-        let inset = FloatingCapsuleMetrics.shadowInset
-        return NSPoint(x: visible.maxX - panel.frame.width + inset
-                        - FloatingCapsuleMetrics.snapMargin,
-                       y: visible.minY - inset + FloatingCapsuleMetrics.snapMargin + 40)
+        return FloatingCapsuleMetrics.defaultOrigin(restSize: size, visibleFrame: visible)
     }
 
     /// Запомненное место на текущем мониторе, если оно есть.
@@ -189,34 +191,43 @@ final class FloatingCapsuleController {
         return settings.floatingCapsulePositions[screenKey(for: screen)]
     }
 
-    private func storeOrigin() {
-        guard let panel, let screen = currentScreen() else { return }
-        var positions = settings.floatingCapsulePositions
-        positions[screenKey(for: screen)] = panel.frame.origin
-        settings.floatingCapsulePositions = positions
-        log("floating capsule parked at \(Int(panel.frame.origin.x)),"
-            + "\(Int(panel.frame.origin.y)) on \(screenKey(for: screen))")
+    /// `origin` — начало окна капсулы в покое.
+    private func rest(at origin: NSPoint) {
+        guard let view else { return }
+        let size = view.windowSize(for: .idle)
+        restCenter = NSPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
     }
 
-    private func clampIntoScreen() {
-        guard let panel, let screen = currentScreen() else { return }
-        let origin = FloatingCapsuleMetrics.clampedOrigin(panel.frame.origin,
-                                                          windowSize: panel.frame.size,
-                                                          visibleFrame: screen.visibleFrame)
-        if origin != panel.frame.origin { panel.setFrameOrigin(origin) }
-    }
-
-    /// Прилипание: капсула, отпущенная у края, встаёт ровно вдоль него.
-    /// Иначе она навсегда остаётся «почти у края» и выглядит забытой.
-    private func snapToEdges() {
-        guard let panel, let screen = currentScreen() else { return }
-        let origin = FloatingCapsuleMetrics.snappedOrigin(windowFrame: panel.frame,
-                                                          visibleFrame: screen.visibleFrame)
-        guard origin != panel.frame.origin else { return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = FloatingCapsuleMetrics.transitionSeconds
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().setFrameOrigin(origin)
+    /// Капсулу тащат: за край экрана она не уходит, а запись, которая
+    /// началась или кончилась в это время, не возвращает её на прежнее место.
+    private func keepDragOnScreen() {
+        guard let panel else { return }
+        let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        if let screen = screen(at: center) {
+            let origin = FloatingCapsuleMetrics.clampedOrigin(panel.frame.origin,
+                                                              windowSize: panel.frame.size,
+                                                              visibleFrame: screen.visibleFrame)
+            if origin != panel.frame.origin { panel.setFrameOrigin(origin) }
         }
+        restCenter = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+    }
+
+    /// Капсулу отпустили: у края она встаёт ровно вдоль него — иначе она
+    /// навсегда остаётся «почти у края» и выглядит забытой. Запоминается
+    /// место в покое: раскрытая капсула у края стоит не там.
+    private func park() {
+        guard let panel, let view,
+              let screen = screen(at: NSPoint(x: panel.frame.midX, y: panel.frame.midY))
+        else { return }
+        let origin = FloatingCapsuleMetrics.snappedOrigin(windowFrame: panel.frame,
+                                                          restSize: view.windowSize(for: .idle),
+                                                          visibleFrame: screen.visibleFrame)
+        rest(at: origin)
+        applyState(state, animated: true)
+        let key = screenKey(for: screen)
+        var positions = settings.floatingCapsulePositions
+        positions[key] = origin
+        settings.floatingCapsulePositions = positions
+        log("floating capsule parked at \(Int(origin.x)),\(Int(origin.y)) on \(key)")
     }
 }

@@ -20,21 +20,21 @@ extension DictorSelfTest {
         // Отпущена в семи точках от левого края — прилипает и встаёт на 16.
         let nearLeft = FloatingCapsuleMetrics.snappedOrigin(
             windowFrame: window(capsuleAt: NSPoint(x: visible.minX + 7, y: 400)),
-            visibleFrame: visible)
+            restSize: size, visibleFrame: visible)
         try expect(nearLeft.x + m.shadowInset, equals: visible.minX + m.snapMargin,
                    "a capsule dropped near the left edge should snap to it")
 
         // Отпущена посреди экрана — остаётся там, где её отпустили.
         let middlePoint = NSPoint(x: 600, y: 400)
         let middle = FloatingCapsuleMetrics.snappedOrigin(
-            windowFrame: window(capsuleAt: middlePoint), visibleFrame: visible)
+            windowFrame: window(capsuleAt: middlePoint), restSize: size, visibleFrame: visible)
         try expect(middle, equals: window(capsuleAt: middlePoint).origin,
                    "a capsule dropped in the open should stay where it was left")
 
         // Правый край: прилипает правым боком капсулы, а не окна.
         let nearRight = FloatingCapsuleMetrics.snappedOrigin(
             windowFrame: window(capsuleAt: NSPoint(x: visible.maxX - 200 - 5, y: 400)),
-            visibleFrame: visible)
+            restSize: size, visibleFrame: visible)
         try expect(nearRight.x + m.shadowInset + 200,
                    equals: visible.maxX - m.snapMargin,
                    "the capsule's own right edge should land on the margin")
@@ -42,7 +42,7 @@ extension DictorSelfTest {
         // Низ экрана: над Доком, а не под ним.
         let nearBottom = FloatingCapsuleMetrics.snappedOrigin(
             windowFrame: window(capsuleAt: NSPoint(x: 600, y: visible.minY + 9)),
-            visibleFrame: visible)
+            restSize: size, visibleFrame: visible)
         try expect(nearBottom.y + m.shadowInset, equals: visible.minY + m.snapMargin,
                    "a capsule near the bottom should sit above the Dock, not under it")
 
@@ -103,6 +103,7 @@ extension DictorSelfTest {
                        "the window follows the geometry height")
         }
         try testFloatingCapsuleClicks()
+        try testFloatingCapsuleGrowsInsideScreen()
     }
 
     /// Нажатия по капсуле: запись кончается кликом, дрожь руки клик не
@@ -196,6 +197,67 @@ extension DictorSelfTest {
         toggle.resetToggleState()
         try expect(press(isRecording: false), equals: [.press],
                    "after a click on the capsule the next press must start a new recording")
+    }
+
+    /// Раскрытая капсула остаётся на экране, откуда бы ни росла, и после
+    /// наведения возвращается ровно на своё место.
+    static func testFloatingCapsuleGrowsInsideScreen() throws {
+        try MainActor.assumeIsolated {
+            let m = FloatingCapsuleMetrics.self
+            // Второй монитор слева от главного: координаты отрицательные.
+            for visible in [NSRect(x: 0, y: 60, width: 1440, height: 840),
+                            NSRect(x: -1920, y: -200, width: 1920, height: 1055)] {
+                for size in RecordingHUDSize.allCases {
+                    let view = FloatingCapsuleView(frame: .zero)
+                    view.hotkeyTitle = "⌘ ⌥"
+                    view.geometry = FloatingCapsuleGeometry(size: size)
+                    let rest = view.windowSize(for: .idle)
+                    func capsule(_ window: NSRect) -> NSRect {
+                        window.insetBy(dx: m.shadowInset, dy: m.shadowInset)
+                    }
+                    @MainActor func grown(_ state: FloatingCapsuleState, from origin: NSPoint) -> NSRect {
+                        m.frame(growingFrom: NSPoint(x: origin.x + rest.width / 2,
+                                                     y: origin.y + rest.height / 2),
+                                restSize: rest, size: view.windowSize(for: state),
+                                visibleFrame: visible)
+                    }
+
+                    let places: [(String, NSPoint)] = [
+                        ("the default corner", m.defaultOrigin(restSize: rest, visibleFrame: visible)),
+                        ("the left edge", NSPoint(x: visible.minX - m.shadowInset, y: visible.midY)),
+                        ("the right edge", NSPoint(x: visible.maxX - rest.width + m.shadowInset,
+                                                   y: visible.midY)),
+                        ("the middle", NSPoint(x: visible.midX, y: visible.midY)),
+                    ]
+                    for (place, origin) in places {
+                        let idle = grown(.idle, from: origin)
+                        try expect(idle.origin, equals: origin,
+                                   "\(size.rawValue): at rest the capsule stays at \(place)")
+                        for state in [FloatingCapsuleState.hover, .recording] {
+                            let open = grown(state, from: origin)
+                            try expect(visible.contains(capsule(open)), equals: true,
+                                       "\(size.rawValue) \(state) must fit the screen from \(place): \(capsule(open))")
+                            try expect(capsule(open).contains(capsule(idle)), equals: true,
+                                       "\(size.rawValue) \(state) must cover the resting capsule at \(place)")
+                        }
+                    }
+
+                    // Тащат раскрытую капсулу, а прилипнуть должна свёрнутая.
+                    let hover = view.windowSize(for: .hover)
+                    let dropped = NSRect(x: visible.maxX - hover.width + m.shadowInset, y: visible.midY,
+                                         width: hover.width, height: hover.height)
+                    let parked = NSRect(origin: m.snappedOrigin(windowFrame: dropped, restSize: rest,
+                                                                visibleFrame: visible), size: rest)
+                    try expect(capsule(parked).maxX, equals: visible.maxX - m.snapMargin,
+                               "\(size.rawValue): dropped at the edge, the capsule rests along it")
+                    let open = visible.insetBy(dx: 400, dy: 300)
+                    let middle = NSRect(origin: open.origin, size: hover)
+                    let left = m.snappedOrigin(windowFrame: middle, restSize: rest, visibleFrame: visible)
+                    try expect(left.x + rest.width / 2, equals: middle.midX,
+                               "\(size.rawValue): dropped in the open, it shrinks in place")
+                }
+            }
+        }
     }
 }
 #endif
