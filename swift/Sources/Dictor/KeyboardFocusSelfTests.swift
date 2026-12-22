@@ -5,35 +5,8 @@ extension DictorSelfTest {
     /// Пересборка окна — после тумблера, вкладки, новой диктовки — не должна
     /// отбирать клавиатуру: фокус остаётся на том же контроле, Tab идёт дальше.
     static func testFocusSurvivesRebuild() throws {
-        try MainActor.assumeIsolated {
-            _ = NSApplication.shared
-            SDKeyboardAccess.testOverride = true
-            let savedFolds = DictorControlPanelApp.openFolds
-            let savedEditor = DictorControlPanelApp.languageEditor
+        try withKeyboardTestPanel { panel, window in
             let settings = Settings.shared
-            let savedLanguage = settings.interfaceLanguage
-            let (savedHistory, savedWords) = (settings.recentTranscriptEntries, settings.transcriptCorrections)
-            let panel = DictorControlPanelApp()
-            let window = keyboardTestWindow(size: MAIN_WINDOW_SIZE)
-            panel.window = window
-            let scrolling = SDWindowKeyboard.followFocus(in: window)
-            defer {
-                scrolling.invalidate()
-                SDKeyboardAccess.testOverride = nil
-                DictorControlPanelApp.openFolds = savedFolds
-                DictorControlPanelApp.languageEditor = savedEditor
-                (settings.recentTranscriptEntries, settings.transcriptCorrections) = (savedHistory, savedWords)
-                settings.interfaceLanguage = savedLanguage
-                window.orderOut(nil)
-                panel.window = nil
-            }
-            settings.recentTranscriptEntries = (0..<30).map {
-                TranscriptHistoryEntry(text: "Диктовка \($0)", createdAt: Date(timeIntervalSinceNow: Double($0) * -60))
-            }
-            settings.transcriptCorrections = (0..<30).map {
-                TranscriptCorrection(source: "проба \($0)", replacement: "Probe \($0)")
-            }
-
             @MainActor func rebuild() { panel.refresh(force: true); window.layoutIfNeeded() }
             @MainActor func name(_ responder: NSResponder?) -> String {
                 guard let view = responder as? NSView else { return "nothing" }
@@ -169,6 +142,100 @@ extension DictorSelfTest {
             let now = window.firstResponder as? NSButton
             try expect(now !== box && now?.identifier == box.identifier, equals: box.canBecomeKeyView,
                        "a ticked language must keep the focus")
+        }
+    }
+
+    /// Список под фокусом изменился: «Удалить» остаётся у своей записи и
+    /// никогда не достаётся чужой — спрашивать перед удалением окно не будет.
+    static func testFocusFollowsTheEntry() throws {
+        try withKeyboardTestPanel { panel, window in
+            let settings = Settings.shared
+            @MainActor func deleteButton() throws -> SDSecondaryButton {
+                guard let button = keyboardTestViews(SDSecondaryButton.self, in: window.contentView ?? NSView())
+                    .last else { throw SelfTestFailure.failed("the history has no buttons") }
+                return button
+            }
+            @MainActor func dictate(_ text: String) {
+                settings.recentTranscriptEntries.insert(TranscriptHistoryEntry(text: text, createdAt: Date()), at: 0)
+                panel.refresh()
+            }
+            @MainActor func open(_ entry: TranscriptHistoryEntry?) throws {
+                panel.historySelectionKey = entry.map(panel.historyEntryKey)
+                panel.refresh(force: true)
+                window.makeFirstResponder(try deleteButton())
+            }
+            panel.mainSection = .history
+
+            // Выбранную запись новая диктовка сдвигает, а не подменяет.
+            let chosen = settings.recentTranscriptEntries[5]
+            try open(chosen)
+            let old = window.firstResponder
+            dictate("Новая")
+            try expect(window.firstResponder !== old && window.firstResponder === (try deleteButton()), equals: true,
+                       "a new dictation must not take the focus from Delete")
+            window.sendEvent(try key(49, in: window))
+            try expect(settings.recentTranscriptEntries.contains(chosen), equals: false,
+                       "Space must delete the chosen entry")
+            try expect(settings.recentTranscriptEntries.first?.text, equals: "Новая",
+                       "Space must not delete the entry that has just come")
+
+            // Удалил сам — фокус на «Удалить» показанной теперь записи.
+            try expect(window.firstResponder === (try deleteButton()), equals: true,
+                       "after a deletion the focus must stay on Delete")
+            window.sendEvent(try key(49, in: window, isRepeat: true))
+            try expect(settings.recentTranscriptEntries.first?.text, equals: "Новая",
+                       "a held Space must not delete one entry after another")
+
+            // Ничего не выбрано — справа всегда новейшая, и она сменилась.
+            try open(nil)
+            dictate("Ещё новее")
+            try expect(window.firstResponder === window, equals: true,
+                       "Delete of an entry nobody chose to delete must not get the focus")
+
+            settings.recentTranscriptEntries = [chosen]
+            try open(chosen)
+            window.sendEvent(try key(49, in: window))
+            try expect(settings.recentTranscriptEntries.isEmpty, equals: true, "the last entry must go too")
+            try expect(window.firstResponder === window, equals: true, "an empty history has nothing to focus")
+        }
+    }
+
+    /// Окно с настоящим содержимым и выдуманными записями; данные человека
+    /// возвращаются на место.
+    static func withKeyboardTestPanel(
+        _ body: @MainActor (DictorControlPanelApp, NSWindow) throws -> Void
+    ) throws {
+        try MainActor.assumeIsolated {
+            _ = NSApplication.shared
+            SDKeyboardAccess.testOverride = true
+            let savedFolds = DictorControlPanelApp.openFolds
+            let savedEditor = DictorControlPanelApp.languageEditor
+            let settings = Settings.shared
+            let savedLanguage = settings.interfaceLanguage
+            let (savedHistory, savedWords) = (settings.recentTranscriptEntries, settings.transcriptCorrections)
+            let savedPins = settings.pinnedTranscripts
+            let panel = DictorControlPanelApp()
+            let window = keyboardTestWindow(size: MAIN_WINDOW_SIZE)
+            panel.window = window
+            let scrolling = SDWindowKeyboard.followFocus(in: window)
+            defer {
+                scrolling.invalidate()
+                SDKeyboardAccess.testOverride = nil
+                DictorControlPanelApp.openFolds = savedFolds
+                DictorControlPanelApp.languageEditor = savedEditor
+                (settings.recentTranscriptEntries, settings.transcriptCorrections) = (savedHistory, savedWords)
+                settings.pinnedTranscripts = savedPins
+                settings.interfaceLanguage = savedLanguage
+                window.orderOut(nil)
+                panel.window = nil
+            }
+            settings.recentTranscriptEntries = (0..<30).map {
+                TranscriptHistoryEntry(text: "Диктовка \($0)", createdAt: Date(timeIntervalSinceNow: Double($0) * -60))
+            }
+            settings.transcriptCorrections = (0..<30).map {
+                TranscriptCorrection(source: "проба \($0)", replacement: "Probe \($0)")
+            }
+            try body(panel, window)
         }
     }
 }

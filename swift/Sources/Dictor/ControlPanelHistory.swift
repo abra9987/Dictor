@@ -273,6 +273,9 @@ extension DictorControlPanelApp {
                                              target: self,
                                              action: #selector(deleteSelectedHistoryEntry(_:)))
         deleteButton.tag = index
+        // Под фокусом — удаление этой записи: сменилась запись, и пробел не
+        // должен стереть другую.
+        deleteButton.identifier = NSUserInterfaceItemIdentifier(historyEntryKey(entry))
 
         let actions = NSStackView(views: [copyButton, pinButton, dictionaryButton,
                                           NSView(), deleteButton])
@@ -451,7 +454,11 @@ extension DictorControlPanelApp {
     }
 
     @objc private func deleteSelectedHistoryEntry(_ sender: NSControl) {
+        let hadFocus = window?.firstResponder === sender
         deleteMainHistoryEntry(at: sender.tag)
+        if hadFocus, let window {
+            SDWindowKeyboard.focusSuccessor(of: #selector(deleteSelectedHistoryEntry(_:)), at: 0, in: window)
+        }
     }
 
     func filteredMainHistory(from source: [TranscriptHistoryEntry]? = nil)

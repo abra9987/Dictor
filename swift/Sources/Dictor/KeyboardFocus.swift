@@ -13,8 +13,9 @@ struct SDFocusKey {
     /// Строка настроек или группа вариантов: тумблеров на странице много.
     private let place: String?
     private let identity: String?
+    /// Номера (`tag`) среди примет нет: у «Удалить» это место записи в архиве,
+    /// и после новой диктовки то же место занимает другая запись.
     private let action: Selector?
-    private let tag: Int
     /// Различает одинаковые кнопки соседних строк. Не обязателен: у
     /// «Закрепить» после нажатия другая подпись.
     private let label: String?
@@ -31,7 +32,6 @@ struct SDFocusKey {
         default: identity = view.identifier?.rawValue
         }
         action = (view as? NSControl)?.action
-        tag = view.tag
         label = [view.accessibilityLabel(), view.accessibilityHelp()].compactMap { $0 }.joined(separator: "|")
     }
 
@@ -53,7 +53,7 @@ struct SDFocusKey {
         var found: [(view: NSView, label: String?)] = []
         func walk(_ view: NSView) {
             if ObjectIdentifier(type(of: view)) == kind, let key = SDFocusKey(view),
-               key.place == place, key.identity == identity, key.action == action, key.tag == tag {
+               key.place == place, key.identity == identity, key.action == action {
                 found.append((view, key.label))
             }
             view.subviews.forEach(walk)
@@ -102,6 +102,26 @@ enum SDWindowKeyboard {
         keepsScroll = true
         defer { keepsScroll = false }
         body()
+    }
+
+    /// Человек сам удалил запись, и её кнопки больше нет: фокус получает такая
+    /// же кнопка записи, вставшей на её место, — список чистят подряд.
+    static func focusSuccessor(of action: Selector, at position: Int, in window: NSWindow) {
+        var buttons: [NSControl] = []
+        func walk(_ view: NSView) {
+            if let control = view as? NSControl, control.action == action { buttons.append(control) }
+            view.subviews.forEach(walk)
+        }
+        window.contentView.map(walk)
+        guard let index = successorIndex(of: position, count: buttons.count),
+              buttons[index].canBecomeKeyView else { return }
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(buttons[index])
+    }
+
+    /// После последней записи следующей нет — берётся новая последняя.
+    nonisolated static func successorIndex(of position: Int, count: Int) -> Int? {
+        count > 0 ? min(max(position, 0), count - 1) : nil
     }
 
     static func first<T: NSView>(_ type: T.Type, in view: NSView) -> T? {

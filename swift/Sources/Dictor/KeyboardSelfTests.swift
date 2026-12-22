@@ -8,6 +8,7 @@ extension DictorSelfTest {
         try testWindowIsNamedForVoiceOver()
         try testHistoryListWithoutMouse()
         try testFocusSurvivesRebuild()
+        try testFocusFollowsTheEntry()
     }
 
     /// Свои контролы без мыши: пробел, Return, стрелки и нажатие VoiceOver
