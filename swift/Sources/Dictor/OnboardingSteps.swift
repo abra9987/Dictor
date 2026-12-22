@@ -438,8 +438,8 @@ final class OnboardingModelStepView: OnboardingStepView {
         super.init(language: language, actions: actions)
 
         setHead(title: t("Скачиваем модель распознавания", "Downloading the speech model"),
-                subtitle: t("Распознавание — целиком на вашем Mac: в самолёте, в поезде, без сети. Дальше Dictor выходит в интернет только спросить номер новой версии, и эту проверку можно выключить.",
-                            "Transcription runs entirely on your Mac — on a plane, on a train, offline. From here Dictor only goes online to ask for the latest version number, and that check can be turned off."))
+                subtitle: t("Распознавание — целиком на вашем Mac: в самолёте, в поезде, без сети. Дальше Dictor выходит в интернет проверить, нет ли новой версии, — это можно выключить — и скачать новую модель, когда она выйдет.",
+                            "Transcription runs entirely on your Mac — on a plane, on a train, offline. From here Dictor goes online to check for a new version, which you can turn off, and to download a new speech model when one comes out."))
 
         let card = OnboardingCardView()
         card.cornerRadius = 14

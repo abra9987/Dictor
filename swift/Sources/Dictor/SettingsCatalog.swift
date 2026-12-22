@@ -309,8 +309,9 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "checkForUpdates",
           exposure: .settingsRow(tab: "app", title: "Проверять обновления",
                                  toggleTest: true, fold: "app"),
-          why: "Единственный сетевой запрос живёт одной строкой; факт «Сетевые "
-               + "запросы» в «Истории и приватности» ссылается сюда."),
+          why: "Единственный сетевой запрос, который можно выключить: модель речи "
+               + "качается независимо от него. Факт «Сетевые запросы» в «Истории "
+               + "и приватности» ссылается сюда."),
 
     // MARK: Пользовательские данные
     .init(property: "transcriptCorrections",
