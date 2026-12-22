@@ -104,6 +104,8 @@ let CONTROL_PANEL_SECTION_ARGUMENT = "--section"
 /// разрешений в «Диктовке» больше нет, и «settings» привёл бы туда, где
 /// ответа нет.
 let CONTROL_PANEL_STATUS_SECTION = "status"
+/// Аргумент раздела: вкладка настроек, где выбирают языки диктовки.
+let CONTROL_PANEL_LANGUAGES_SECTION = "languages"
 
 /// «Выйти» в меню-баре закрывает и окно. Dictor — два процесса: служба с
 /// иконкой в меню-баре и окно; выход из одного другого не касался, поэтому

@@ -152,6 +152,10 @@ extension DictorApp: QuickPanelDelegate {
         openControlPanelFromAgent(section: "settings")
     }
 
+    func quickPanelOpenLanguages() {
+        openControlPanelFromAgent(section: CONTROL_PANEL_LANGUAGES_SECTION)
+    }
+
     func quickPanelOpenHistory() {
         openControlPanelFromAgent(section: "history")
     }

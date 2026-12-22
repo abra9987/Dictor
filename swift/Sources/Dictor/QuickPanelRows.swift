@@ -7,7 +7,7 @@ extension DictorQuickPanel {
         let row = NSView()
         let caption = label(t("Языки", "Languages"), size: 12, color: SD.C.graphite)
         let value = NSButton(title: state.language.summary(state.interfaceLanguage),
-                             target: self, action: #selector(settingsClicked))
+                             target: self, action: #selector(languagesClicked))
         value.isBordered = false
         value.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         value.contentTintColor = SD.C.ink

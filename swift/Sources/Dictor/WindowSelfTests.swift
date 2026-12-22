@@ -508,6 +508,16 @@ extension DictorSelfTest {
             panel.applyRequestedSection("settings")
             try expect(SETTINGS_TABS.first { $0.id == panel.settingsTab }?.inStrip, equals: true,
                        "«Настройки…» from outside must land on a tab, not on the status page")
+            let savedEditor = DictorControlPanelApp.languageEditor
+            defer { DictorControlPanelApp.languageEditor = savedEditor }
+            panel.settingsTab = "app"
+            DictorControlPanelApp.languageEditor = nil
+            try expect(panel.applyRequestedSection(CONTROL_PANEL_LANGUAGES_SECTION), equals: true,
+                       "the languages section must be understood")
+            try expect(panel.settingsTab, equals: "dictation",
+                       "«Языки» must open the tab that has the languages, whichever was last")
+            try expect(DictorControlPanelApp.languageEditor != nil, equals: true,
+                       "«Языки» must open the language editor itself")
             panel.settingsTab = "dictation"
             let footer = panel.serviceStatusFooterPreview(
                 for: .needsPermission(name: "Универсальный доступ"), language: .russian)

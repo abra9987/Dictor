@@ -11,6 +11,7 @@ protocol QuickPanelDelegate: AnyObject {
     func quickPanelDidCopyRecent(text: String)
     func quickPanelDidPasteRecent(text: String)
     func quickPanelOpenSettings()
+    func quickPanelOpenLanguages()
     func quickPanelOpenHistory()
     func quickPanelQuit()
     func quickPanelInstallUpdate()
@@ -291,6 +292,11 @@ final class DictorQuickPanel: NSPanel {
     @objc func settingsClicked() {
         close()
         quickDelegate?.quickPanelOpenSettings()
+    }
+
+    @objc func languagesClicked() {
+        close()
+        quickDelegate?.quickPanelOpenLanguages()
     }
 
     @objc func historyClicked() {

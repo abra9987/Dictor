@@ -343,6 +343,15 @@ extension DictorControlPanelApp {
             settingsTab = "service"
             return true
         }
+        // Без этого «Языки» открывали вкладку, которая была последней, —
+        // «Тонкую настройку», где языков нет.
+        if raw == CONTROL_PANEL_LANGUAGES_SECTION {
+            mainSection = .settings
+            settingsDraft = ControlPanelSettingsDraft(settings: settings)
+            settingsTab = "dictation"
+            Self.languageEditor = LanguageEditorState(selection: settings.dictationLanguage)
+            return true
+        }
         guard let section = MainWindowSection(rawValue: raw) else { return false }
         if section == .settings {
             settingsDraft = ControlPanelSettingsDraft(settings: settings)
