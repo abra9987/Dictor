@@ -231,3 +231,14 @@ final class FloatingCapsuleController {
         log("floating capsule parked at \(Int(origin.x)),\(Int(origin.y)) on \(key)")
     }
 }
+
+/// Что делает клик «Диктовать» или «Готово» на капсуле.
+///
+/// Запись могла начать клавиша: без сброса переключателя её следующее
+/// нажатие стало бы «стопом» уже законченной записи и пропало.
+func performCapsuleDictationClick(isRecording: Bool, start: () -> Void,
+                                  resetToggle: () -> Void, stop: () -> Void) {
+    guard isRecording else { return start() }
+    resetToggle()
+    stop()
+}

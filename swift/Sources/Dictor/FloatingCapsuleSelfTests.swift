@@ -180,23 +180,38 @@ extension DictorSelfTest {
                        equals: true, "ten points of movement are a drag")
         }
 
-        // Начали клавишей, закончили капсулой: служба сбрасывает
-        // переключатель, и следующее нажатие начинает запись, а не пропадает.
+        try testCapsuleClickReleasesToggle()
+    }
+
+    /// Начали клавишей, закончили капсулой: следующее нажатие клавиши
+    /// начинает запись, а не пропадает. Клик идёт тем же путём, что в службе.
+    static func testCapsuleClickReleasesToggle() throws {
         var toggle = HotkeyTransitionState()
+        var recording = false
         let key = hotkeyChoice(forKeycode: 96)
-        func press(isRecording: Bool) -> [HotkeyTransitionAction] {
-            defer {
-                _ = toggle.transition(for: event(.keyUp, keycode: key.keycode), hotkey: key,
-                                      triggerMode: .toggle, isRecording: isRecording)
-            }
-            return toggle.transition(for: event(.keyDown, keycode: key.keycode), hotkey: key,
-                                     triggerMode: .toggle, isRecording: isRecording,
-                                     canStartRecording: !isRecording).actions
+        func pressKey() -> [HotkeyTransitionAction] {
+            let actions = toggle.transition(for: event(.keyDown, keycode: key.keycode), hotkey: key,
+                                            triggerMode: .toggle, isRecording: recording,
+                                            canStartRecording: !recording).actions
+            if actions == [.press] { recording = true }
+            _ = toggle.transition(for: event(.keyUp, keycode: key.keycode), hotkey: key,
+                                  triggerMode: .toggle, isRecording: recording)
+            return actions
         }
-        try expect(press(isRecording: false), equals: [.press], "the hotkey starts")
-        toggle.resetToggleState()
-        try expect(press(isRecording: false), equals: [.press],
+        func clickCapsule() {
+            performCapsuleDictationClick(isRecording: recording,
+                                         start: { recording = true },
+                                         resetToggle: { toggle.resetToggleState() },
+                                         stop: { recording = false })
+        }
+        try expect(pressKey(), equals: [.press], "the hotkey starts")
+        clickCapsule()
+        try expect(recording, equals: false, "a click on the capsule finishes the recording")
+        try expect(pressKey(), equals: [.press],
                    "after a click on the capsule the next press must start a new recording")
+        clickCapsule()
+        clickCapsule()
+        try expect(recording, equals: true, "without a recording the click starts one")
     }
 
     /// Раскрытая капсула остаётся на экране, откуда бы ни росла, и после
