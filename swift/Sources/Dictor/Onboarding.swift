@@ -33,6 +33,9 @@ struct OnboardingSnapshot {
     /// Мониторинг ввода просили давно, а его всё не видно: предложить
     /// перезапустить диктовку.
     var offersPermissionRestart = false
+    /// Окно видит мониторинг ввода, а работающая служба — нет: хоткей молчит,
+    /// и дальше идти рано.
+    var serviceMissesInput = false
 }
 
 /// Удалась ли пробная диктовка — и где её теперь искать.
@@ -64,6 +67,7 @@ final class OnboardingFlow {
     private let settings = Settings.shared
     private let startedAt = Date()
     private var inputMonitoringAskedAt: Date?
+    private var serviceMissesSince: Date?
 
     private init(step: OnboardingStep) {
         self.step = step
@@ -75,42 +79,42 @@ final class OnboardingFlow {
         let granted = Set(Permission.allCases.filter { Permissions.isGranted($0) })
         let permissionsMissing = granted.count < Permission.allCases.count
         let modelReady = AgentRuntimeStateStore.read()?.speechModelReady ?? false
+        let serviceMisses = PermissionsDoctor.serviceMissesInput()
         log("onboarding check: force=\(force) completed=\(settings.onboardingCompleted) " +
             "granted=\(granted.count)/\(Permission.allCases.count) " +
-            "modelReady=\(modelReady) entries=\(settings.recentTranscriptEntries.count)")
+            "serviceMissesInput=\(serviceMisses) modelReady=\(modelReady) entries=\(settings.recentTranscriptEntries.count)")
 
-        // Онбординг нельзя «пройти навсегда». Если разрешений нет, приложение
-        // не работает вообще, и человек остаётся наедине с молчащим хоткеем —
-        // так было после переустановки, когда macOS сбросил TCC из-за смены
-        // подписи. В этом случае возвращаемся независимо от флага.
-        guard force || !settings.onboardingCompleted || permissionsMissing else {
-            log("onboarding: skipped (already completed, nothing missing)")
-            return nil
-        }
-        if !force && !permissionsMissing && modelReady
-            && !settings.recentTranscriptEntries.isEmpty {
-            // Всё уже настроено (обновление с прошлой версии) — не мешаем.
-            log("onboarding: marked complete without showing (everything already set up)")
+        guard let step = firstStep(force: force, completed: settings.onboardingCompleted,
+                                   permissionsMissing: permissionsMissing, serviceMissesInput: serviceMisses,
+                                   modelReady: modelReady,
+                                   hasHistory: !settings.recentTranscriptEntries.isEmpty) else {
+            log("onboarding: skipped (\(settings.onboardingCompleted ? "already completed" : "everything already set up"))")
             settings.onboardingCompleted = true
             return nil
         }
-
-        let step: OnboardingStep
-        if force {
-            step = .welcome
-        } else if settings.onboardingCompleted && permissionsMissing {
-            // Возвращающийся человек уже знает, что это за приложение —
-            // ведём сразу к разрешениям, а не к приветствию.
-            step = .permissions
-        } else if permissionsMissing {
-            step = .welcome
-        } else if !modelReady {
-            step = .model
-        } else {
-            step = .practice
-        }
         log("onboarding: presenting at step \(step)")
         return OnboardingFlow(step: step)
+    }
+
+    /// С какого шага начать; `nil` — показывать нечего.
+    ///
+    /// Онбординг нельзя «пройти навсегда». Если разрешений нет, приложение не
+    /// работает вообще, и человек остаётся наедине с молчащим хоткеем — так
+    /// было после переустановки, когда macOS сбросил TCC из-за смены подписи.
+    /// В этом случае возвращаемся независимо от флага.
+    nonisolated static func firstStep(force: Bool, completed: Bool, permissionsMissing: Bool,
+                                      serviceMissesInput: Bool, modelReady: Bool,
+                                      hasHistory: Bool) -> OnboardingStep? {
+        if force { return .welcome }
+        // Возвращающийся человек уже знает, что это за приложение — ведём
+        // сразу к разрешениям, а не к приветствию.
+        if permissionsMissing { return completed ? .permissions : .welcome }
+        // Окно macOS перезапустила после выдачи, а службу нет: молчит она.
+        if serviceMissesInput { return .permissions }
+        if completed { return nil }
+        if !modelReady { return .model }
+        // Всё уже настроено (обновление с прошлой версии) — не мешаем.
+        return hasHistory ? nil : .practice
     }
 
     /// Нажали «Разрешить» или «Перезапустить»: дать время, прежде чем
@@ -119,13 +123,16 @@ final class OnboardingFlow {
         inputMonitoringAskedAt = Date()
     }
 
-    func currentSnapshot(practiceFieldText: String = "") -> OnboardingSnapshot {
+    func currentSnapshot(practiceFieldText: String = "",
+                         serviceMissesInput: Bool = PermissionsDoctor.serviceMissesInput(),
+                         now: Date = Date()) -> OnboardingSnapshot {
         let runtime = AgentRuntimeStateStore.read()
         let newest = settings.recentTranscriptEntries.first
         let practice = onboardingPractice(newestEntryAt: newest?.createdAt, startedAt: startedAt,
                                           historyOff: settings.recentTranscriptLimit == .off,
                                           fieldText: practiceFieldText)
         let granted = PermissionsDoctor.grantedNow()
+        serviceMissesSince = serviceMissesInput ? serviceMissesSince ?? now : nil
         return OnboardingSnapshot(
             granted: granted,
             modelReady: runtime?.speechModelReady ?? false,
@@ -138,7 +145,9 @@ final class OnboardingFlow {
             modelFailed: onboardingModelFailed(status: runtime?.status,
                                                speechModelReady: runtime?.speechModelReady),
             offersPermissionRestart: shouldOfferPermissionRestart(
-                granted: granted, askedAt: inputMonitoringAskedAt, now: Date())
+                granted: granted, askedAt: inputMonitoringAskedAt,
+                serviceMissesSince: serviceMissesSince, now: now),
+            serviceMissesInput: serviceMissesInput
         )
     }
 
@@ -150,13 +159,21 @@ final class OnboardingFlow {
             break
         case .permissions:
             if snapshot.granted.count == Permission.allCases.count {
-                step = snapshot.modelReady ? .practice : .model
+                step = Self.stepAfterPermissions(snapshot)
             }
         case .model:
-            if snapshot.modelReady { step = .practice }
+            // Назад — только к перезапуску: галочки у разрешений остаются, а
+            // проба с молчащим хоткеем не удалась бы без объяснений.
+            step = Self.stepAfterPermissions(snapshot)
         case .practice:
             break
         }
+    }
+
+    /// Разрешения выданы: чего не хватает ещё.
+    private static func stepAfterPermissions(_ snapshot: OnboardingSnapshot) -> OnboardingStep {
+        if !snapshot.modelReady { return .model }
+        return snapshot.serviceMissesInput ? .permissions : .practice
     }
 
     /// Кнопка «Настроить за минуту» на первом шаге.
@@ -169,13 +186,8 @@ final class OnboardingFlow {
     func chooseLanguages(_ languages: DictationLanguage, with snapshot: OnboardingSnapshot) {
         guard step == .languages else { return }
         settings.dictationLanguage = languages
-        if snapshot.granted.count < Permission.allCases.count {
-            step = .permissions
-        } else if !snapshot.modelReady {
-            step = .model
-        } else {
-            step = .practice
-        }
+        step = snapshot.granted.count < Permission.allCases.count
+            ? .permissions : Self.stepAfterPermissions(snapshot)
     }
 }
 
@@ -233,7 +245,11 @@ func troubledSnapshots(language: InterfaceLanguage) -> [(OnboardingStep, String,
     unsaved.practice = .inField
     var unnoticed = previewSnapshot(for: .permissions, language: language, triggerMode: .toggle)
     unnoticed.offersPermissionRestart = true
-    return [(.permissions, "-restart", unnoticed), (.model, "-failed", failed), (.practice, "-history-off", unsaved)]
+    var deaf = unnoticed
+    deaf.granted = Set(Permission.allCases)
+    deaf.serviceMissesInput = true
+    return [(.permissions, "-restart", unnoticed), (.permissions, "-service-behind", deaf),
+            (.model, "-failed", failed), (.practice, "-history-off", unsaved)]
 }
 
 @MainActor

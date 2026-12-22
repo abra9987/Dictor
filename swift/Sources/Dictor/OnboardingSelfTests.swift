@@ -131,7 +131,7 @@ extension DictorSelfTest {
         let asked = Date(timeIntervalSince1970: 1_800_000_000)
         func offers(_ granted: Set<Permission>, after seconds: TimeInterval?) -> Bool {
             shouldOfferPermissionRestart(granted: granted, askedAt: seconds.map { _ in asked },
-                                         now: asked.addingTimeInterval(seconds ?? 0))
+                                         serviceMissesSince: nil, now: asked.addingTimeInterval(seconds ?? 0))
         }
         try expect(offers([.microphone], after: nil), equals: false, "nobody asked for it yet")
         try expect(offers([.microphone], after: 3), equals: false, "the person is still in System Settings")
@@ -174,6 +174,105 @@ extension DictorSelfTest {
                 }
                 _ = button.target?.perform(button.action, with: button)
                 try expect(probe.calls, equals: ["recheck"], "the button must ask to re-check the permission")
+            }
+        }
+    }
+
+    /// Обратный случай: macOS перезапустила только окно, а служба помнит
+    /// старый ответ. Настройка не идёт дальше к пробе с молчащим хоткеем.
+    static func testOnboardingWaitsForServiceBehind() throws {
+        let all = Set(Permission.allCases), input = Permission.inputMonitoring
+        func misses(seen: Set<Permission> = Set(Permission.allCases), missing: [Permission]? = [.inputMonitoring],
+                    alive: Bool = true, model: Bool = true) -> Bool {
+            serviceMissesInputMonitoring(seenHere: seen, serviceMissing: missing?.map(\.rawValue),
+                                         serviceAlive: alive, modelReady: model)
+        }
+        try expect(misses(), equals: true, "a live service that does not see the grant is deaf")
+        try expect(misses(seen: all.subtracting([input])), equals: false, "nothing is granted yet")
+        try expect(misses(missing: []), equals: false, "the service sees it")
+        try expect(misses(alive: false), equals: false, "a dead service leaves an old list behind")
+        try expect(misses(model: false), equals: false, "a loading service does not watch permissions yet")
+
+        // Новое окно ничего не просило, а кнопка всё равно нужна; но не раньше,
+        // чем служба успеет заметить разрешение сама.
+        let since = Date(timeIntervalSince1970: 1_800_000_000)
+        func offers(after seconds: TimeInterval) -> Bool {
+            shouldOfferPermissionRestart(granted: all, askedAt: nil, serviceMissesSince: since,
+                                         now: since.addingTimeInterval(seconds))
+        }
+        try expect(offers(after: 2.5), equals: false, "the service may still notice by itself")
+        try expect(offers(after: 5), equals: true, "a service that stays deaf must be restarted")
+
+        // С какого шага начинает перезапущенное окно.
+        func first(completed: Bool = false, missing: Bool = false, behind: Bool, model: Bool = true,
+                   history: Bool = false) -> OnboardingStep? {
+            OnboardingFlow.firstStep(force: false, completed: completed, permissionsMissing: missing,
+                                     serviceMissesInput: behind, modelReady: model, hasHistory: history)
+        }
+        for completed in [false, true] {
+            for history in [false, true] {
+                try expect(first(completed: completed, behind: true, history: history), equals: .permissions,
+                           "a reopened window must not skip past a deaf service")
+            }
+            try expect(first(completed: completed, missing: true, behind: false),
+                       equals: completed ? .permissions : .welcome, "missing permissions bring setup back")
+        }
+        try expect(first(behind: false), equals: .practice, "everything is ready to try")
+        try expect(first(behind: false, model: false), equals: .model, "the model is still loading")
+        try expect(first(behind: false, history: true), equals: nil, "an updated app needs no setup")
+        try expect(first(completed: true, behind: false, model: false), equals: nil, "setup is done once")
+
+        try MainActor.assumeIsolated {
+            let settings = Settings.shared
+            let savedLanguage = settings.dictationLanguage
+            defer { settings.dictationLanguage = savedLanguage }
+            for (language, title, reason) in [(InterfaceLanguage.russian, "Перезапустить", "диктовка этого ещё не видит"),
+                                              (.english, "Restart", "dictation has not noticed")] {
+                guard let behind = troubledSnapshots(language: language)
+                        .first(where: { $0.2.serviceMissesInput })?.2,
+                      let flow = OnboardingFlow.makeIfNeeded(force: true) else {
+                    throw SelfTestFailure.failed("no snapshot of a deaf service")
+                }
+                var ready = behind
+                ready.modelReady = true
+                var loading = previewSnapshot(for: .model, language: language, triggerMode: .toggle)
+                loading.modelReady = false
+                var healthy = ready
+                healthy.serviceMissesInput = false
+
+                // Отсчёт ведёт сам поток: расхождение прошло — начинаем заново.
+                for (seconds, isBehind, offered) in [(0.0, true, false), (4, true, false), (6, true, true),
+                                                     (7, false, false), (8, true, false), (13, true, true)] {
+                    let shown = flow.currentSnapshot(serviceMissesInput: isBehind,
+                                                     now: since.addingTimeInterval(seconds))
+                    try expect(shown.serviceMissesInput, equals: isBehind, "the step must know the service is deaf")
+                    try expect(shown.offersPermissionRestart, equals: offered,
+                               "restart offer \(seconds) s after the window saw the grant")
+                }
+
+                flow.start()
+                flow.chooseLanguages(savedLanguage, with: ready)
+                try expect(flow.step, equals: .permissions, "the language step must not skip a deaf service")
+                flow.advance(with: ready)
+                try expect(flow.step, equals: .permissions, "ticks alone must not lead to a dead hotkey")
+                // Перезапуск: модель грузится заново, и только потом видно, помог ли он.
+                flow.advance(with: loading)
+                try expect(flow.step, equals: .model, "a restarting service loads the model")
+                flow.advance(with: ready)
+                try expect(flow.step, equals: .permissions, "still deaf: back to the restart button")
+                flow.advance(with: healthy)
+                try expect(flow.step, equals: .practice, "the service sees it, go on")
+
+                let probe = OnboardingActionsProbe()
+                let page = OnboardingPageView(language: language, actions: probe)
+                page.apply(step: .permissions, snapshot: ready)
+                try expect(visibleTexts(in: page).contains { $0.contains(reason) }, equals: true,
+                           "the step must say why it waits, \(language)")
+                guard let button = visibleButton(titled: title, in: page) else {
+                    throw SelfTestFailure.failed("a deaf service has no restart button, \(language)")
+                }
+                _ = button.target?.perform(button.action, with: button)
+                try expect(probe.calls, equals: ["recheck"], "the button must ask for a restart")
             }
         }
     }

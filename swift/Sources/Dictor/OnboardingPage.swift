@@ -180,6 +180,11 @@ final class OnboardingPageView: NSView {
             return t("на которых диктуете", "you dictate in")
         case .permissions:
             let missing = Permission.allCases.count - snapshot.granted.count
+            if state == .current, missing == 0 {
+                return snapshot.offersPermissionRestart
+                    ? t("нужен перезапуск", "restart needed")
+                    : t("все три выданы", "all three granted")
+            }
             if state == .todo || missing == Permission.allCases.count {
                 return t("три штуки", "three of them")
             }

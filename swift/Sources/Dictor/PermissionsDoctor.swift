@@ -64,9 +64,29 @@ func processStartTime(pid: Int32) -> TimeInterval? {
 /// ищет тумблер в Системных настройках.
 let PERMISSION_RESTART_OFFER_SECONDS: TimeInterval = 10
 
-/// Пора ли предложить перезапуск диктовки: мониторинг ввода просили, тумблер,
-/// возможно, уже включён, а здесь этого не видно.
-func shouldOfferPermissionRestart(granted: Set<Permission>, askedAt: Date?, now: Date) -> Bool {
+/// Сколько служба может отставать: сама она перечитывает разрешения раз в две
+/// секунды, и предлагать перезапуск раньше незачем.
+let SERVICE_PERMISSION_LAG_SECONDS: TimeInterval = 5
+
+/// Обратный случай: окно выданное уже видит, а служба помнит старый ответ —
+/// macOS перезапустила только окно. Хоткей при этом молчит. Пока модель
+/// грузится, служба обновляет свой список лишь от случая к случаю, а
+/// перезапуск оборвал бы загрузку — ждём готовой модели.
+func serviceMissesInputMonitoring(seenHere: Set<Permission>, serviceMissing: [String]?,
+                                  serviceAlive: Bool, modelReady: Bool) -> Bool {
+    guard serviceAlive, modelReady, let serviceMissing else { return false }
+    let input = Permission.inputMonitoring
+    return seenHere.contains(input) && serviceMissing.contains(input.rawValue)
+}
+
+/// Пора ли предложить перезапуск диктовки: служба всё не замечает выданного
+/// или мониторинг ввода просили, а окно его не видит, хотя тумблер, возможно,
+/// уже включён.
+func shouldOfferPermissionRestart(granted: Set<Permission>, askedAt: Date?,
+                                  serviceMissesSince: Date?, now: Date) -> Bool {
+    if let serviceMissesSince {
+        return now.timeIntervalSince(serviceMissesSince) >= SERVICE_PERMISSION_LAG_SECONDS
+    }
     guard let askedAt, !granted.contains(.inputMonitoring) else { return false }
     return now.timeIntervalSince(askedAt) >= PERMISSION_RESTART_OFFER_SECONDS
 }
@@ -82,6 +102,16 @@ enum PermissionsDoctor {
             seenHere: Set(Permission.allCases.filter { Permissions.isGranted($0) }),
             serviceMissing: runtime?.missingPermissions,
             serviceIsNewer: serviceStart.flatMap { service in ownStart.map { service > $0 } } ?? false)
+    }
+
+    /// Служба работает, но мониторинга ввода не видит, хотя окно видит.
+    static func serviceMissesInput() -> Bool {
+        let runtime = AgentRuntimeStateStore.read()
+        return serviceMissesInputMonitoring(
+            seenHere: Set(Permission.allCases.filter { Permissions.isGranted($0) }),
+            serviceMissing: runtime?.missingPermissions,
+            serviceAlive: DictorAgentService.isAgentAliveByRuntimeState(),
+            modelReady: runtime?.speechModelReady ?? false)
     }
 
     static func report() -> PermissionsReport {

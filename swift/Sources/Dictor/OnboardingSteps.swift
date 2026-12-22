@@ -423,7 +423,10 @@ final class OnboardingPermissionsStepView: OnboardingStepView {
         // человек не мечется между тремя тумблерами сразу.
         let firstMissing = ONBOARDING_PERMISSION_ORDER.first { !snapshot.granted.contains($0) }
         restartButton?.isHidden = !snapshot.offersPermissionRestart
-        footNote.stringValue = snapshot.offersPermissionRestart
+        footNote.stringValue = snapshot.offersPermissionRestart && snapshot.serviceMissesInput
+            ? t("«Мониторинг ввода» включён, но диктовка этого ещё не видит. Перезапустите её",
+                "Input Monitoring is on, but dictation has not noticed yet. Restart it to go on")
+            : snapshot.offersPermissionRestart
             ? t("Уже включили «Мониторинг ввода»? Перезапустите диктовку — она проверит доступ заново",
                 "Already switched on Input Monitoring? Restart dictation and it will check again")
             : t("Разрешения проверяются каждые несколько секунд — возвращаться сюда не нужно",
