@@ -26,6 +26,9 @@ struct OnboardingSnapshot {
     var dictatedText: String?
     var practiceDone: Bool
     var language: InterfaceLanguage
+    /// Держать клавишу или нажать дважды: первый запуск учит тому, как она
+    /// настроена.
+    var triggerMode: TriggerMode
 }
 
 @MainActor
@@ -95,7 +98,8 @@ final class OnboardingFlow {
                                      language: settings.interfaceLanguage),
             dictatedText: practiced ? entries.first?.text : nil,
             practiceDone: practiced,
-            language: settings.interfaceLanguage
+            language: settings.interfaceLanguage,
+            triggerMode: settings.triggerMode
         )
     }
 
@@ -152,10 +156,14 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
     for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                      ("dark", NSAppearance.Name.darkAqua)] {
         window.appearance = NSAppearance(named: appearanceName)
-        for step in OnboardingStep.allCases {
+        // Режим клавиши меняет слова на двух шагах; «-hold» — второй из них.
+        let frames = OnboardingStep.allCases.map { ($0, TriggerMode.toggle) }
+            + [(OnboardingStep.welcome, .hold), (.practice, .hold)]
+        for (step, mode) in frames {
             let page = OnboardingPageView(language: language, actions: nil)
             window.contentView = page
-            page.apply(step: step, snapshot: previewSnapshot(for: step, language: language))
+            page.apply(step: step, snapshot: previewSnapshot(for: step, language: language,
+                                                             triggerMode: mode))
             window.layoutIfNeeded()
 
             guard let view = window.contentView,
@@ -164,7 +172,7 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
             }
             view.cacheDisplay(in: view.bounds, to: rep)
             guard let data = rep.representation(using: .png, properties: [:]) else { continue }
-            let name = "onboarding-\(step.rawValue + 1)-\(suffix).png"
+            let name = "onboarding-\(step.rawValue + 1)\(mode == .hold ? "-hold" : "")-\(suffix).png"
             try data.write(to: directory.appendingPathComponent(name))
             exported += 1
         }
@@ -175,25 +183,61 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
 
 @MainActor
 private func previewSnapshot(for step: OnboardingStep,
-                             language: InterfaceLanguage) -> OnboardingSnapshot {
+                             language: InterfaceLanguage,
+                             triggerMode: TriggerMode) -> OnboardingSnapshot {
     let caps = keycapLabels(for: Settings.shared.configuredHotkey, language: language)
     switch step {
     case .welcome, .languages:
         return OnboardingSnapshot(granted: [], modelReady: false, downloadFraction: nil,
                                   hotkeyCaps: caps, dictatedText: nil, practiceDone: false,
-                                  language: language)
+                                  language: language,
+                                  triggerMode: triggerMode)
     case .permissions:
         return OnboardingSnapshot(granted: [.microphone], modelReady: false,
                                   downloadFraction: nil, hotkeyCaps: caps,
-                                  dictatedText: nil, practiceDone: false, language: language)
+                                  dictatedText: nil, practiceDone: false, language: language,
+                                  triggerMode: triggerMode)
     case .model:
         return OnboardingSnapshot(granted: Set(Permission.allCases), modelReady: false,
                                   downloadFraction: 0.64, hotkeyCaps: caps,
-                                  dictatedText: nil, practiceDone: false, language: language)
+                                  dictatedText: nil, practiceDone: false, language: language,
+                                  triggerMode: triggerMode)
     case .practice:
         return OnboardingSnapshot(granted: Set(Permission.allCases), modelReady: true,
                                   downloadFraction: 1, hotkeyCaps: caps,
                                   dictatedText: "Проверка связи, кажется, всё работает как надо.",
-                                  practiceDone: true, language: language)
+                                  practiceDone: true, language: language,
+                                  triggerMode: triggerMode)
     }
 }
+
+#if DEBUG
+extension DictorSelfTest {
+    /// Первый запуск учит тому режиму, который включён: по умолчанию клавишу
+    /// нажимают, и «отпустите» оставляло новичка с бесконечной записью.
+    static func testOnboardingTeachesTheTriggerMode() throws {
+        try MainActor.assumeIsolated {
+            @MainActor func texts(in view: NSView) -> [String] {
+                ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }
+            }
+            for language in [InterfaceLanguage.russian, .english] {
+                for mode in [TriggerMode.toggle, .hold] {
+                    for step in [OnboardingStep.welcome, .practice] {
+                        let page = OnboardingPageView(language: language, actions: nil)
+                        page.apply(step: step, snapshot: previewSnapshot(for: step, language: language,
+                                                                         triggerMode: mode))
+                        let shown = texts(in: page).joined(separator: " ").lowercased()
+                        let asksToHold = ["удерживайте", "зажмите", "отпустите", "hold", "release"]
+                            .contains(where: shown.contains)
+                        let asksToPress = ["нажмите", "press"].contains(where: shown.contains)
+                        try expect(asksToHold, equals: mode == .hold,
+                                   "\(step) in \(mode) mode, \(language): the wording must match the key")
+                        try expect(asksToPress, equals: mode == .toggle,
+                                   "\(step) in \(mode) mode, \(language): the press must be explained")
+                    }
+                }
+            }
+        }
+    }
+}
+#endif

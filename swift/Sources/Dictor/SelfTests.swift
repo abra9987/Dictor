@@ -64,6 +64,8 @@ enum DictorSelfTest {
             return runSuite("live-text", testLiveTextTiming)
         case "speech-pause":
             return runSuite("speech-pause", testSpeechPause)
+        case "onboarding":
+            return runSuite("onboarding", testOnboardingTeachesTheTriggerMode)
         case "spellings":
             return runSuite("spellings", testBuiltInSpellings)
         case "latin-terms":
@@ -166,6 +168,7 @@ enum DictorSelfTest {
         try testGhostText()
         try testLiveTextTiming()
         try testSpeechPause()
+        try testOnboardingTeachesTheTriggerMode()
         try testBuiltInSpellings()
         try testLatinTermRestorations()
         try testClipboardPasteTransaction()

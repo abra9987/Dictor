@@ -291,8 +291,11 @@ extension DictorControlPanelApp {
         let caps = keycapLabels(for: settings.configuredHotkey, language: language)
             .joined(separator: " + ")
         let hint = panelLabel(
-            t("Откройте любое поле ввода, зажмите \(caps) и скажите пару слов.",
-              "Open any text field, hold \(caps) and say a few words."),
+            settings.triggerMode == .hold
+                ? t("Откройте любое поле ввода, зажмите \(caps) и скажите пару слов.",
+                    "Open any text field, hold \(caps) and say a few words.")
+                : t("В любом поле ввода нажмите \(caps), скажите пару слов и нажмите ещё раз.",
+                    "In any text field press \(caps), say a few words and press again."),
             size: 11.5, color: SD.C.graphite)
         hint.alignment = .center
         hint.lineBreakMode = .byWordWrapping
@@ -311,8 +314,11 @@ extension DictorControlPanelApp {
 
     private func todayGreetingSubtitle(_ summary: TodaySummary) -> String {
         guard summary.words > 0 else {
-            return t("Сегодня вы ещё не диктовали. Зажмите хоткей в любом поле ввода — текст появится там, где стоит курсор.",
-                     "No dictations today yet. Hold the hotkey in any text field and the text lands where your cursor is.")
+            return settings.triggerMode == .hold
+                ? t("Сегодня вы ещё не диктовали. Зажмите хоткей в любом поле ввода — текст появится там, где стоит курсор.",
+                    "No dictations today yet. Hold the hotkey in any text field and the text lands where your cursor is.")
+                : t("Сегодня вы ещё не диктовали. Нажмите хоткей в любом поле ввода, скажите и нажмите ещё раз — текст появится у курсора.",
+                    "No dictations today yet. Press the hotkey in any text field, speak and press again: the text lands at your cursor.")
         }
         let words = formattedUsageInteger(summary.words, language: language)
         let wordNoun = language == .russian

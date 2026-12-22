@@ -4,7 +4,7 @@
 
 **Push-to-talk dictation for macOS that never sends your voice anywhere.**
 
-Hold a key, say what you mean, let go — the text appears where your cursor is.
+Press a key, say what you mean, press it again — the text appears where your cursor is.
 Recognition runs on the Apple Neural Engine, on your Mac. No account, no
 subscription, no cloud, works on a plane.
 
@@ -93,8 +93,8 @@ click after checking the archive against its checksum and signature.
 
 ## Features
 
-- **One key, any app.** Hold the shortcut in a message, an email, a code
-  editor — the text lands at the cursor. Press-and-hold or toggle, your choice.
+- **One key, any app.** Press the shortcut in a message, an email, a code
+  editor — the text lands at the cursor. Toggle or press-and-hold, your choice.
 - **On-device recognition.** Parakeet Ultra through CoreML on the Apple
   Neural Engine: about half a second of processing for half a minute of speech.
 - **Russian and English out of the box**, plus 23 more, with automatic language

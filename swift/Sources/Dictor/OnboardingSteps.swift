@@ -115,7 +115,8 @@ class OnboardingStepView: NSView {
 
     /// Шапка: заголовок и подзаголовок ограничены по ширине, чтобы строка
     /// оставалась читаемой и не растягивалась на всю панель.
-    func setHead(title: String, subtitle: String) {
+    @discardableResult
+    func setHead(title: String, subtitle: String) -> NSTextField {
         let titleLabel = onboardingTitleLabel(title)
         let subtitleLabel = onboardingSubtitleLabel(subtitle)
         headStack.addArrangedSubview(titleLabel)
@@ -124,6 +125,7 @@ class OnboardingStepView: NSView {
             titleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
             subtitleLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 520),
         ])
+        return subtitleLabel
     }
 
     func setFoot(note: String, button: NSView?) {
@@ -144,6 +146,8 @@ class OnboardingStepView: NSView {
 @MainActor
 final class OnboardingWelcomeStepView: OnboardingStepView {
     private let keycaps: OnboardingKeycapsView
+    /// «Нажмите» или «Удерживайте» — по режиму клавиши (`apply`).
+    private let pressLabel = NSTextField(labelWithString: "")
 
     override init(language: InterfaceLanguage, actions: OnboardingPageActions?) {
         keycaps = OnboardingKeycapsView(caps: [])
@@ -197,14 +201,13 @@ final class OnboardingWelcomeStepView: OnboardingStepView {
         field.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
         bodyStack.setCustomSpacing(22, after: field)
 
-        let hold = NSTextField(labelWithString: t("Удерживайте", "Hold"))
-        hold.font = .systemFont(ofSize: 12.5)
-        hold.textColor = SD.C.graphite
+                pressLabel.font = .systemFont(ofSize: 12.5)
+        pressLabel.textColor = SD.C.graphite
         let speak = NSTextField(labelWithString: t("и говорите", "and speak"))
         speak.font = .systemFont(ofSize: 12.5)
         speak.textColor = SD.C.graphite
         // Хвостовая распорка: без неё стек разносил «и говорите» к правому краю.
-        let hotkeyRow = NSStackView(views: [hold, keycaps, speak, NSView()])
+        let hotkeyRow = NSStackView(views: [pressLabel, keycaps, speak, NSView()])
         hotkeyRow.orientation = .horizontal
         hotkeyRow.alignment = .centerY
         hotkeyRow.spacing = 14
@@ -224,6 +227,8 @@ final class OnboardingWelcomeStepView: OnboardingStepView {
 
     override func apply(_ snapshot: OnboardingSnapshot) {
         keycaps.rebuild(caps: snapshot.hotkeyCaps)
+        pressLabel.stringValue = snapshot.triggerMode == .hold ? t("Удерживайте", "Hold")
+                                                               : t("Нажмите", "Press")
     }
 }
 
@@ -550,6 +555,11 @@ final class OnboardingPracticeStepView: OnboardingStepView {
     private let field = OnboardingPracticeFieldView()
     private let successRow = NSStackView()
     private let successLabel = NSTextField(labelWithString: "")
+    /// Как диктовать — по режиму клавиши (`apply`). Раньше здесь всегда
+    /// просили держать и отпустить, а по умолчанию клавиша работает
+    /// нажатием: человек отпускал её, и запись шла дальше.
+    private var howToLabel: NSTextField?
+    private let hint = NSTextField(labelWithString: "")
     private let finishButton: OnboardingPrimaryButton
 
     override init(language: InterfaceLanguage, actions: OnboardingPageActions?) {
@@ -559,11 +569,8 @@ final class OnboardingPracticeStepView: OnboardingStepView {
             target: nil, action: nil)
         super.init(language: language, actions: actions)
 
-        setHead(title: t("Попробуйте прямо здесь", "Try it right here"),
-                subtitle: t("Зажмите хоткей, скажите что-нибудь и отпустите. Текст появится в поле ниже.",
-                            "Hold the hotkey, say something, release. The text lands in the field below."))
+        howToLabel = setHead(title: t("Попробуйте прямо здесь", "Try it right here"), subtitle: "")
 
-        let hint = NSTextField(labelWithString: t("удерживайте и говорите", "hold and speak"))
         hint.font = .systemFont(ofSize: 12.5)
         hint.textColor = SD.C.graphite
         let hotkeyRow = NSStackView(views: [keycaps, hint, NSView()])
@@ -616,6 +623,14 @@ final class OnboardingPracticeStepView: OnboardingStepView {
 
     override func apply(_ snapshot: OnboardingSnapshot) {
         keycaps.rebuild(caps: snapshot.hotkeyCaps)
+        let holds = snapshot.triggerMode == .hold
+        howToLabel?.stringValue = holds
+            ? t("Зажмите хоткей, скажите что-нибудь и отпустите. Текст появится в поле ниже.",
+                "Hold the hotkey, say something, release. The text lands in the field below.")
+            : t("Нажмите хоткей, скажите что-нибудь и нажмите ещё раз. Текст появится в поле ниже.",
+                "Press the hotkey, say something, press it again. The text lands in the field below.")
+        hint.stringValue = holds ? t("удерживайте и говорите", "hold and speak")
+                                 : t("нажмите, скажите, нажмите ещё раз", "press, speak, press again")
         field.setSuccess(snapshot.practiceDone)
         successRow.isHidden = !snapshot.practiceDone
         if snapshot.practiceDone {
