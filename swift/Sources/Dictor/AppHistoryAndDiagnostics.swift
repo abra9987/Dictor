@@ -41,16 +41,18 @@ extension DictorApp {
     /// Текст, который не дошёл до поля ввода. В «Историю» его кладёт
     /// `addToHistory`; если она выключена, единственная копия — буфер обмена:
     /// хранить на диске то, что человек просил не хранить, нельзя, а потерять
-    /// сказанное без его воли — тоже.
+    /// сказанное без его воли — тоже. То же с архивом, который не читается:
+    /// поверх него ничего не пишется, и в «Историю» текст не попал.
     func copyIfHistoryIsOff(_ text: String) -> Bool {
-        guard settings.recentTranscriptLimit == .off, !text.isEmpty else { return false }
+        guard settings.recentTranscriptLimit == .off || settings.storedHistoryIsUnreadable(),
+              !text.isEmpty else { return false }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
-            log("history is off and the clipboard refused the text: it is lost")
+            log("history did not keep the text and the clipboard refused it: it is lost")
             return false
         }
-        log("history is off: \(text.count) chars kept in the clipboard")
+        log("history did not keep the text: \(text.count) chars kept in the clipboard")
         return true
     }
 
@@ -73,7 +75,7 @@ extension DictorApp {
         let onDisk = settings.recentTranscriptEntries
         let next = limitedTranscriptHistoryArchive([entry] + onDisk,
                                                    pinned: Set(settings.pinnedTranscripts))
-        guard next != onDisk else { return }
+        guard next != onDisk, !settings.storedHistoryIsUnreadable() else { return }
         persistHistoryArchive(next)
         if rebuildMenuAfterPersisting {
             rebuildMenu()

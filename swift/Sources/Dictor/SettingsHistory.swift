@@ -57,6 +57,19 @@ extension Settings {
         defaults.data(forKey: Self.keyRecentTranscriptEntries)
     }
 
+    /// Архив на месте, но не разбирается. Чтение в этом случае отвечает
+    /// пустым списком, и запись поверх него стёрла бы тысячи диктовок одной
+    /// новой — поэтому такой архив не трогает никто, кроме «Стереть историю».
+    func storedHistoryIsUnreadable() -> Bool {
+        guard defaults.object(forKey: Self.keyRecentTranscriptEntries) != nil else { return false }
+        guard let data = recentTranscriptEntriesStoredData else { return true }
+        historyCacheLock.lock()
+        let isDecoded = historyCache?.data == data
+        historyCacheLock.unlock()
+        return !isDecoded
+            && (try? JSONDecoder().decode([TranscriptHistoryEntry].self, from: data)) == nil
+    }
+
     var recentTranscriptEntries: [TranscriptHistoryEntry] {
         get {
             if let data = defaults.data(forKey: Self.keyRecentTranscriptEntries) {
@@ -111,6 +124,10 @@ extension Settings {
                 return
             }
 
+            guard !storedHistoryIsUnreadable() else {
+                log("history: the stored archive can't be read, left as it is")
+                return
+            }
             guard let data = try? JSONEncoder().encode(cleaned) else { return }
             defaults.set(data, forKey: Self.keyRecentTranscriptEntries)
             // Строковое зеркало архива больше не пишется. Оно дублировало
