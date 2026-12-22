@@ -290,7 +290,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `ProblemReport.swift`, `DictionaryShare.swift` | the two things a person can choose to email: a diagnostics archive and their dictionary |
 | `Permissions.swift`, `PermissionsDoctor.swift` | the three macOS permissions and the three reasons a granted one still gets asked for |
 | `InstallLocation.swift` | moving the app into Applications, quarantine |
-| `ServiceStatus.swift`, `FloatingCapsule.swift`, `QuickPanel*.swift` | service state, the floating capsule, the menu-bar popover (`QuickPanel` holds the panel, `QuickPanelStatusRows` and `QuickPanelRows` its rows, `QuickPanelViews` the small views, `QuickPanelPreviews` the export) |
+| `ServiceStatus.swift`, `FloatingCapsule.swift`, `FloatingCapsuleController.swift`, `QuickPanel*.swift` | service state, the floating capsule (drawing and clicks; its window, states and place on screen), the menu-bar popover (`QuickPanel` holds the panel, `QuickPanelStatusRows` and `QuickPanelRows` its rows, `QuickPanelViews` the small views, `QuickPanelPreviews` the export) |
 | `Onboarding*.swift` | first-run flow inside the window |
 | `DictationLanguage.swift`, `LanguageEditor.swift` | the set of dictation languages (script hint and Cyrillic retry are derived from it) and its editor, shared by settings and the first run |
 | `SelfTests.swift`, `*SelfTests.swift` | the suite registry and `all` live in `SelfTests.swift`; suite bodies are `extension DictorSelfTest` in `*SelfTests.swift` grouped by area, or next to their module (DEBUG only) |
