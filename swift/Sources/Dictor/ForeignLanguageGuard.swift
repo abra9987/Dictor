@@ -98,8 +98,10 @@ enum ForeignLanguageGuard {
 
     static func needsCyrillicRetry(_ text: String) -> Bool {
         guard !containsCyrillic(text), text.contains(where: \.isLetter) else { return false }
-        if text.lowercased().contains(where: { latinSlavicLetters.contains($0) }) { return true }
         if isSlavicFunctionPhrase(text) { return true }
+        if text.lowercased().contains(where: { latinSlavicLetters.contains($0) }) {
+            return !isConfidentEnglish(text)
+        }
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = [.english, .czech, .slovak, .polish, .croatian]
         recognizer.processString(text)
@@ -112,6 +114,17 @@ enum ForeignLanguageGuard {
     static func needsCyrillicRetry(_ text: String, policy: Policy) -> Bool {
         if policy.retriesThirdLanguage, isThirdLanguage(text) { return true }
         return policy.retriesLatinSlavic && needsCyrillicRetry(text)
+    }
+
+    /// Английская фраза, в которой чужая буква — только имя: «My flight to
+    /// Zürich leaves at seven». Нужны четыре слова и высокая уверенность: на
+    /// коротком «Papa was trī.» определитель тоже склоняется к английскому.
+    /// Зовётся лишь там, где повтор назначила одна буква.
+    private static func isConfidentEnglish(_ text: String) -> Bool {
+        guard text.split(whereSeparator: \.isWhitespace).count >= 4 else { return false }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        return (recognizer.languageHypotheses(withMaximum: 1)[.english] ?? 0) >= 0.9
     }
 
     /// Буквы, с которыми пишут и по-английски: café, naïve.
@@ -128,7 +141,7 @@ enum ForeignLanguageGuard {
                     && !containsCyrillic(String($0)) }
         }.count
         guard !containsCyrillic(text) else { return foreign >= 2 }
-        if foreign > 0 { return true }
+        if foreign > 0 { return !isConfidentEnglish(text) }
         // На одном слове определитель гадает: Merge — «румынский» с 0,84.
         guard words.count >= 3 else { return false }
         let recognizer = NLLanguageRecognizer()
@@ -201,6 +214,23 @@ extension DictorSelfTest {
                      "Café", "Купил Škoda вчера", "Смотри Claude Code и MCP server", ""] {
             try expect(ForeignLanguageGuard.needsCyrillicRetry(text, policy: chosen), equals: false,
                        "Russian, English and terms must not be retried: \(text)")
+        }
+        // Имя с чужой буквой не делает английскую фразу чужой: раньше она
+        // целиком распознавалась заново русскими буквами.
+        for text in ["My flight to Zürich leaves at seven in the morning",
+                     "I talked to Mr. Müller about the contract yesterday",
+                     "We are going to buy a new Škoda next week",
+                     "The president Erdoğan will speak at the conference tomorrow"] {
+            for guarding in [chosen, russianMac] {
+                try expect(ForeignLanguageGuard.needsCyrillicRetry(text, policy: guarding), equals: false,
+                           "an accented name must not cost an English sentence: \(text)")
+            }
+        }
+        for text in ["Počkej.", "Dobře, udělám to zítra ráno.", "Dobrze, zrobię to jutro rano."] {
+            for guarding in [chosen, russianMac] {
+                try expect(ForeignLanguageGuard.needsCyrillicRetry(text, policy: guarding), equals: true,
+                           "a real Slavic answer is still retried: \(text)")
+            }
         }
         try expect(ForeignLanguageGuard.needsCyrillicRetry("Papa was trī.", policy: russianMac),
                    equals: false, "auto mode only looks for Slavic output")
