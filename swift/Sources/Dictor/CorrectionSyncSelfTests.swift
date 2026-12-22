@@ -277,6 +277,37 @@ extension DictorSelfTest {
                    equals: .reconcileFirst, "an unreadable file must not be overwritten")
         try expect(correctionSyncWritePlan(fileMayExist: false, known: mark, current: nil),
                    equals: .writeDirectly, "a deleted file is created again by the next edit")
+        try testStopAlertKeepsMainQueueAlive()
+    }
+
+    /// Окно «синхронизация остановлена» приходит из фоновой проверки, то есть
+    /// из задания главной очереди. Настоящего окна здесь нет — вместо него
+    /// такой же вложенный цикл, а вместо нажатия клавиши — задание в очередь.
+    private static func testStopAlertKeepsMainQueueAlive() throws {
+        @MainActor final class Probe {
+            var fromQueueJob: Bool?
+            var fromHelper: Bool?
+            func hotkeyArrivesDuringModalLoop() -> Bool {
+                var arrived = false
+                DispatchQueue.main.async { arrived = true }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                return arrived
+            }
+        }
+        try MainActor.assumeIsolated {
+            let probe = Probe()
+            Task { @MainActor in
+                probe.fromQueueJob = probe.hotkeyArrivesDuringModalLoop()
+                performOutsideMainQueue { probe.fromHelper = probe.hotkeyArrivesDuringModalLoop() }
+            }
+            let deadline = Date().addingTimeInterval(3)
+            while probe.fromHelper == nil, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            try expect(probe.fromQueueJob, equals: false,
+                       "a window opened right in the scan's job would hold the hotkeys")
+            try expect(probe.fromHelper, equals: true, "outside the queue the hotkeys keep arriving")
+        }
     }
 }
 #endif

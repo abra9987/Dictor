@@ -1,5 +1,16 @@
 import AppKit
 
+/// Показать окно, которое ждёт ответа, не остановив службу.
+///
+/// Итог фоновой проверки файла приходит заданием главной очереди, а пока такое
+/// задание не кончилось, вложенный цикл окна эту очередь не разбирает: нажатия
+/// клавиш и запуск службы стояли бы до «ОК». Цикл выполнения зовёт свой блок
+/// вне очереди. `DispatchQueue.main.async` и ещё один `Task` не помогли бы:
+/// это снова задание той же очереди.
+func performOutsideMainQueue(_ body: @escaping @MainActor @Sendable () -> Void) {
+    RunLoop.main.perform { MainActor.assumeIsolated { body() } }
+}
+
 extension DictorApp {
     /// Двойной клик по файлу `.dictor-corrections` в Finder. Полный
     /// словарный UI живёт в окне, но файл LaunchServices приносит агенту —
@@ -366,7 +377,7 @@ extension DictorApp {
         rebuildMenu()
         showCorrectionTransferError(
             title: t("Синхронизация словаря остановлена", "Dictionary Sync Stopped"),
-            message: t("В словаре этого Mac и в общем файле вместе \(count) слов, а поместиться "
+            message: t("Слов в словаре этого Mac и в общем файле вместе: \(count), а поместиться "
                        + "может не больше \(MAX_TRANSCRIPT_CORRECTIONS). Чтобы ничего не потерять, Dictor "
                        + "не изменил ни словарь, ни файл.\n\nУдалите ненужные слова и подключите "
                        + "файл снова в настройках словаря.",
@@ -384,7 +395,6 @@ extension DictorApp {
         let examples = conflictingSources.prefix(exampleCount).joined(separator: "\n")
         let remaining = conflictingSources.count - exampleCount
         let remainingText = remaining > 0 ? "\n…and \(remaining) more." : ""
-        showAppForModal()
         showCorrectionTransferError(
             title: "Text Correction Sync Conflict",
             message: """
@@ -418,12 +428,14 @@ extension DictorApp {
     }
 
     private func showCorrectionTransferError(title: String, message: String) {
-        showAppForModal()
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        performOutsideMainQueue { [weak self] in
+            self?.showAppForModal()
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = title
+            alert.informativeText = message
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
     }
 }
