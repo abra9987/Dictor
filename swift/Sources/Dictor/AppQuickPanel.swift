@@ -91,20 +91,17 @@ extension DictorApp: QuickPanelDelegate {
         let language = settings.interfaceLanguage
         let rawPreference = settings.inputDevice.trimmingCharacters(in: .whitespacesAndNewlines)
         let devices = availableAudioInputDevices()
-        var microphoneName = audioInputDevice(matching: rawPreference, in: devices)?.name
-            ?? localizedText("Системный по умолчанию", "System default", language: language)
         // Выбранное устройство отказало — строка обязана сказать, с чего
         // запись идёт на самом деле, а не повторять галочку из настроек.
-        if let failed = audio.inputFallbackDeviceName {
-            microphoneName = localizedText("\(failed) отказал — системный",
-                                           "\(failed) failed — system default",
-                                           language: language)
+        let microphoneFailure = audio.inputFallbackDeviceName.map {
+            quickPanelMicrophoneFailure(deviceName: $0, language: language)
         }
 
         return QuickPanelState(
             enabled: !isDictationPaused,
             language: settings.dictationLanguage,
-            microphoneName: microphoneName,
+            selectedMicrophoneUID: audioInputDevice(matching: rawPreference, in: devices)?.uid ?? "",
+            microphoneFailure: microphoneFailure,
             devices: devices,
             // Ровно столько, сколько выбрано в «Недавнее в панели меню-бара»
             // (1/5/10): панель — единственный оставшийся список меню-бара,
@@ -224,4 +221,11 @@ extension DictorApp: QuickPanelDelegate {
         // «Подробнее» — это страница состояния, как и в подвале окна.
         openControlPanelFromAgent(section: CONTROL_PANEL_STATUS_SECTION)
     }
+}
+
+/// Имя — в конце: строка узкая, и обрезаться должно оно, а не суть.
+func quickPanelMicrophoneFailure(deviceName: String, language: InterfaceLanguage) -> String {
+    localizedText("Системный: отказал \(deviceName)",
+                  "System default: can’t use \(deviceName)",
+                  language: language)
 }

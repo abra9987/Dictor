@@ -1,6 +1,41 @@
 import AppKit
 
 extension DictorQuickPanel {
+    // MARK: - Микрофон
+
+    /// Список микрофонов. Про отказ говорит сама закрытая строка, а в открытом
+    /// списке её нет: «Системный» и отказавший микрофон остаются там, и любой
+    /// можно выбрать — второй значит «попробовать ещё раз».
+    func fillMicrophonePopup(_ popup: NSPopUpButton) {
+        popup.removeAllItems()
+        // Своего действия у добавленных ниже строк нет — сами они бы погасли.
+        popup.autoenablesItems = false
+        // Напрямую в меню: addItem(withTitle:) выбрасывает прежнюю строку с
+        // тем же названием, и из двух одинаковых микрофонов оставался один.
+        func add(_ title: String, uid: String?) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.representedObject = uid
+            popup.menu?.addItem(item)
+        }
+        if let failure = state.microphoneFailure {
+            add(failure, uid: nil)
+            // Именно скрыта, а не выключена: выключенную AppKit рисует такой
+            // бледной, что предупреждение не прочесть.
+            popup.lastItem?.isHidden = true
+        }
+        add(t("Системный по умолчанию", "System default"), uid: "")
+        for device in state.devices { add(device.name, uid: device.uid) }
+
+        let chosen = popup.itemArray.firstIndex {
+            ($0.representedObject as? String) == state.selectedMicrophoneUID
+        }
+        popup.selectItem(at: state.microphoneFailure == nil ? chosen ?? 0 : 0)
+        popup.toolTip = state.microphoneFailure
+        // Панель шириной 360 pt, а имя микрофона бывает любым.
+        (popup.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingTail
+        popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
     // MARK: - Ряды
 
     /// Шапка панели по макету 8b. Маркер 8×8, заголовок 14/600, подпись 12,

@@ -1,6 +1,15 @@
 import AppKit
 
 #if DEBUG
+/// Запоминает, какой микрофон выбрали в списке.
+@MainActor
+private final class MicrophonePickProbe: NSObject {
+    var uids: [String?] = []
+    @objc func picked(_ sender: NSPopUpButton) {
+        uids.append(sender.selectedItem?.representedObject as? String)
+    }
+}
+
 extension DictorSelfTest {
     /// Отказ сменить сочетание: ждать просим, только когда ждать есть чего.
     static func testShortcutBlockedNoticeNamesRealStatus() throws {
@@ -78,6 +87,63 @@ extension DictorSelfTest {
                        equals: true, "\(operation.rawValue) must keep autostart off")
             try expect(DictorControlPanelApp.shouldRemoveAutostart(after: operation, agentEnabled: true),
                        equals: false, "\(operation.rawValue) must keep autostart on")
+        }
+    }
+
+    /// Отказ выбранного микрофона виден в панели меню-бара, а из двух
+    /// одинаковых по имени галочка стоит у выбранного.
+    static func testQuickPanelShowsMicrophoneFailure() throws {
+        try MainActor.assumeIsolated {
+            let twins = [AudioInputDevice(id: 1, uid: "usb-1", name: "USB Mic"),
+                         AudioInputDevice(id: 2, uid: "usb-2", name: "USB Mic")]
+            @MainActor func popup(uid: String, failure: String?) throws -> NSPopUpButton {
+                let panel = DictorQuickPanel(state: QuickPanelState(
+                    enabled: true, language: .russian, selectedMicrophoneUID: uid,
+                    microphoneFailure: failure, devices: twins, recent: [],
+                    historyKeepingEnabled: true, interfaceLanguage: .english,
+                    installedVersion: "1.0.0",
+                    serviceStatus: .ready(latencyMilliseconds: nil, modelUpdate: nil)))
+                let row = panel.microphoneRow()
+                row.widthAnchor.constraint(equalToConstant: 360).isActive = true
+                row.layoutSubtreeIfNeeded()
+                guard let popup = row.subviews.compactMap({ $0 as? NSPopUpButton }).first else {
+                    throw SelfTestFailure.failed("the microphone row has no list")
+                }
+                try expect(popup.frame.maxX <= 360, equals: true, "the microphone name leaves the panel")
+                return popup
+            }
+
+            let failure = quickPanelMicrophoneFailure(
+                deviceName: String(repeating: "USB Mic ", count: 20), language: .english)
+            let failed = try popup(uid: "usb-1", failure: failure)
+            try expect(failed.titleOfSelectedItem, equals: failure, "the panel must show that the microphone failed")
+            try expect(failed.toolTip, equals: failure, "the cut text must be readable in full")
+            try expect(failure.hasPrefix("System default: can’t use USB Mic"), equals: true,
+                       "a narrow row must cut the name, not the message")
+            try expect(failed.selectedItem?.isEnabled, equals: true, "a disabled line is too pale to read")
+            // Отказ не подменяет выбор: системный и сам микрофон доступны.
+            try expect(failed.itemArray.filter { !$0.isHidden }.map { $0.representedObject as? String },
+                       equals: ["", "usb-1", "usb-2"], "every microphone must stay available")
+            try expect(failed.item(withTitle: "System default")?.isHidden, equals: false,
+                       "System default must keep its own name")
+
+            // Выбор строки доходит до панели: повторить отказавший — это он.
+            let picker = MicrophonePickProbe()
+            failed.target = picker
+            failed.action = #selector(MicrophonePickProbe.picked(_:))
+            for index in 1..<failed.numberOfItems {
+                failed.menu?.update()
+                try expect(failed.item(at: index)?.isEnabled, equals: true, "line \(index) must be selectable")
+                failed.menu?.performActionForItem(at: index)
+            }
+            try expect(picker.uids, equals: ["", "usb-1", "usb-2"], "a picked microphone must reach the panel")
+
+            for uid in ["usb-1", "usb-2", ""] {
+                let healthy = try popup(uid: uid, failure: nil)
+                try expect(healthy.selectedItem?.representedObject as? String, equals: uid,
+                           "the tick must stand at the chosen microphone")
+                try expect(healthy.numberOfItems, equals: 3, "namesakes must both be listed")
+            }
         }
     }
 }

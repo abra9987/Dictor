@@ -22,7 +22,12 @@ protocol QuickPanelDelegate: AnyObject {
 struct QuickPanelState {
     var enabled: Bool
     var language: DictationLanguage
-    var microphoneName: String
+    /// UID выбранного микрофона, пусто — системный. Не имя: у двух одинаковых
+    /// микрофонов оно общее.
+    var selectedMicrophoneUID: String
+    /// Выбранный микрофон отказал, и запись идёт с системного: что об этом
+    /// сказать. `nil` — всё в порядке.
+    var microphoneFailure: String?
     var devices: [AudioInputDevice]
     var recent: [TranscriptHistoryEntry]
     /// История может быть выключена в настройках — тогда пустое «Недавнее»
@@ -307,12 +312,6 @@ final class DictorQuickPanel: NSPanel {
     @objc func quitClicked() {
         close()
         quickDelegate?.quickPanelQuit()
-    }
-}
-
-extension QuickPanelState {
-    func microphoneUID(popupTitles: [NSMenuItem]) -> String {
-        devices.first(where: { $0.name == microphoneName })?.uid ?? ""
     }
 }
 

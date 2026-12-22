@@ -19,18 +19,24 @@ func exportQuickPanelPreviews(to directory: URL,
       // из строк состояния, и проверять надо, что панель от неё не раздалась.
       let retrying = SpeechModelUpdateStatus(previousModelName: "Parakeet TDT v3",
                                              phase: .retrying, fraction: nil)
-      let variants: [(String, String?, SpeechModelUpdateStatus?)] = [
-          ("", nil, nil), ("-update", "1.1.3", nil), ("-model-update", nil, retrying),
+      // Четвёртый — отказавший микрофон с длинным именем: строка обрезается,
+      // а не распирает панель.
+      let failure = quickPanelMicrophoneFailure(
+          deviceName: language == .english ? "Elgato Wave:3 (USB, desk stand)"
+                                           : "Elgato Wave:3 (USB, на стойке)",
+          language: language)
+      let variants: [(String, String?, SpeechModelUpdateStatus?, String?)] = [
+          ("", nil, nil, nil), ("-update", "1.1.3", nil, nil),
+          ("-model-update", nil, retrying, nil), ("-microphone-failed", nil, nil, failure),
       ]
-      for (variant, offered, modelUpdate) in variants {
+      for (variant, offered, modelUpdate, microphoneFailure) in variants {
         let suffix = base + variant
         let now = Date()
         let state = QuickPanelState(
             enabled: true,
             language: .russian,
-            microphoneName: language == .english
-                ? "MacBook Pro (built-in)"
-                : "MacBook Pro (встроенный)",
+            selectedMicrophoneUID: "",
+            microphoneFailure: microphoneFailure,
             devices: [],
             recent: (language == .english
                 ? ["Hey! Sending a short recap of the call and the three next steps…",

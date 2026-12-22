@@ -50,6 +50,8 @@ enum DictorSelfTest {
             return runSuite("service-status", testServiceStatusHold)
         case "quit-state":
             return runSuite("quit-state", testQuitLeavesServiceEnabled)
+        case "panel-microphone":
+            return runSuite("panel-microphone", testQuickPanelShowsMicrophoneFailure)
         case "service-off":
             return runSuite("service-off", testAutostartOffIsNotDictationOff)
         case "shortcut-blocked":
@@ -181,6 +183,7 @@ enum DictorSelfTest {
         try testServiceStatusHold()
         try testQuitLeavesServiceEnabled()
         try testAutostartOffIsNotDictationOff()
+        try testQuickPanelShowsMicrophoneFailure()
         try testShortcutBlockedNoticeNamesRealStatus()
         try testServiceMenuAndStatusRoutes()
         try testStatsChartHover()

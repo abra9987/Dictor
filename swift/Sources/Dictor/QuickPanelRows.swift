@@ -37,19 +37,7 @@ extension DictorQuickPanel {
         let popup = NSPopUpButton()
         popup.isBordered = false
         popup.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        popup.addItem(withTitle: t("Системный по умолчанию", "System default"))
-        popup.lastItem?.representedObject = ""
-        for device in state.devices {
-            popup.addItem(withTitle: device.name)
-            popup.lastItem?.representedObject = device.uid
-        }
-        if let index = popup.itemArray.firstIndex(where: {
-            ($0.representedObject as? String) == state.microphoneUID(popupTitles: popup.itemArray)
-        }) {
-            popup.selectItem(at: index)
-        } else {
-            popup.selectItem(at: 0)
-        }
+        fillMicrophonePopup(popup)
         popup.target = self
         popup.action = #selector(microphoneChanged(_:))
 
