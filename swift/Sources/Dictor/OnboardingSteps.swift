@@ -73,6 +73,8 @@ class OnboardingStepView: NSView {
         footNote.textColor = SD.C.graphite
         footNote.maximumNumberOfLines = 2
         footNote.lineBreakMode = .byWordWrapping
+        // Иначе сноска требует всю свою длину одной строкой и раздвигает окно.
+        footNote.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         footRow.orientation = .horizontal
         footRow.alignment = .centerY

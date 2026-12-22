@@ -371,6 +371,7 @@ func exportHistoryPanelPreviews(to directory: URL,
         exported += 1
     }
     panel.mainHistorySearch = ""
+    exported += try exportRareWindowStates(panel: panel, window: window, to: directory)
 
     // Годовой разрез статистики (макет 7c). Окно превью выше рабочего,
     // чтобы карточка кварталов попала в кадр целиком, а не под прокрутку.

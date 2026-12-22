@@ -440,6 +440,12 @@ extension DictorControlPanelApp {
                 let heard = panelLabel(t("слышится как «\(correction.source)»",
                                          "heard as “\(correction.source)”"),
                                        size: 11, color: SD.C.graphite)
+                // Длинная запись переносится, а не раздвигает окно: приоритеты
+                // ниже 500, то есть слабее его размера. Разные, и с потолком
+                // для второй подписи, — иначе одна раздавит другую.
+                word.setContentCompressionResistancePriority(.init(480), for: .horizontal)
+                heard.setContentCompressionResistancePriority(.init(490), for: .horizontal)
+                heard.widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
                 let remove = NSButton(title: "✕", target: self,
                                       action: #selector(removeCorrectionFromPanel(_:)))
                 remove.isBordered = false
@@ -452,6 +458,12 @@ extension DictorControlPanelApp {
                 row.alignment = .centerY
                 row.spacing = 10
                 row.edgeInsets = NSEdgeInsets(top: 10, left: 13, bottom: 10, right: 13)
+                // При выравнивании по центру отступы стека сами высокую
+                // подпись не держат: три строки упирались в края ряда.
+                for label in [word, heard] {
+                    label.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 10).isActive = true
+                    label.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -10).isActive = true
+                }
                 list.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
             }

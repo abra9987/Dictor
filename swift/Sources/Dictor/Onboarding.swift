@@ -182,7 +182,7 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
 }
 
 @MainActor
-private func previewSnapshot(for step: OnboardingStep,
+func previewSnapshot(for step: OnboardingStep,
                              language: InterfaceLanguage,
                              triggerMode: TriggerMode) -> OnboardingSnapshot {
     let caps = keycapLabels(for: Settings.shared.configuredHotkey, language: language)

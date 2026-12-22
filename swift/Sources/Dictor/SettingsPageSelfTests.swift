@@ -149,6 +149,14 @@ extension DictorSelfTest {
             settings.transcriptCorrections = (0..<235).map {
                 TranscriptCorrection(source: "проба \($0)", replacement: "Probe \($0)")
             }
+            // Адрес или подпись вместо слова: одна такая запись раздвигала
+            // окно до 2500 pt, и сузить его обратно нечем.
+            let longWord = String(repeating: "Длинная замена ", count: 20).trimmingCharacters(in: .whitespaces)
+            let longSource = String(repeating: "как слышится ", count: 9).trimmingCharacters(in: .whitespaces)
+            settings.transcriptCorrections = [
+                TranscriptCorrection(source: "мой адрес", replacement: longWord),
+                TranscriptCorrection(source: longSource, replacement: "Коротко"),
+            ] + settings.transcriptCorrections
             settings.recentTranscriptEntries = [TranscriptHistoryEntry(
                 text: String(repeating: "Длинная диктовка для проверки окна. ", count: 200),
                 createdAt: Date())]
@@ -184,6 +192,14 @@ extension DictorSelfTest {
                 for section in [MainWindowSection.today, .history, .dictionary] {
                     panel.mainSection = section
                     try check("\(section), \(language)")
+                }
+                // Окно цело, но и текст не раздавлен в столбик по букве.
+                for text in [longWord, "мой адрес", longSource, "Коротко"] {
+                    guard let label = window.contentView.flatMap({ Self.textField(containing: text, in: $0) }) else {
+                        throw SelfTestFailure.failed("the dictionary lost «\(text.prefix(20))…»")
+                    }
+                    try expect(label.frame.width > 40, equals: true,
+                               "«\(text.prefix(20))…» is squeezed to \(label.frame.width) pt, \(language)")
                 }
                 panel.mainSection = .stats
                 // Пусто, мало (длинная сноска) и много (длинные числа с приростом).
@@ -229,6 +245,53 @@ extension DictorSelfTest {
             try expect(panel.settingsScrollView(in: window)?.contentView.bounds.origin.y ?? 0, equals: 1500,
                        "removing a word must keep the place in the dictionary")
         }
+        try testOnboardingKeepsTheWindowSize()
+    }
+
+    /// Первый запуск не раздвигает окно: сноска в одну строку делала его
+    /// 1267 pt шириной, и таким оно оставалось и после знакомства. Окно на
+    /// каждый шаг своё — раздвинутое само уже не сужается.
+    private static func testOnboardingKeepsTheWindowSize() throws {
+        try MainActor.assumeIsolated {
+            for language in [InterfaceLanguage.russian, .english] {
+                for step in OnboardingStep.allCases {
+                    let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000),
+                                                              size: MAIN_WINDOW_SIZE),
+                                          styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                                          backing: .buffered, defer: false)
+                    window.isReleasedWhenClosed = false
+                    window.contentMinSize = MAIN_WINDOW_SIZE
+                    window.contentMaxSize = MAIN_WINDOW_SIZE
+                    window.orderFrontRegardless()
+                    defer { window.orderOut(nil) }
+                    let page = OnboardingPageView(language: language, actions: nil)
+                    window.contentView = page
+                    for snapshot in onboardingSnapshotsToMeasure(for: step, language: language) {
+                        page.apply(step: step, snapshot: snapshot)
+                        window.layoutIfNeeded()
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                        try expect(window.contentView?.frame.size ?? .zero, equals: MAIN_WINDOW_SIZE,
+                                   "onboarding step \(step), \(language), must not resize the window")
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private static func onboardingSnapshotsToMeasure(for step: OnboardingStep,
+                                                     language: InterfaceLanguage) -> [OnboardingSnapshot] {
+        [previewSnapshot(for: step, language: language, triggerMode: .toggle),
+         previewSnapshot(for: step, language: language, triggerMode: .hold)]
+    }
+
+    @MainActor
+    static func textField(containing text: String, in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.stringValue.contains(text) { return field }
+        for child in view.subviews {
+            if let found = textField(containing: text, in: child) { return found }
+        }
+        return nil
     }
 
     /// Сочетание, которое занято вторым, не остаётся в окне как выбранное:
