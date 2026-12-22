@@ -285,13 +285,21 @@ extension DictorControlPanelApp {
         wave.widthAnchor.constraint(equalToConstant: 26).isActive = true
         wave.heightAnchor.constraint(equalToConstant: 14).isActive = true
 
-        let title = panelLabel(t("Здесь появятся ваши диктовки",
-                                 "Your dictations will show up here"),
+        // «История» выключена — обещать, что диктовки появятся, нельзя.
+        let historyOff = settings.recentTranscriptLimit == .off
+        let title = panelLabel(historyOff
+                                ? t("История выключена", "History is off")
+                                : t("Здесь появятся ваши диктовки",
+                                    "Your dictations will show up here"),
                                size: 13, weight: .semibold)
         let caps = keycapLabels(for: settings.configuredHotkey, language: language)
             .joined(separator: " + ")
         let hint = panelLabel(
-            settings.triggerMode == .hold
+            historyOff
+                ? t("Диктовки не сохраняются. Включить: Настройки → Тонкая настройка.",
+                    // Дефис неразрывный: иначе название раздела рвётся на две строки.
+                    "Dictations are not kept. Turn it on in Settings → Fine\u{2011}tuning.")
+                : settings.triggerMode == .hold
                 ? t("Откройте любое поле ввода, зажмите \(caps) и скажите пару слов.",
                     "Open any text field, hold \(caps) and say a few words.")
                 : t("В любом поле ввода нажмите \(caps), скажите пару слов и нажмите ещё раз.",

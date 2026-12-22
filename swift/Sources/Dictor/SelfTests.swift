@@ -60,6 +60,8 @@ enum DictorSelfTest {
             return runSuite("chart-hover", testStatsChartHover)
         case "search-clear":
             return runSuite("search-clear", testHistorySearchClearButton)
+        case "empty-states":
+            return runSuite("empty-states", testEmptyStatesNameTheirReason)
         case "today-actions":
             return runSuite("today-actions", testTodayRecentRowActions)
         case "floating-capsule":
@@ -181,6 +183,7 @@ enum DictorSelfTest {
         try testHistorySearchClearButton()
         try testHistoryListVirtualization()
         try testTodayRecentRowActions()
+        try testEmptyStatesNameTheirReason()
         try testFloatingCapsuleGeometry()
         try testEdgeGlow()
         try testGhostText()

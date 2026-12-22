@@ -378,5 +378,67 @@ extension DictorSelfTest {
                    equals: [CGFloat(0), 1],
                    "corrupted negative counts should clamp to an empty bar")
     }
+
+    /// Пустое место называет свою причину: «здесь появятся ваши диктовки» —
+    /// только тому, у кого они и вправду появятся.
+    static func testEmptyStatesNameTheirReason() throws {
+        try MainActor.assumeIsolated {
+            let settings = Settings.shared
+            let savedEntries = settings.recentTranscriptEntries
+            let savedLimit = settings.recentTranscriptLimit
+            let savedPinned = settings.pinnedTranscripts
+            let savedLanguage = settings.interfaceLanguage
+            defer {
+                settings.recentTranscriptEntries = savedEntries
+                settings.recentTranscriptLimit = savedLimit
+                settings.pinnedTranscripts = savedPinned
+                settings.interfaceLanguage = savedLanguage
+            }
+            @MainActor func texts(in view: NSView) -> [String] {
+                ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap { texts(in: $0) }
+            }
+            let panel = DictorControlPanelApp()
+            @MainActor func shown(_ section: MainWindowSection, search: String = "", pinnedOnly: Bool = false) -> String {
+                panel.mainSection = section
+                panel.mainHistorySearch = search
+                panel.historyShowsPinnedOnly = pinnedOnly
+                return texts(in: panel.makeMainWindowView()).joined(separator: " ")
+            }
+            for (language, promise, off, noPinned) in [
+                (InterfaceLanguage.russian, "Здесь появятся", "История выключена", "Нет закреплённых"),
+                (.english, "will show up here", "History is off", "Nothing pinned"),
+            ] {
+                settings.interfaceLanguage = language
+                settings.pinnedTranscripts = []
+                settings.recentTranscriptEntries = []
+                settings.recentTranscriptLimit = DEFAULT_RECENT_TRANSCRIPT_LIMIT
+                for section in [MainWindowSection.today, .history] {
+                    try expect(shown(section).contains(promise), equals: true,
+                               "an empty \(section) of a new user keeps its hint, \(language)")
+                }
+                settings.recentTranscriptLimit = .off
+                for section in [MainWindowSection.today, .history] {
+                    let page = shown(section)
+                    try expect(page.contains(promise), equals: false,
+                               "\(section) promises dictations although History is off, \(language)")
+                    try expect(page.contains(off), equals: true,
+                               "\(section) must say that History is off, \(language)")
+                }
+                // Архив есть и при выключенной «Истории»: фильтр важнее.
+                settings.recentTranscriptEntries = [TranscriptHistoryEntry(text: "запись", createdAt: Date())]
+                for limit in [RecentTranscriptLimit.off, DEFAULT_RECENT_TRANSCRIPT_LIMIT] {
+                    settings.recentTranscriptLimit = limit
+                    let search = shown(.history, search: "ничего такого")
+                    let pinned = shown(.history, pinnedOnly: true)
+                    for page in [search, pinned] {
+                        try expect(page.contains(promise) || page.contains(off), equals: false,
+                                   "a filter without matches is not an empty archive, \(language)")
+                    }
+                    try expect(pinned.contains(noPinned), equals: true,
+                               "the pinned filter must say nothing is pinned, \(language)")
+                }
+            }
+        }
+    }
 }
 #endif

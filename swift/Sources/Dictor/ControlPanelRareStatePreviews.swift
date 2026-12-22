@@ -10,7 +10,17 @@ func exportRareWindowStates(panel: DictorControlPanelApp, window: NSWindow,
     let settings = panel.settings
     let english = settings.interfaceLanguage == .english
     let savedCorrections = settings.transcriptCorrections
-    defer { settings.transcriptCorrections = savedCorrections }
+    let savedEntries = settings.recentTranscriptEntries
+    let savedLimit = settings.recentTranscriptLimit
+    let savedPinned = settings.pinnedTranscripts
+    defer {
+        settings.transcriptCorrections = savedCorrections
+        settings.recentTranscriptEntries = savedEntries
+        settings.recentTranscriptLimit = savedLimit
+        settings.pinnedTranscripts = savedPinned
+        panel.mainHistorySearch = ""
+        panel.historyShowsPinnedOnly = false
+    }
     var exported = 0
 
     /// Кадр в обеих темах.
@@ -50,5 +60,20 @@ func exportRareWindowStates(panel: DictorControlPanelApp, window: NSWindow,
                              replacement: "Dictor"),
     ]
     try shoot("dictionary-long")
+
+    // Пусто по разным причинам — и слова разные.
+    panel.mainSection = .history
+    panel.mainHistorySearch = "zzz"
+    try shoot("history-no-match")
+    panel.mainHistorySearch = ""
+    panel.historyShowsPinnedOnly = true
+    settings.pinnedTranscripts = []
+    try shoot("history-no-pinned")
+    panel.historyShowsPinnedOnly = false
+    settings.recentTranscriptEntries = []
+    settings.recentTranscriptLimit = .off
+    try shoot("history-off")
+    panel.mainSection = .today
+    try shoot("today-history-off")
     return exported
 }

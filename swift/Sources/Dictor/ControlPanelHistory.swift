@@ -157,9 +157,11 @@ extension DictorControlPanelApp {
         let scroll: NSScrollView
         if entries.isEmpty {
             let empty = panelLabel(
-                mainHistorySearch.isEmpty
-                    ? t("Пока пусто", "Nothing here yet")
-                    : t("Ничего не нашлось", "No matches"),
+                !mainHistorySearch.isEmpty
+                    ? t("Ничего не нашлось", "No matches")
+                    : historyShowsPinnedOnly
+                    ? t("Нет закреплённых", "Nothing pinned")
+                    : t("Пока пусто", "Nothing here yet"),
                 size: 12.5, color: SD.C.graphite)
             let wrapper = NSStackView(views: [empty])
             wrapper.orientation = .vertical
@@ -231,6 +233,9 @@ extension DictorControlPanelApp {
         root.fill = SD.C.settingsPaper
 
         guard let (index, entry) = selected else {
+            // Пусто из-за поиска или фильтра, а не потому, что диктовок ещё не
+            // было: причину уже назвала левая колонка, урок здесь ни к чему.
+            guard mainHistorySearch.isEmpty, !historyShowsPinnedOnly else { return root }
             let empty = makeTodayEmptyState()
             empty.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(empty)
