@@ -96,6 +96,21 @@ extension DictorControlPanelApp {
             control: smartToggle,
             style: .card
         ))
+
+        let earlyToggle = SDToggle()
+        earlyToggle.isOn = settings.earlyTranscriptionEnabled
+        earlyToggle.onToggle = { [weak self] enabled in
+            self?.settings.earlyTranscriptionEnabled = enabled
+        }
+        tuningRows.append(SDRowView(
+            title: t("Распознавать на паузах", "Transcribe during pauses"),
+            subtitle: t("Текст вставляется быстрее. Работает в записях до 30 секунд "
+                        + "и без живого текста",
+                        "Text goes in faster. Works in recordings up to 30 seconds "
+                        + "and without live text"),
+            control: earlyToggle,
+            style: .card
+        ))
         root.addArrangedSubview(settingsGroup(t("Вставка", "Insertion"), rows: tuningRows))
         addTextCleanupGroup(to: root)
     }

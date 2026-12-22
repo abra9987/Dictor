@@ -5,8 +5,7 @@ import AppKit
 // Пока клавиша зажата, а человек замолчал, чистовое распознавание начинается
 // сразу. Если до отпускания он больше ничего не сказал, текст уже готов и
 // вставляется без ожидания; сказал — результат выбрасывается, и всё идёт
-// обычным путём. Проба, по умолчанию выключена:
-// `defaults write com.raul.dictor early_transcription_enabled_v1 -bool true`.
+// обычным путём. Включено по умолчанию, выключается в «Тонкой настройке».
 
 /// Чем кончилось распознавание на паузе — строка `early=` в журнале.
 enum EarlyTranscriptionOutcome: String {
@@ -39,8 +38,14 @@ enum EarlyTranscriptionTiming {
 extension Settings {
     static let keyEarlyTranscriptionEnabled = "early_transcription_enabled_v1"
 
+    /// Кто сам ничего не выбирал — с ускорением.
+    static func earlyTranscriptionEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: keyEarlyTranscriptionEnabled) as? Bool ?? true
+    }
+
     var earlyTranscriptionEnabled: Bool {
-        defaults.bool(forKey: Self.keyEarlyTranscriptionEnabled)
+        get { Self.earlyTranscriptionEnabled(in: defaults) }
+        set { defaults.set(newValue, forKey: Self.keyEarlyTranscriptionEnabled) }
     }
 }
 
@@ -273,8 +278,12 @@ extension DictorSelfTest {
 
         let defaults = UserDefaults(suiteName: "com.raul.dictor.selftest.early")!
         defaults.removePersistentDomain(forName: "com.raul.dictor.selftest.early")
-        try expect(defaults.bool(forKey: Settings.keyEarlyTranscriptionEnabled), equals: false,
-                   "early transcription is off until asked for")
+        defer { defaults.removePersistentDomain(forName: "com.raul.dictor.selftest.early") }
+        try expect(Settings.earlyTranscriptionEnabled(in: defaults), equals: true,
+                   "early transcription is on until switched off")
+        defaults.set(false, forKey: Settings.keyEarlyTranscriptionEnabled)
+        try expect(Settings.earlyTranscriptionEnabled(in: defaults), equals: false,
+                   "the switch must turn early transcription off")
     }
 }
 #endif

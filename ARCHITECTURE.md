@@ -83,8 +83,8 @@ Eight links, `handleRelease` in `AppDictation.swift` being the spine:
    dictation in `~/Library/Logs/Dictor.log`.
 
 On the ordinary path, the model has accounted for about **97% of the delay**.
-The optional early transcription trial can overlap that work with a pause
-while the key is held. It scans newly completed 20 ms frames, keeping the
+Early transcription, on by default, overlaps that work with a pause while the
+recording is still going (up to 30 seconds, and not together with live text). It scans newly completed 20 ms frames, keeping the
 levels in time order and sorted for the two noise percentiles. Each attempt
 saves its own sample count and threshold. On release only the tail and two
 overlapping frames need checking. Resumed speech cancels the attempt at once,
@@ -248,7 +248,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `GhostText.swift`, `GhostTextSelfTests.swift` | text at the cursor: the live draft drawn in italics in an overlay at the caret or inside the field (layout is a pure function), gone the moment the final text is pasted; self-tests for it, the corner counter and fresh-install defaults |
 | `CornerCounter.swift` | corner counter (tab, pill, ring) in the screen corner without the Dock: recording time, voice wave and outcome when the draft has nowhere to anchor |
 | `AppLiveText.swift`, `LiveTextRaceTool.swift` | live text: draft passes while the key is held, and the debug race check on the real model |
-| `EarlyTranscription.swift`, `SpeechPause.swift`, `EarlyTranscriptionTool.swift`, `SegmentStitchTool.swift` | trial, off by default: the final pass starts at a pause while the key is still held and is used only if the recording holds no speech after it; the pause rule is a pure function with a noise-relative threshold |
+| `EarlyTranscription.swift`, `SpeechPause.swift`, `EarlyTranscriptionTool.swift`, `SegmentStitchTool.swift` | on by default, switch in Fine-tuning → Text: the final pass starts at a pause while the key is still held and is used only if the recording holds no speech after it; the pause rule is a pure function with a noise-relative threshold |
 | `AppCaptureKeeper.swift` | capture keeper: retries the input while the key is held when it fails to open, stays silent or stops mid-recording; quickly after a headphone change |
 | `Feedback.swift` | the "Report a problem or idea" form: problem/idea, text, contact, optional log archive; posts JSON to `FEEDBACK_ENDPOINT`, email stays as the fallback |
 | `server/feedback/feedback.py`, `scripts/deploy-feedback.sh` | the feedback receiver on the personal Hetzner (container `dictor-feedback`, SQLite + archives in `/opt/dictor-feedback/data`); `list` / `show` / `status` read reports |

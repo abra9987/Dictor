@@ -201,6 +201,10 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
           exposure: .settingsRow(tab: "app", title: "Умная вставка", toggleTest: true, fold: "text"),
           why: "Подгонка текста под место вставки стоит рядом с хвостом: пробел "
                + "перед текстом — зеркало пробела после него."),
+    .init(property: "earlyTranscriptionEnabled",
+          exposure: .settingsRow(tab: "app", title: "Распознавать на паузах", toggleTest: true, fold: "text"),
+          why: "Ускоряет вставку, включено у всех. Выключатель — тем, кому "
+               + "лишняя работа Neural Engine на паузах дороже четверти секунды."),
     .init(property: "removeFillerWords",
           exposure: .settingsRow(tab: "app", title: "Убирать слова-паразиты",
                                  toggleTest: true, fold: "text"),
@@ -351,11 +355,6 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
     .init(property: "didImportDictationUsageLog",
           exposure: .internalState,
           why: "Одноразовый флаг миграции старого журнала статистики."),
-    .init(property: "earlyTranscriptionEnabled",
-          exposure: .internalState,
-          why: "Проба распознавания на паузе: включается через defaults, пока "
-               + "журнал не покажет, что тексты не хуже обычных. Строка в "
-               + "настройках появится вместе с решением её оставить."),
     .init(property: "speechModelProfile",
           exposure: .internalState,
           why: "Производственный профиль один; выбора не существует, карточка "

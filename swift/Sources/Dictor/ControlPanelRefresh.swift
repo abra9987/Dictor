@@ -275,6 +275,7 @@ extension DictorControlPanelApp {
                 settings.muteWhileRecording ? "mute-on" : "mute-off",
                 "login-item:\(loginItemStatus().rawValue)",
                 settings.checkForUpdates ? "updates-on" : "updates-off",
+                settings.earlyTranscriptionEnabled ? "early-on" : "early-off",
                 settings.removeFillerWords ? "fillers-on" : "fillers-off",
                 settings.builtInSpellingsEnabled ? "spellings-on" : "spellings-off",
                 settings.latinTermRestorationsEnabled ? "latin-on" : "latin-off",

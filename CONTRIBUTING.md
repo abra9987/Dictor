@@ -92,8 +92,8 @@ agree. Run `swift/.build/debug/Dictor --self-test speech-pause` for edge cases.
 For the delay a person experiences, group `release_to_paste` in Dictor's
 latency log by `early` and recording duration. A `hit` means the transcript
 was ready on release, `waited` means it finished afterward, and `miss` means
-the full recording went through recognition on release. The experiment is off
-by default and skips recordings that use live drafts.
+the full recording went through recognition on release. It is on by
+default and skips recordings that use live drafts or run past 30 seconds.
 
 ## Versions and releases
 
