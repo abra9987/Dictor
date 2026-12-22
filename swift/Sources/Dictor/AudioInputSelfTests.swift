@@ -80,7 +80,7 @@ private final class ProbeRig: @unchecked Sendable {
             return input
         }
         environment.engineDeadline = 0.2
-        environment.engineForgivenWithin = 0.5
+        environment.engineForgivenWithin = 1.5
         environment.directDeadline = directIsPatient ? 5 : 0.2
         environment.continuityDeadline = 5
         environment.totalDeadline = 0.5
@@ -514,7 +514,7 @@ extension DictorSelfTest {
 
     /// Движок ответил позже предела, но ответил: он просто долго просыпался.
     private static func testSlowEngineIsForgiven() throws {
-        for (pause, forgiven) in [(0.0, true), (0.6, false)] {
+        for (pause, forgiven) in [(0.0, true), (1.6, false)] {
             let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.builtIn, behaviours: ["engine": .hangs])
             try rig.capture.startRecording()
             Thread.sleep(forTimeInterval: pause)
