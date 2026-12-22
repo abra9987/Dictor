@@ -209,17 +209,25 @@ private enum SystemAudioOutput {
         }
     }
 
-    /// true — устройство точно со звуком.
+    /// true — немым устройство не осталось. У одних выключатель звука общий, у
+    /// других свой на каждый канал; у кого его нет, того и заглушить было нечем.
     static func unmute(_ device: AudioDeviceID) -> Bool {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
-                                                 mScope: kAudioObjectPropertyScopeOutput,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        var muted: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        guard AudioObjectSetPropertyData(device, &address, 0, nil, size, &muted) == noErr,
-              AudioObjectGetPropertyData(device, &address, 0, nil, &size, &muted) == noErr
-        else { return false }
-        return muted == 0
+        var stillMuted = false
+        for element in [kAudioObjectPropertyElementMain, 1, 2] {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
+                                                     mScope: kAudioObjectPropertyScopeOutput,
+                                                     mElement: element)
+            guard AudioObjectHasProperty(device, &address) else { continue }
+            var muted: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            _ = AudioObjectSetPropertyData(device, &address, 0, nil, size, &muted)
+            guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &muted) == noErr,
+                  muted == 0 else {
+                stillMuted = true
+                continue
+            }
+        }
+        return !stillMuted
     }
 }
 
