@@ -214,7 +214,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var lastSeenCorrections: [TranscriptCorrection]?
     var lastSeenCorrectionSyncFilePath: String?
     /// Байты архива истории, какими агент видел их в последний раз. Обновляется
-    /// и собственными записями (persistHistoryArchive), и наблюдателем — чтобы
+    /// и собственными записями (addToHistory), и наблюдателем — чтобы
     /// «изменилось снаружи» не срабатывало на самих себя.
     var lastSeenHistoryArchiveData: Data?
     var lastAppliedHotkeySignature = ""
