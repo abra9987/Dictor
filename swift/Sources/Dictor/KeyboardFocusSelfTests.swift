@@ -48,7 +48,11 @@ extension DictorSelfTest {
             panel.mainSection = .history
             try walk("history", atLeast: 5)
             panel.mainSection = .stats
-            try walk("stats", atLeast: 3)
+            // «Экспорт CSV» — системная кнопка: обходить ли её, решает macOS.
+            try walk("stats", atLeast: 2)
+            panel.statsPeriod = .year
+            try walk("stats year", atLeast: 3)
+            panel.statsPeriod = .month
             panel.mainSection = .dictionary
             try walk("dictionary", atLeast: settings.transcriptCorrections.count)
             panel.mainSection = .settings
@@ -150,6 +154,21 @@ extension DictorSelfTest {
                        "the focus must not jump to a control of another page")
             window.sendEvent(try key(48, in: window))
             try expect(window.firstResponder is SDSidebarItemView, equals: true, "Tab must start over")
+
+            // А карточка службы внизу панели есть на каждой странице, и
+            // фокус на её кнопке переход между разделами переживает.
+            panel.previewStatusOverride = .failed
+            panel.mainSection = .history
+            rebuild()
+            guard let card = content(SDSolidButton.self).first else {
+                throw SelfTestFailure.failed("a service that is down must offer a button")
+            }
+            window.makeFirstResponder(card)
+            panel.mainSection = .settings
+            rebuild()
+            try expect(window.firstResponder !== card && window.firstResponder is SDSolidButton, equals: true,
+                       "the service button must keep the focus in another section")
+            panel.previewStatusOverride = .ready(latencyMilliseconds: nil)
 
             // Список языков пересобирается сам, без окна.
             let editor = LanguageEditorView(selection: .russianEnglish,
@@ -313,6 +332,9 @@ extension DictorSelfTest {
             let panel = DictorControlPanelApp()
             let window = keyboardTestWindow(size: MAIN_WINDOW_SIZE)
             panel.window = window
+            // Состояние настоящей службы у каждой машины своё: без неё внизу
+            // панели появляется карточка с кнопками, общая для всех разделов.
+            panel.previewStatusOverride = .ready(latencyMilliseconds: nil)
             let scrolling = SDWindowKeyboard.followFocus(in: window)
             defer {
                 scrolling.invalidate()
