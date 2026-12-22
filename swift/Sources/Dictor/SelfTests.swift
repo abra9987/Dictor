@@ -108,6 +108,8 @@ enum DictorSelfTest {
             return runSuite("insertion-target-live", testLiveInsertionTargetProbe)
         case "dock-policy":
             return runSuite("dock-policy", testDockActivationPolicy)
+        case "window-size":
+            return runSuite("window-size", testWindowKeepsItsSize)
         case "settings-page":
             return runSuite("settings-page", testSettingsPage)
         case "settings-reachable":
@@ -186,6 +188,7 @@ enum DictorSelfTest {
         try testBrowserTyping()
         try testDictationLanguage()
         try testSettingsPage()
+        try testWindowKeepsItsSize()
         try testForeignLanguageGuard()
         try testDiagnosticAudioSamples()
     }

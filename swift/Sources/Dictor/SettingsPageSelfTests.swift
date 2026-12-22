@@ -110,5 +110,95 @@ extension DictorSelfTest {
             try expectClickable(write, in: service, "«Написать…»")
         }
     }
+
+    /// Ни один раздел не меняет размер окна. Отдельно от окна экраны выглядели
+    /// верно, а в приложении «Словарь» на 235 слов растягивал его до 4092 pt,
+    /// «История» и недельная «Статистика» — на 30 pt в ширину.
+    static func testWindowKeepsItsSize() throws {
+        try MainActor.assumeIsolated {
+            let settings = Settings.shared
+            let savedCorrections = settings.transcriptCorrections
+            let savedEntries = settings.recentTranscriptEntries
+            let savedLanguage = settings.interfaceLanguage
+            let savedFolds = DictorControlPanelApp.openFolds
+            let savedEditor = DictorControlPanelApp.languageEditor
+            defer {
+                settings.transcriptCorrections = savedCorrections
+                settings.recentTranscriptEntries = savedEntries
+                settings.interfaceLanguage = savedLanguage
+                DictorControlPanelApp.openFolds = savedFolds
+                DictorControlPanelApp.languageEditor = savedEditor
+            }
+            settings.transcriptCorrections = (0..<235).map {
+                TranscriptCorrection(source: "проба \($0)", replacement: "Probe \($0)")
+            }
+            settings.recentTranscriptEntries = [TranscriptHistoryEntry(
+                text: String(repeating: "Длинная диктовка для проверки окна. ", count: 200),
+                createdAt: Date())]
+
+            let panel = DictorControlPanelApp()
+            let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000),
+                                                      size: MAIN_WINDOW_SIZE),
+                                  styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentMinSize = MAIN_WINDOW_SIZE
+            window.contentMaxSize = MAIN_WINDOW_SIZE
+            panel.window = window
+            // Раскладка меняет размер только показанному окну.
+            window.orderFrontRegardless()
+            defer {
+                window.orderOut(nil)
+                panel.window = nil
+            }
+            @MainActor func check(_ what: String) throws {
+                panel.refresh(force: true)
+                window.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+                try expect(window.contentView?.frame.size ?? .zero, equals: MAIN_WINDOW_SIZE,
+                           "\(what) must not resize the window")
+            }
+            let release = DictorRelease(tagName: "v9.9.9", version: "9.9.9", body: "", htmlURL: "")
+            for language in [InterfaceLanguage.russian, .english] {
+                settings.interfaceLanguage = language
+                for section in [MainWindowSection.today, .history, .dictionary] {
+                    panel.mainSection = section
+                    try check("\(section), \(language)")
+                }
+                panel.mainSection = .stats
+                for period in StatsPeriod.allCases {
+                    panel.statsPeriod = period
+                    try check("stats \(period), \(language)")
+                }
+                panel.mainSection = .settings
+                for tab in ["dictation", "app", "service"] {
+                    panel.settingsTab = tab
+                    for state in [ControlPanelUpdateState.notChecked, .available(release),
+                                  .failed(String(repeating: "Скачивание обрывалось. ", count: 12))] {
+                        panel.updateState = state
+                        try check("settings \(tab), \(language)")
+                    }
+                }
+                panel.updateState = .notChecked
+                panel.settingsTab = "dictation"
+                DictorControlPanelApp.languageEditor = LanguageEditorState(selection: .russianEnglish)
+                try check("the open language list, \(language)")
+                DictorControlPanelApp.languageEditor = nil
+            }
+
+            // Удаление слова пересобирает раздел и не отбрасывает к началу.
+            panel.mainSection = .dictionary
+            panel.refresh(force: true)
+            window.layoutIfNeeded()
+            guard let scroll = panel.settingsScrollView(in: window) else {
+                throw SelfTestFailure.failed("the dictionary does not scroll")
+            }
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: 1500))
+            settings.transcriptCorrections = Array(settings.transcriptCorrections.dropLast())
+            panel.refresh(force: true)
+            try expect(panel.settingsScrollView(in: window)?.contentView.bounds.origin.y ?? 0, equals: 1500,
+                       "removing a word must keep the place in the dictionary")
+        }
+    }
 }
 #endif

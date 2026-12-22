@@ -21,6 +21,11 @@ extension DictorControlPanelApp {
             self?.refresh(force: true)
         }
         let periodLabel = panelLabel(summary.periodTitle, size: 12.5, color: SD.C.inkSecondary)
+        // Подпись уступает место: шапка не вправе раздвигать окно.
+        periodLabel.lineBreakMode = .byTruncatingTail
+        periodLabel.maximumNumberOfLines = 1
+        periodLabel.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(490),
+                                                            for: .horizontal)
         let export = NSButton(title: t("Экспорт CSV", "Export CSV"),
                               target: self,
                               action: #selector(exportStatsCSVClicked(_:)))
@@ -30,7 +35,7 @@ extension DictorControlPanelApp {
         let headerRight = NSStackView(views: [periodLabel, export])
         headerRight.orientation = .horizontal
         headerRight.alignment = .centerY
-        headerRight.spacing = 12
+        headerRight.spacing = 8
 
         let header = NSView()
         let headerTitle = panelLabel(MainWindowSection.stats.title(language),
@@ -46,12 +51,12 @@ extension DictorControlPanelApp {
             header.heightAnchor.constraint(equalToConstant: MAIN_WINDOW_HEADER_HEIGHT),
             headerTitle.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 24),
             headerTitle.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            periodPills.leadingAnchor.constraint(equalTo: headerTitle.trailingAnchor, constant: 12),
+            periodPills.leadingAnchor.constraint(equalTo: headerTitle.trailingAnchor, constant: 8),
             periodPills.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             headerRight.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -24),
             headerRight.centerYAnchor.constraint(equalTo: header.centerYAnchor),
             headerRight.leadingAnchor.constraint(greaterThanOrEqualTo: periodPills.trailingAnchor,
-                                                 constant: 12),
+                                                 constant: 8),
             headerHairline.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             headerHairline.trailingAnchor.constraint(equalTo: header.trailingAnchor),
             headerHairline.bottomAnchor.constraint(equalTo: header.bottomAnchor),
@@ -155,7 +160,7 @@ extension DictorControlPanelApp {
             footnote: summary.workingDays >= 0.1
                 ? t("≈ \(String(format: "%.1f", summary.workingDays).replacingOccurrences(of: ".", with: ",")) рабочих дня",
                     "≈ \(String(format: "%.1f", summary.workingDays)) working days")
-                : t("считаем от 40 слов/мин на клавиатуре",
+                : t("от 40 слов/мин на клавишах",
                     "assuming 40 wpm typing"))
 
         let speedCard = SDStatCardView(

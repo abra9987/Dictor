@@ -24,11 +24,17 @@ extension DictorControlPanelApp {
         root.addSubview(list)
         root.addSubview(divider)
         root.addSubview(detail)
+        // 328 pt — желание, а не требование: рядом с четырьмя русскими
+        // кнопками обязательная ширина раздвигала окно на 30 pt. Приоритет
+        // ниже 500 — ниже, чем у размера окна.
+        let listWidth = list.widthAnchor.constraint(equalToConstant: 328)
+        listWidth.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
+            listWidth,
+            list.widthAnchor.constraint(greaterThanOrEqualToConstant: 260),
             list.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             list.topAnchor.constraint(equalTo: root.topAnchor),
             list.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            list.widthAnchor.constraint(equalToConstant: 328),
             divider.leadingAnchor.constraint(equalTo: list.trailingAnchor),
             divider.topAnchor.constraint(equalTo: root.topAnchor),
             divider.bottomAnchor.constraint(equalTo: root.bottomAnchor),

@@ -66,6 +66,9 @@ final class SDStatCardView: NSView {
             footnoteLabel.font = .systemFont(ofSize: 11.5)
             footnoteLabel.textColor = SD.C.graphite
             footnoteLabel.lineBreakMode = .byTruncatingTail
+            // Ниже 500 — иначе длинная сноска раздвигает само окно.
+            footnoteLabel.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(490),
+                                                                  for: .horizontal)
             column.addArrangedSubview(footnoteLabel)
             column.setCustomSpacing(10, after: valueRow)
         }

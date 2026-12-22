@@ -89,9 +89,12 @@ extension DictorControlPanelApp {
         return window.contentView.flatMap(find)
     }
 
+    /// «Вкладка» списка слов: «Словарь» — раздел окна, но место в прокрутке
+    /// держит тем же способом, что и настройки.
+    static let dictionaryScrollTab = "dictionary-section"
+
     private func capturedSettingsScroll(in window: NSWindow) -> SettingsScrollState? {
-        guard mainSection == .settings,
-              let scroll = settingsScrollView(in: window) else { return nil }
+        guard let scroll = settingsScrollView(in: window) else { return nil }
         let tab = String(scroll.identifier?.rawValue
             .dropFirst(Self.settingsScrollPrefix.count) ?? "")
         return SettingsScrollState(tab: tab, offset: scroll.contentView.bounds.origin.y)
@@ -99,8 +102,13 @@ extension DictorControlPanelApp {
 
     private func restoreSettingsScroll(_ state: SettingsScrollState?, in window: NSWindow) {
         // Другая вкладка — другой список: её открывают с начала.
-        guard let state, state.offset > 0, state.tab == settingsTab,
-              mainSection == .settings,
+        let current: String
+        switch mainSection {
+        case .settings: current = settingsTab
+        case .dictionary: current = Self.dictionaryScrollTab
+        case .today, .history, .stats: return
+        }
+        guard let state, state.offset > 0, state.tab == current,
               let scroll = settingsScrollView(in: window) else { return }
         window.contentView?.layoutSubtreeIfNeeded()
         let maxOffset = max(0, (scroll.documentView?.frame.height ?? 0)

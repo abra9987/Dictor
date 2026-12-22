@@ -446,16 +446,38 @@ extension DictorControlPanelApp {
         column.edgeInsets = NSEdgeInsets(top: 22, left: 28, bottom: 24, right: 28)
         column.translatesAutoresizingMaskIntoConstraints = false
         header.translatesAutoresizingMaskIntoConstraints = false
+
+        // Без прокрутки длинный словарь растягивал само окно: 235 слов —
+        // 4092 pt высоты, и список уходил за край экрана.
+        let documentView = SDFlippedView()
+        documentView.translatesAutoresizingMaskIntoConstraints = false
+        documentView.addSubview(column)
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.verticalScroller?.controlSize = .small
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
+        scroll.documentView = documentView
+        // Место в списке пересборка сохраняет — удаление слова не
+        // отбрасывает к началу.
+        scroll.identifier = Self.settingsScrollIdentifier(tab: Self.dictionaryScrollTab)
+        scroll.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(header)
-        root.addSubview(column)
+        root.addSubview(scroll)
         NSLayoutConstraint.activate([
             header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             header.topAnchor.constraint(equalTo: root.topAnchor),
-            column.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            column.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            column.topAnchor.constraint(equalTo: header.bottomAnchor),
-            column.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            documentView.widthAnchor.constraint(equalTo: scroll.widthAnchor),
+            column.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
+            column.topAnchor.constraint(equalTo: documentView.topAnchor),
+            documentView.bottomAnchor.constraint(equalTo: column.bottomAnchor),
         ])
         card.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -56).isActive = true
         return root

@@ -250,7 +250,15 @@ enum StatsCalculator {
         switch period {
         case .week:
             formatter.dateFormat = "d MMM"
-            return "\(formatter.string(from: start)) — \(formatter.string(from: end))"
+            // Коротко, иначе подпись раздвигала окно: «21–27 дек», а на стыке
+            // месяцев «28 дек – 3 янв».
+            let short = { (date: Date) in
+                formatter.string(from: date).replacingOccurrences(of: ".", with: "")
+            }
+            guard calendar.isDate(start, equalTo: end, toGranularity: .month) else {
+                return "\(short(start)) – \(short(end))"
+            }
+            return "\(calendar.component(.day, from: start))–\(short(end))"
         case .month:
             formatter.dateFormat = "LLLL yyyy"
             return formatter.string(from: start).capitalizedFirst
