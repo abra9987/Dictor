@@ -216,9 +216,14 @@ enum StatsCalculator {
         switch period {
         case .week: step = (.weekOfYear, -1)
         case .month: step = (.month, -1)
-        // Не (.quarter, -1): система возвращает ту же дату, и квартал
-        // сравнивался сам с собой.
-        case .quarter: step = (.month, -3)
+        case .quarter:
+            // Не (.quarter, -1): система возвращает ту же дату, и квартал
+            // сравнивался сам с собой. Конец — тем же счётом дней, что у серых
+            // столбиков: «минус три месяца» расходилось с ними на день, и «не с
+            // чем сравнить» стояло рядом со столбиком.
+            guard let start = calendar.date(byAdding: .month, value: -3, to: current.0) else { return nil }
+            return previousDays(from: current.0, to: current.1, periodStart: current.0,
+                                previousStart: start, calendar: calendar)
         case .year: step = (.year, -1)
         case .all: return nil
         }

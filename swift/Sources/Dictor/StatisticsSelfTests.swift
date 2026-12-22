@@ -21,14 +21,15 @@ extension DictorSelfTest {
                                     language: .english, calendar: calendar, now: now)
         }
 
-        // Прошлый квартал — июль–сентябрь по то же число, а не сам текущий.
-        let compared = quarter([usage(7, 1, words: 100), usage(9, 22, words: 100),
-                                usage(9, 25, words: 5_000),
+        // Прошлый квартал — столько же дней июля–сентября, а не сам текущий:
+        // 22 декабря — 83-й день квартала, 83-й день прошлого — 21 сентября.
+        let compared = quarter([usage(7, 1, words: 100), usage(9, 21, words: 100),
+                                usage(9, 22, words: 5_000),
                                 usage(10, 1, words: 300), usage(12, 22, words: 100)],
                                now: date(12, 22))
         try expect(compared.words, equals: 400, "the quarter counts its own days")
         try expect(compared.previousWords, equals: 200,
-                   "the quarter is compared with the previous one up to the same date")
+                   "the quarter is compared with as many days of the previous one")
         try expect(compared.deltaPercent, equals: Optional(100),
                    "twice as many words must not read as +0%")
 
@@ -60,6 +61,10 @@ extension DictorSelfTest {
                    "1 April is the current quarter, never «the previous period»")
         try expect(second.buckets.reduce(0) { $0 + $1.previousWords }, equals: 50,
                    "31 March is counted under exactly one grey bar")
+        for summary in [compared, fourth, second] {
+            try expect(summary.buckets.reduce(0) { $0 + $1.previousWords }, equals: summary.previousWords,
+                       "«was N» and the grey bars must cover the same days")
+        }
     }
 }
 #endif
