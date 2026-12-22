@@ -133,9 +133,13 @@ extension DictorControlPanelApp {
     @objc private func removeCorrectionFromPanel(_ sender: NSButton) {
         var corrections = settings.transcriptCorrections
         guard corrections.indices.contains(sender.tag) else { return }
+        let hadFocus = window?.firstResponder === sender
         corrections.remove(at: sender.tag)
         settings.transcriptCorrections = corrections
         refresh(force: true)
+        if hadFocus, let window {
+            SDWindowKeyboard.focusSuccessor(of: #selector(removeCorrectionFromPanel(_:)), at: sender.tag, in: window)
+        }
     }
 
     // MARK: - Перенос и синхронизация словаря
@@ -446,12 +450,15 @@ extension DictorControlPanelApp {
                 word.setContentCompressionResistancePriority(.init(480), for: .horizontal)
                 heard.setContentCompressionResistancePriority(.init(490), for: .horizontal)
                 heard.widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
-                let remove = NSButton(title: "✕", target: self,
-                                      action: #selector(removeCorrectionFromPanel(_:)))
+                let remove = SDRingButton(title: "✕", target: self,
+                                          action: #selector(removeCorrectionFromPanel(_:)))
                 remove.isBordered = false
                 remove.font = .systemFont(ofSize: 11)
                 remove.contentTintColor = SD.C.subtle
                 remove.tag = index
+                // Фокус ищет кнопку слова, а не её место: файл синхронизации
+                // меняет список сам, а «✕» удаляет без вопроса.
+                remove.identifier = NSUserInterfaceItemIdentifier("\(correction.source)→\(correction.replacement)")
                 remove.setAccessibilityLabel(t("Удалить «\(correction.replacement)», слышится как «\(correction.source)»",
                                                "Remove “\(correction.replacement)”, heard as “\(correction.source)”"))
 

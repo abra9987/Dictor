@@ -9,6 +9,7 @@ extension DictorSelfTest {
         try testHistoryListWithoutMouse()
         try testFocusSurvivesRebuild()
         try testFocusFollowsTheEntry()
+        try testFocusFollowsTheWord()
     }
 
     /// Свои контролы без мыши: пробел, Return, стрелки и нажатие VoiceOver

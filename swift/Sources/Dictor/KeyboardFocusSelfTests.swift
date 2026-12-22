@@ -50,9 +50,7 @@ extension DictorSelfTest {
             panel.mainSection = .stats
             try walk("stats", atLeast: 3)
             panel.mainSection = .dictionary
-            // Системные кнопки («✕» у слов) встают в обход только с настройкой
-            // системы, которую тест не трогает.
-            try walk("dictionary", atLeast: 1)
+            try walk("dictionary", atLeast: settings.transcriptCorrections.count)
             panel.mainSection = .settings
             panel.settingsTab = "dictation"
             DictorControlPanelApp.languageEditor = LanguageEditorState(selection: .russianEnglish)
@@ -197,6 +195,67 @@ extension DictorSelfTest {
             window.sendEvent(try key(49, in: window))
             try expect(settings.recentTranscriptEntries.isEmpty, equals: true, "the last entry must go too")
             try expect(window.firstResponder === window, equals: true, "an empty history has nothing to focus")
+        }
+    }
+
+    /// Словарь меняет и файл синхронизации. «✕» под фокусом принадлежит слову:
+    /// пробел не должен стереть то, что встало на его место.
+    static func testFocusFollowsTheWord() throws {
+        try withKeyboardTestPanel { panel, window in
+            let settings = Settings.shared
+            let words = settings.transcriptCorrections
+            @MainActor func cross(_ word: String) throws -> SDRingButton {
+                guard let button = keyboardTestViews(SDRingButton.self, in: window.contentView ?? NSView())
+                    .first(where: { $0.accessibilityLabel()?.contains("«\(word)»") == true
+                        || $0.accessibilityLabel()?.contains("“\(word)”") == true }) else {
+                    throw SelfTestFailure.failed("no ✕ for \(word)")
+                }
+                return button
+            }
+            panel.mainSection = .dictionary
+            panel.refresh(force: true)
+            window.makeFirstResponder(try cross("Probe 3"))
+
+            // Слово раньше в списке исчезло, потом появилось.
+            for (list, change) in [(words.filter { $0.source != "проба 1" }, "removed"), (words, "added")] {
+                let old = window.firstResponder
+                settings.transcriptCorrections = list
+                panel.refresh()
+                try expect(window.firstResponder !== old && window.firstResponder === (try cross("Probe 3")), equals: true,
+                           "a word \(change) before it must not move the focus to another word")
+            }
+            // Исчезло само слово под фокусом — даже если кнопка осталась одна.
+            for rest in [[words[4]], words.filter { $0.source != "проба 3" }] {
+                settings.transcriptCorrections = words
+                panel.refresh()
+                window.makeFirstResponder(try cross("Probe 3"))
+                settings.transcriptCorrections = rest
+                panel.refresh()
+                try expect(window.firstResponder === window, equals: true,
+                           "✕ of another word must not get the focus of a word that is gone")
+            }
+
+            // Удаляет сам человек: фокус — у следующего слова.
+            window.makeFirstResponder(try cross("Probe 5"))
+            window.sendEvent(try key(49, in: window))
+            try expect(settings.transcriptCorrections, equals: words.filter { !["проба 3", "проба 5"].contains($0.source) },
+                       "Space must delete the word under the focus and nothing else")
+            try expect(window.firstResponder === (try cross("Probe 6")), equals: true,
+                       "after a deletion the focus must go to the next word")
+            let left = settings.transcriptCorrections
+            window.sendEvent(try key(49, in: window, isRepeat: true))
+            try expect(settings.transcriptCorrections, equals: left, "a held Space must not delete word after word")
+
+            window.makeFirstResponder(try cross("Probe 29"))
+            window.sendEvent(try key(36, in: window))
+            try expect(window.firstResponder === (try cross("Probe 28")), equals: true,
+                       "after the last word the focus must go to the new last one")
+            settings.transcriptCorrections = [words[0]]
+            panel.refresh()
+            window.makeFirstResponder(try cross("Probe 0"))
+            window.sendEvent(try key(36, in: window))
+            try expect(settings.transcriptCorrections.isEmpty && window.firstResponder === window, equals: true,
+                       "an empty dictionary has nothing to focus")
         }
     }
 

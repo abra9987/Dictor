@@ -138,8 +138,9 @@ class SDRingButton: NSButton {
     }
 
     override func keyDown(with event: NSEvent) {
-        // Пробел NSButton понимает сам, Return — нет.
-        if SDControlKey(event) == .press, event.keyCode != 49 {
+        // Return NSButton не понимает, а на удержанный пробел нажимает снова
+        // и снова: «✕» стирал бы слово за словом.
+        if SDControlKey(event) == .press {
             if !event.isARepeat { performClick(nil) }
         } else {
             super.keyDown(with: event)
