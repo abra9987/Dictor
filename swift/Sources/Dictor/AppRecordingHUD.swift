@@ -37,7 +37,7 @@ extension DictorApp {
 
     func setMenuBarState(_ state: MenuBarState) {
         guard let button = statusItem.button else { return }
-        switch state {
+        switch shownMenuBarState(state, paused: isDictationPaused) {
         case .loading:
             // Subtle dim while the model compiles. nil contentTintColor
             // = system default (black/white per theme); .tertiary gives

@@ -92,6 +92,15 @@ extension DictorSelfTest {
                                            buttonTitle: nil),
             "setup checklist should not start audio before the speech model is ready"
         )
+        // Пауза переживает сон и перезапуск звука — значок обязан тоже.
+        try expect(shownMenuBarState(.idle, paused: true), equals: .paused,
+                   "becoming ready while paused must keep the paused icon")
+        try expect(shownMenuBarState(.idle, paused: false), equals: .idle,
+                   "without a pause the icon shows readiness")
+        for state in [MenuBarState.loading, .recording, .busy, .error] {
+            try expect(shownMenuBarState(state, paused: true), equals: state,
+                       "a pause must not hide \(state)")
+        }
         try expect(
             previousExitNoticeAction(previousRunWasActive: false),
             equals: .none,

@@ -165,6 +165,13 @@ enum MenuBarState {
     case paused
 }
 
+/// Каким значок показать. После сна, смены микрофона или вспышки ошибки
+/// служба объявляет готовность, не зная о паузе: значок становился обычным,
+/// а клавиша молча не работала. Пауза закрывает только «готово».
+func shownMenuBarState(_ state: MenuBarState, paused: Bool) -> MenuBarState {
+    state == .idle && paused ? .paused : state
+}
+
 enum RecordingHUDMode: Equatable {
     case recording
     case transcribing
