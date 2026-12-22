@@ -31,6 +31,35 @@ extension DictorSelfTest {
                    "the quarter is compared with the previous one up to the same date")
         try expect(compared.deltaPercent, equals: Optional(100),
                    "twice as many words must not read as +0%")
+
+        // Общая неделя на стыке кварталов: 28–30 сентября — не этот квартал.
+        let everyDay = (0..<200).map { back -> DailyDictationUsage in
+            let day = calendar.date(byAdding: .day, value: -back, to: date(12, 30))!
+            return DailyDictationUsage(day: dictationUsageDayKey(for: day, calendar: calendar),
+                                       dictationCount: 1, characterCount: 700 + back * 13)
+        }
+        let fourth = quarter(everyDay, now: date(12, 30))
+        try expect(fourth.buckets.reduce(0) { $0 + $1.words }, equals: fourth.words,
+                   "the weekly bars must add up to the headline total")
+        try expect(fourth.buckets.first?.axisLabel, equals: Optional("Oct"),
+                   "the first bar of the fourth quarter belongs to October")
+        try expect(fourth.buckets.map(\.calloutLabel).prefix(2), equals: ["1–4 October", "5–11 October"],
+                   "the hover label names the days the bar counts")
+        try expect(fourth.buckets.last?.calloutLabel, equals: Optional("28–30 December"),
+                   "the last bar ends today")
+        let neighbour = quarter([usage(9, 30, words: 9_000), usage(10, 2, words: 10)],
+                                now: date(12, 30))
+        try expect(neighbour.buckets.map(\.words).max(), equals: Optional(10),
+                   "30 September must not appear as «current»")
+
+        // Второй квартал на день длиннее первого, и пары по неделям уводили
+        // его последние столбики в сам второй квартал.
+        let second = quarter([usage(3, 31, words: 50), usage(4, 1, words: 7_000)],
+                             now: date(6, 30))
+        try expect(second.buckets.contains { $0.previousWords > 50 }, equals: false,
+                   "1 April is the current quarter, never «the previous period»")
+        try expect(second.buckets.reduce(0) { $0 + $1.previousWords }, equals: 50,
+                   "31 March is counted under exactly one grey bar")
     }
 }
 #endif

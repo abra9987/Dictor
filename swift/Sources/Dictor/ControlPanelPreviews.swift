@@ -256,7 +256,8 @@ func exportHistoryPanelPreviews(to directory: URL,
     ]
     var usage: [DailyDictationUsage] = []
     let calendar = Calendar.current
-    for offset in 0..<30 {
+    // Полгода: у квартала и месяца на снимке должен быть прошлый период.
+    for offset in 0..<190 {
         guard let day = calendar.date(byAdding: .day, value: -offset, to: now) else { continue }
         let key = dictationUsageDayKey(for: day, calendar: calendar)
         usage.append(DailyDictationUsage(day: key,
@@ -382,7 +383,9 @@ func exportHistoryPanelPreviews(to directory: URL,
     // которой у графика нет по оси Y.
     // Месяц и год — разные ветки подписи: у дней она из даты, у месяцев
     // года на оси метки нет вовсе, и подпись под курсором единственная.
-    for (period, periodName) in [(StatsPeriod.month, "month"), (StatsPeriod.year, "year")] {
+    // Квартал — третья ветка: столбик недели подписан диапазоном дней.
+    for (period, periodName) in [(StatsPeriod.month, "month"), (StatsPeriod.quarter, "quarter"),
+                                 (StatsPeriod.year, "year")] {
     panel.statsPeriod = period
     for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                      ("dark", NSAppearance.Name.darkAqua)] {

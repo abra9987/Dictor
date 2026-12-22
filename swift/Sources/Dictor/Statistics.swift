@@ -353,31 +353,35 @@ enum StatsCalculator {
 
         case .quarter:
             // По неделям, подпись оси — в начале каждого месяца (макет 7a).
+            // Крайние недели — общие с соседними кварталами, и столбик берёт
+            // от них только свои дни: иначе столбики в сумме больше итога.
             formatter.dateFormat = "LLL"
+            formatter.timeZone = calendar.timeZone
+            dayFormatter.timeZone = calendar.timeZone
             var buckets: [StatsBucket] = []
-            var cursor = calendar.dateInterval(of: .weekOfYear, for: start)?.start
-                ?? calendar.startOfDay(for: start)
-            var index = 0
+            let quarterStart = calendar.startOfDay(for: start)
+            let lastDay = calendar.startOfDay(for: end)
+            var cursor = calendar.dateInterval(of: .weekOfYear, for: start)?.start ?? quarterStart
             var lastMonth = -1
-            while cursor <= end {
+            while cursor <= lastDay {
                 let weekEnd = calendar.date(byAdding: .day, value: 6, to: cursor) ?? cursor
-                let current = words(dayRange: (cursor, min(weekEnd, end)))
-                var previousWords = 0
-                if let previousStart,
-                   let previousWeek = calendar.date(byAdding: .weekOfYear, value: index,
-                                                    to: previousStart) {
-                    let previousEnd = calendar.date(byAdding: .day, value: 6, to: previousWeek)
-                        ?? previousWeek
-                    previousWords = words(dayRange: (previousWeek, previousEnd))
-                }
-                let month = calendar.component(.month, from: cursor)
-                let axis = month != lastMonth ? formatter.string(from: cursor) : nil
+                let barStart = max(cursor, quarterStart)
+                let barEnd = min(weekEnd, lastDay)
+                let month = calendar.component(.month, from: barStart)
+                let axis = month != lastMonth ? formatter.string(from: barStart) : nil
                 lastMonth = month
-                buckets.append(StatsBucket(label: "", words: current,
-                                           previousWords: previousWords, axisLabel: axis))
+                buckets.append(StatsBucket(
+                    label: "",
+                    words: words(dayRange: (barStart, barEnd)),
+                    previousWords: previousDays(from: barStart, to: barEnd,
+                                                periodStart: quarterStart,
+                                                previousStart: previousStart,
+                                                calendar: calendar).map(words(dayRange:)) ?? 0,
+                    axisLabel: axis,
+                    calloutLabel: dayRangeLabel(from: barStart, to: barEnd,
+                                                formatter: dayFormatter, calendar: calendar)))
                 guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor) else { break }
                 cursor = next
-                index += 1
             }
             return buckets
 
@@ -411,6 +415,33 @@ enum StatsCalculator {
             }
             return buckets
         }
+    }
+
+    /// Дни прошлого периода под столбиком: столько же дней от начала, сколько
+    /// у самого столбика. Прошлый квартал бывает короче, и хвост его пары
+    /// обрезается: дни текущего квартала «прошлым периодом» не бывают.
+    private static func previousDays(from: Date, to: Date, periodStart: Date,
+                                     previousStart: Date?,
+                                     calendar: Calendar) -> (Date, Date)? {
+        // Дни считает календарь: с переводом часов сутки бывают не по 24 часа.
+        guard let previousStart,
+              let firstOffset = calendar.dateComponents([.day], from: periodStart, to: from).day,
+              let lastOffset = calendar.dateComponents([.day], from: periodStart, to: to).day,
+              let first = calendar.date(byAdding: .day, value: firstOffset, to: previousStart),
+              let last = calendar.date(byAdding: .day, value: lastOffset, to: previousStart),
+              let lastAllowed = calendar.date(byAdding: .day, value: -1, to: periodStart),
+              first <= lastAllowed else { return nil }
+        return (first, min(last, lastAllowed))
+    }
+
+    /// «5–11 октября», на стыке месяцев «26 октября – 1 ноября».
+    private static func dayRangeLabel(from: Date, to: Date, formatter: DateFormatter,
+                                      calendar: Calendar) -> String {
+        guard !calendar.isDate(from, inSameDayAs: to) else { return formatter.string(from: from) }
+        guard calendar.isDate(from, equalTo: to, toGranularity: .month) else {
+            return "\(formatter.string(from: from)) – \(formatter.string(from: to))"
+        }
+        return "\(calendar.component(.day, from: from))–\(formatter.string(from: to))"
     }
 
     // MARK: - Часы, привычка, кварталы
