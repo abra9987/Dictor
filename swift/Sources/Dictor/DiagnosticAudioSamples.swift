@@ -79,8 +79,9 @@ enum DiagnosticAudioSamples {
                     kept)
         }
         if storedCount > 0 {
-            let recordings = "\(storedCount) \(pluralizeRU(storedCount, "прежняя запись", "прежние записи", "прежних записей"))"
-            return (t("Записи для диагностики выключены, но в Application Support/Dictor/AudioSamples лежит \(recordings) — звук и текст. Убрать: «Стереть историю…»",
+            // Глагол согласуется вместе со словом: «лежит 2 записи» — ошибка.
+            let recordings = "\(pluralizeRU(storedCount, "лежит", "лежат", "лежит")) \(storedCount) \(pluralizeRU(storedCount, "прежняя запись", "прежние записи", "прежних записей"))"
+            return (t("Записи для диагностики выключены, но в Application Support/Dictor/AudioSamples \(recordings) — звук и текст. Убрать: «Стереть историю…»",
                       "Diagnostic recordings are off, but \(storedCount == 1 ? "1 earlier one is" : "\(storedCount) earlier ones are") still in Application Support/Dictor/AudioSamples, sound and text. To remove: “Erase history…”"),
                     kept)
         }
@@ -246,6 +247,14 @@ extension DictorSelfTest {
             try expect(left.value, equals: on.value, "what is on disk is «kept»")
             try expect(left.subtitle.contains("\(stored) ") && left.subtitle.contains("AudioSamples"), equals: true,
                        "the fact names how many recordings are left and where")
+        }
+        for (count, expected) in [(1, "лежит 1 прежняя запись"), (3, "лежат 3 прежние записи"),
+                                  (5, "лежит 5 прежних записей"), (12, "лежит 12 прежних записей"),
+                                  (22, "лежат 22 прежние записи")] {
+            let subtitle = DiagnosticAudioSamples.retentionFact(
+                keptCount: 0, storedCount: count, language: .russian).subtitle
+            try expect(subtitle.contains("AudioSamples \(expected) —"), equals: true,
+                       "the verb must agree with the number: \(subtitle)")
         }
 
         try MainActor.assumeIsolated {

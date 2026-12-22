@@ -116,7 +116,8 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
         .appendingPathComponent("dictor-preview-samples-\(UUID().uuidString)", isDirectory: true)
     try fileManager.createDirectory(at: samplesFolder, withIntermediateDirectories: true)
     defer { try? fileManager.removeItem(at: samplesFolder) }
-    for index in 0..<200 {
+    // 203, а не 200: на этом числе видно, согласован ли глагол.
+    for index in 0..<203 {
         try Data().write(to: samplesFolder.appendingPathComponent("\(index).wav"))
     }
     for (stateName, state) in updateStates {
