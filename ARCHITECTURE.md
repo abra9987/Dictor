@@ -84,7 +84,8 @@ Eight links, `handleRelease` in `AppDictation.swift` being the spine:
 
 On the ordinary path, the model has accounted for about **97% of the delay**.
 Early transcription, on by default, overlaps that work with a pause while the
-recording is still going (up to 30 seconds, and not together with live text). It scans newly completed 20 ms frames, keeping the
+recording is still going (up to 30 seconds, and not together with live drafts: live text in the capsule
+or text at the cursor, which fresh installs start with, so they do not get it). It scans newly completed 20 ms frames, keeping the
 levels in time order and sorted for the two noise percentiles. Each attempt
 saves its own sample count and threshold. On release only the tail and two
 overlapping frames need checking. Resumed speech cancels the attempt at once,

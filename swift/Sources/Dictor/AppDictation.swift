@@ -133,6 +133,8 @@ extension DictorApp {
         }
 
         isRecording = false
+        // До остановки индикаторов: она же забывает поиск пауз.
+        let earlySearchRan = earlyTranscriptionTask != nil
         stopRecordingLevelMeter(hideHUD: false)
         cancelMaxDurationAutoRelease()
         unmuteIfWeMuted()
@@ -223,12 +225,9 @@ extension DictorApp {
                 let asrTiming = transcription.timing(
                     totalSeconds: completed.completedAt - completed.requestedAt
                 )
-                let earlyOutcome: EarlyTranscriptionOutcome
-                if completed.earlySampleCount != nil {
-                    earlyOutcome = completed.completedAt <= asrRequestedAt ? .hit : .waited
-                } else {
-                    earlyOutcome = settings.earlyTranscriptionEnabled ? .miss : .off
-                }
+                let earlyOutcome = EarlyTranscriptionOutcome(
+                    earlySampleCount: completed.earlySampleCount, completedAt: completed.completedAt,
+                    releasedAt: asrRequestedAt, searchRan: earlySearchRan)
                 if !isTerminating {
                     let postprocessingStartedAt = ProcessInfo.processInfo.systemUptime
                     let processed = processedDictationText(rawTranscript: transcription.text,

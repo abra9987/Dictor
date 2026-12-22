@@ -9,6 +9,7 @@ import AppKit
 
 /// Чем кончилось распознавание на паузе — строка `early=` в журнале.
 enum EarlyTranscriptionOutcome: String {
+    /// Паузу не искали: выключено или модель занята черновиком.
     case off
     /// Паузы не было, или после неё ещё говорили: обычный путь.
     case miss
@@ -16,6 +17,17 @@ enum EarlyTranscriptionOutcome: String {
     case hit
     /// Паузу угадали, но распознавание дождались уже после отпускания.
     case waited
+
+    /// `searchRan` — искали ли паузу в этой записи. Одной настройки мало:
+    /// с живым текстом или текстом у курсора поиск не начинается, а журнал
+    /// называл это промахом.
+    init(earlySampleCount: Int?, completedAt: TimeInterval, releasedAt: TimeInterval, searchRan: Bool) {
+        if earlySampleCount != nil {
+            self = completedAt <= releasedAt ? .hit : .waited
+        } else {
+            self = searchRan ? .miss : .off
+        }
+    }
 }
 
 struct EarlyTranscriptionAttempt {
@@ -57,8 +69,9 @@ extension Settings {
 }
 
 extension DictorApp {
-    /// Черновики живого текста занимают ту же модель, поэтому вместе с ними
-    /// распознавание на паузе не работает.
+    /// Черновики (живой текст и текст у курсора) занимают ту же модель,
+    /// поэтому вместе с ними распознавание на паузе не работает. Текст у
+    /// курсора новым установкам включён сразу — у них поиска пауз нет.
     func startEarlyTranscription() {
         cancelEarlyTranscription()
         guard settings.earlyTranscriptionEnabled, liveTextTask == nil else { return }
@@ -303,6 +316,24 @@ extension DictorSelfTest {
                        "a quiet tail reaches the early result on release")
             try expect(app.claimEarlyTranscription(samples: resumed, language: .auto) == nil,
                        equals: true, "an early result cannot be claimed twice")
+
+            // Новая установка: ускорение включено, но черновик у курсора
+            // занял модель. Поиск не начинался — в журнале «off».
+            @MainActor func outcome() -> EarlyTranscriptionOutcome {
+                app.startEarlyTranscription()
+                defer { app.stopEarlyTranscription() }
+                return EarlyTranscriptionOutcome(earlySampleCount: nil, completedAt: 2, releasedAt: 1,
+                                                 searchRan: app.earlyTranscriptionTask != nil)
+            }
+            let drafts = Task<Void, Never> {}
+            app.liveTextTask = drafts
+            try expect(outcome(), equals: .off, "drafts switch the pause search off, that is not a miss")
+            app.liveTextTask = nil
+            try expect(outcome(), equals: .miss, "without drafts a missing pause is a miss")
+            try expect(EarlyTranscriptionOutcome(earlySampleCount: 9, completedAt: 1, releasedAt: 1,
+                                                 searchRan: true), equals: .hit, "ready on release")
+            try expect(EarlyTranscriptionOutcome(earlySampleCount: 9, completedAt: 2, releasedAt: 1,
+                                                 searchRan: true), equals: .waited, "ready after release")
 
             let abandoned = Task<CompletedTranscriptionWorkerResult?, Never> { nil }
             app.earlyTranscriptionAttempt = EarlyTranscriptionAttempt(
