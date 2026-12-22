@@ -216,6 +216,27 @@ extension DictorSelfTest {
             equals: expectedSamples,
             "pending dictation recovery should ignore a partial trailing sample after a crash"
         )
+
+        // Сбой вечером, запуск утром: запись остаётся вчерашней.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let evening = Date(timeIntervalSince1970: 1_766_015_400) // 2025-12-17 23:50 UTC
+        let morning = evening.addingTimeInterval(9 * 3600 + 600)
+        try FileManager.default.setAttributes([.creationDate: evening], ofItemAtPath: recoveryURL.path)
+        let spokenAt = PendingDictationRecovery.spokenAt(recoveryURL, now: morning)
+        try expect(spokenAt, equals: evening, "a recovered dictation keeps the time it was spoken")
+        try expect(addingDictationUsageSample(to: [], at: spokenAt, characterCount: 10, audioSeconds: 2,
+                                              asrSeconds: 1, calendar: calendar).map(\.day),
+                   equals: [dictationUsageDayKey(for: evening, calendar: calendar)],
+                   "its words count towards the day it was spoken")
+        try expect(dictationUsageDayKey(for: evening, calendar: calendar)
+                    == dictationUsageDayKey(for: morning, calendar: calendar),
+                   equals: false, "the crash and the launch are on different days here")
+        try expect(PendingDictationRecovery.recoveredDictationDate(fileCreatedAt: nil, now: morning),
+                   equals: morning, "without a file date the launch is the best guess")
+        try expect(PendingDictationRecovery.recoveredDictationDate(
+                    fileCreatedAt: morning.addingTimeInterval(60), now: morning),
+                   equals: morning, "a dictation cannot come from the future")
         // Файл, который записью не станет никогда, отличается от того, что
         // просто не прочитался сейчас: первый удаляют, второй ждёт.
         func loadFailure(_ url: URL) -> Error? {

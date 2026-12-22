@@ -39,6 +39,20 @@ enum PendingDictationRecovery {
             }
     }
 
+    /// Когда диктовали. Восстановленная запись — не сегодняшняя: сказанное
+    /// вечером перед сбоем считалось словами утра, а вчерашний день терял их.
+    static func spokenAt(_ url: URL, now: Date = Date()) -> Date {
+        recoveredDictationDate(
+            fileCreatedAt: try? url.resourceValues(forKeys: [.creationDateKey]).creationDate,
+            now: now)
+    }
+
+    /// Без даты или с датой из будущего (часы переводили) — «сейчас».
+    static func recoveredDictationDate(fileCreatedAt: Date?, now: Date) -> Date {
+        guard let fileCreatedAt, fileCreatedAt <= now else { return now }
+        return fileCreatedAt
+    }
+
     static func loadSamples(from url: URL) throws -> [Float] {
         let fd = Darwin.open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
         guard fd >= 0 else { throw currentPOSIXError() }

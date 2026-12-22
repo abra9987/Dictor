@@ -60,13 +60,14 @@ extension DictorApp {
     func addToHistory(_ text: String,
                               transcriptionDurationSeconds: Double?,
                               asrTiming: ASRTimingBreakdown? = nil,
-                              rebuildMenuAfterPersisting: Bool = true) -> Bool {
+                              rebuildMenuAfterPersisting: Bool = true,
+                              at date: Date = Date()) -> Bool {
         guard settings.recentTranscriptLimit != .off else { return false }
         let entry = TranscriptHistoryEntry(
             text: text,
             transcriptionDurationSeconds: transcriptionDurationSeconds,
             asrTiming: asrTiming,
-            createdAt: Date()
+            createdAt: date
         )
         // Архив перечитывается с диска прямо перед записью: пока шла запись и
         // распознавание, секундный наблюдатель настроек стоит (guard

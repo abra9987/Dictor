@@ -101,6 +101,7 @@ extension DictorApp {
         var unsaved: [String] = []
         for url in pendingURLs {
             guard !Task.isCancelled, !isTerminating else { return }
+            let spokenAt = PendingDictationRecovery.spokenAt(url)
             do {
                 let samples: [Float]
                 do {
@@ -139,11 +140,13 @@ extension DictorApp {
                     addToHistory(
                         processed.text,
                         transcriptionDurationSeconds: timing.totalSeconds,
-                        asrTiming: timing
+                        asrTiming: timing,
+                        at: spokenAt
                     )
                     recordDictationUsage(text: processed.text,
                                          audioSeconds: duration,
-                                         asrSeconds: timing.totalSeconds)
+                                         asrSeconds: timing.totalSeconds,
+                                         at: spokenAt)
                     if copyIfHistoryIsOff((unsaved + [processed.text]).joined(separator: "\n")) {
                         unsaved.append(processed.text)
                     }
