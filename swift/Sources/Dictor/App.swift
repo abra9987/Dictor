@@ -74,7 +74,8 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var menuBarGlyphPhase: CGFloat = 0
     var lastMenuBarGlyphUpdateAt: TimeInterval = 0
     var insertedHUDWorkItem: DispatchWorkItem?
-    let audio = AudioCapture()
+    /// `var` — чтобы самотест подставил вход без настоящего микрофона.
+    var audio = AudioCapture()
     let hotkey = HotkeyListener()
     let asr = TranscriptionWorker()
     let insertionTargetTracker = FocusedInsertionTargetTracker()

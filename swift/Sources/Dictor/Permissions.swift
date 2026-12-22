@@ -65,6 +65,30 @@ func audioRouteChangeAction(isTerminating: Bool,
     return .closeInput
 }
 
+enum DefaultInputChangeAction: Equatable {
+    case ignore
+    case noteForKeeper
+    case deferRefresh
+    case closeInput
+}
+
+/// Сменился вход по умолчанию. Вне записи вход открыт ещё на время
+/// распознавания и 5 с после: движок мог остановиться, не сообщив, и
+/// нажатие взяло бы мёртвый или прежний микрофон. Во время распознавания не
+/// закрываем: это держит главный поток прямо перед вставкой.
+/// Выбранный микрофон от входа по умолчанию не зависит; исключение — он
+/// отключён, и запись всё равно идёт с входа по умолчанию.
+func defaultInputChangeAction(isTerminating: Bool,
+                              isRecording: Bool,
+                              isBusy: Bool,
+                              isInputOpen: Bool,
+                              hasChosenMicrophone: Bool) -> DefaultInputChangeAction {
+    guard !isTerminating else { return .ignore }
+    if isRecording { return .noteForKeeper }
+    guard isInputOpen, !hasChosenMicrophone else { return .ignore }
+    return isBusy ? .deferRefresh : .closeInput
+}
+
 func audioConfigurationChangeIsSuppressed(now: TimeInterval,
                                                   suppressedUntil: TimeInterval?) -> Bool {
     guard let suppressedUntil else { return false }

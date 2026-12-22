@@ -36,7 +36,7 @@ final class Settings: @unchecked Sendable {
     private static let keyMuteWhileRecording = "mute_while_recording"
     private static let keyPlayFeedbackSounds = "play_feedback_sounds"
     private static let keyShowInDock = "show_in_dock"
-    private static let keyInputDevice = "input_device"
+    static let keyInputDevice = "input_device"
     static let keyCheckForUpdates = "check_for_updates"
     static let keyLastUpdateCheckAt = "last_update_check_at"
     static let keyLastUpdateCheckSource = "last_update_check_source"

@@ -368,10 +368,23 @@ extension DictorApp {
     /// подключении AirPods 17 декабря промолчал), поэтому за входом по
     /// умолчанию следим и сами.
     func handleDefaultInputChange() {
-        guard isRecording, !isTerminating else { return }
-        inputRouteChangedAt = ProcessInfo.processInfo.systemUptime
-        // Запись остаётся на прежнем микрофоне, следующая пойдёт с нового.
-        if normalizedInputDevicePreference(settings.inputDevice) == nil { pendingAudioRouteRefresh = true }
+        let hasChosenMicrophone = normalizedInputDevicePreference(settings.inputDevice) != nil
+        switch defaultInputChangeAction(isTerminating: isTerminating,
+                                        isRecording: isRecording,
+                                        isBusy: isBusy,
+                                        isInputOpen: audio.isEngineStarted,
+                                        hasChosenMicrophone: hasChosenMicrophone) {
+        case .ignore:
+            return
+        case .noteForKeeper:
+            inputRouteChangedAt = ProcessInfo.processInfo.systemUptime
+            // Запись остаётся на прежнем микрофоне, следующая пойдёт с нового.
+            if !hasChosenMicrophone { pendingAudioRouteRefresh = true }
+        case .deferRefresh:
+            pendingAudioRouteRefresh = true
+        case .closeInput:
+            closeIdleAudioInputIfNeeded(reason: "default input change")
+        }
     }
 
     func handleAudioConfigurationChange() {

@@ -114,6 +114,7 @@ extension DictorSelfTest {
         try testSlowPhoneIsPickedUpLate()
         try testSilentEngineIsReplacedMidRecording()
         try testHeadphonesArriveMidRecording()
+        try testHeadphonesArriveAfterRecording()
         try testSlowEngineIsForgiven()
         try testDirectInputBuffers()
     }
@@ -330,6 +331,56 @@ extension DictorSelfTest {
         try rig.capture.startRecording()
         try expect(rig.routes.last, equals: "engine", "the next recording opens the new default as usual")
         rig.capture.stopEngine()
+    }
+
+    /// Наушники надели сразу после диктовки, пока вход ещё открыт.
+    private static func testHeadphonesArriveAfterRecording() throws {
+        func action(terminating: Bool = false, recording: Bool = false, busy: Bool = false,
+                    open: Bool = true, chosen: Bool = false) -> DefaultInputChangeAction {
+            defaultInputChangeAction(isTerminating: terminating, isRecording: recording, isBusy: busy,
+                                     isInputOpen: open, hasChosenMicrophone: chosen)
+        }
+        try expect(action(recording: true, chosen: true), equals: .noteForKeeper, "a recording is left to the keeper")
+        try expect(action(open: false), equals: .ignore, "nothing is open: the next press opens the new input anyway")
+        try expect(action(terminating: true), equals: .ignore, "quitting closes the input itself")
+
+        try MainActor.assumeIsolated {
+            for (chosen, busy) in [("", false), ("", true), ("built-in", false), ("built-in", true)] {
+                let rig = ProbeRig(preferred: chosen.isEmpty ? nil : ProbeRig.builtIn,
+                                   systemDefault: ProbeRig.builtIn, behaviours: [:])
+                let app = DictorApp()
+                let defaults = app.settings.defaults
+                let domain = UserDefaults.argumentDomain
+                let saved = defaults.volatileDomain(forName: domain)
+                defaults.removeVolatileDomain(forName: domain)
+                defaults.setVolatileDomain(saved.merging([Settings.keyInputDevice: chosen]) { $1 }, forName: domain)
+                defer {
+                    defaults.removeVolatileDomain(forName: domain)
+                    defaults.setVolatileDomain(saved, forName: domain)
+                }
+                app.audio = rig.capture
+                app.isCoreRuntimeReady = true
+                app.isReady = true
+                try rig.capture.startRecording(inputDevicePreference: chosen)
+                _ = rig.capture.endRecording()
+
+                app.isBusy = busy
+                rig.systemDefault = ProbeRig.headset
+                app.handleDefaultInputChange()
+                if busy {
+                    try expect(rig.inputs[0].closeCount, equals: 0, "nothing blocks the main thread before insertion")
+                    app.isBusy = false
+                    app.runDeferredAudioRouteRefreshIfNeeded()
+                }
+                try expect(rig.inputs[0].closeCount, equals: chosen.isEmpty ? 1 : 0,
+                           "the old input is closed, a microphone chosen by hand stays open (busy: \(busy))")
+                try expect(app.isReady, equals: true, "the hotkey keeps working")
+                try rig.capture.startRecording(inputDevicePreference: chosen)
+                try expect(rig.inputs.count, equals: chosen.isEmpty ? 2 : 1,
+                           "the next press records from the new default input")
+                rig.capture.stopEngine()
+            }
+        }
     }
 
     /// Движок ответил позже предела, но ответил: он просто долго просыпался.
