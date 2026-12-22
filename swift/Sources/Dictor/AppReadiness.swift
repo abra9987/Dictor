@@ -251,7 +251,10 @@ extension DictorApp {
         log("permission readiness monitor stopped")
     }
 
-    @objc private func permissionReadinessTimerFired(_ timer: Timer) {
+    @objc func permissionReadinessTimerFired(_ timer: Timer) {
+        // Капсула ещё говорит, что текст в буфере обмена, а проверка её
+        // спрятала бы. Вспышка держится до 4 с, проверит следующий тик.
+        guard errorFlashWorkItem == nil else { return }
         guard isCoreRuntimeReady else {
             let missing = missingPermissions()
             guard !missing.isEmpty else {
