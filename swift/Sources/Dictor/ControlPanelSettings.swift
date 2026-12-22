@@ -329,11 +329,12 @@ extension DictorControlPanelApp {
         // Если записали ровно то, что уже стояло, менять нечего —
         // но молчать об этом нельзя.
         let unchanged = draft == ControlPanelSettingsDraft(settings: settings)
+        let name = localizedHotkeyName(selected, language: language)
         hotkeyNotice = unchanged
-            ? t("Это сочетание уже стояло — \(selected.name). Ничего не изменилось.",
-                "That combination was already set — \(selected.name). Nothing changed.")
-            : t("Новое сочетание: \(selected.name).",
-                "New combination: \(selected.name).")
+            ? t("Это сочетание уже стояло — «\(name)». Ничего не изменилось.",
+                "That combination was already set — “\(name)”. Nothing changed.")
+            : t("Новое сочетание: «\(name)».",
+                "New combination: “\(name)”.")
         refreshSettingsWindow()
         // Записанное сочетание применяется сразу: агент подхватывает
         // хоткей только при старте, поэтому служба перезапускается сама.

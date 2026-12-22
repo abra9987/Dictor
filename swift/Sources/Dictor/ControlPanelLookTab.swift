@@ -135,9 +135,9 @@ extension DictorControlPanelApp {
         let liveRow = SDRowView(
             title: t("Живой текст", "Live text"),
             subtitle: t("Пока говорите, черновик растёт в капсуле. Вставляется, как и раньше, "
-                        + "чистовик — после того как отпустите клавишу",
+                        + "чистовик — когда закончите запись",
                         "A draft grows in the capsule while you speak. The final text is "
-                        + "still what gets pasted, once you let go of the key"),
+                        + "still what gets pasted, once you finish recording"),
             control: liveToggle,
             style: .card
         )

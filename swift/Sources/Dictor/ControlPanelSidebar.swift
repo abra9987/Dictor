@@ -367,7 +367,7 @@ extension DictorControlPanelApp {
     /// перестанет работать до следующего запуска, и потому что рядом есть
     /// «Закрыть окно» — ровно для случая «уберите с глаз, но не выключайте».
     @objc func quitEverythingClicked(_ sender: Any?) {
-        let alert = makeQuitConfirmationAlert(hotkeyName: settings.configuredHotkey.name,
+        let alert = makeQuitConfirmationAlert(hotkeyName: localizedHotkeyName(settings.configuredHotkey, language: language),
                                               language: language)
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         log("control panel: quitting the app and the dictation service")
@@ -425,7 +425,7 @@ func makeQuitConfirmationAlert(hotkeyName: String, language: InterfaceLanguage) 
     alert.alertStyle = .warning
     alert.messageText = t("Выйти из Dictor?", "Quit Dictor?")
     alert.informativeText = t(
-        "Диктовка по \(hotkeyName) перестанет работать, пока вы не откроете Dictor "
+        "Диктовка по «\(hotkeyName)» перестанет работать, пока вы не откроете Dictor "
         + "снова. Чтобы убрать окно и оставить диктовку, закройте его (⌘W).",
         "Dictation on \(hotkeyName) will stop until you open Dictor again. To hide "
         + "the window and keep dictation running, close it (⌘W).")

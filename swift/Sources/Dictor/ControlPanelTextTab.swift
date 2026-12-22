@@ -114,9 +114,10 @@ extension DictorControlPanelApp {
     }
 
     func hotkeyControl(shortcut: HotkeyChoice, kind: ControlPanelShortcutKind) -> NSView {
+        let name = localizedHotkeyName(shortcut, language: language)
         let caps = SDKeycapButton(
             keys: keycapLabels(for: shortcut, language: language),
-            accessibilityLabel: t("Изменить сочетание: \(shortcut.name)", "Change the shortcut: \(shortcut.name)"),
+            accessibilityLabel: t("Изменить сочетание: \(name)", "Change the shortcut: \(name)"),
             toolTip: t("Нажмите, чтобы изменить", "Click to change"),
             target: self, action: #selector(recordDictationShortcutClicked(_:)))
         caps.button.tag = kind.rawValue

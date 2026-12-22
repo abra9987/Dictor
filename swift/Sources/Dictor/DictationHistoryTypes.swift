@@ -115,7 +115,13 @@ func historyTextMatches(_ text: String, query: String) -> Bool {
         return text.lowercased().contains(query.lowercased())
     }
     return (text as NSString)
-        .range(of: query, options: [.caseInsensitive, .literal]).location != NSNotFound
+        .range(of: query, options: historyMatchOptions(text, query: query)).location != NSNotFound
+}
+
+/// Чем ищут буквы и список, и подсветка в нём: иначе в найденной записи
+/// закрашивалась бы не та буква («Е» вместо «ё»).
+func historyMatchOptions(_ text: String, query: String) -> NSString.CompareOptions {
+    hasCombiningMarks(query) || hasCombiningMarks(text) ? [.caseInsensitive] : [.caseInsensitive, .literal]
 }
 
 /// Есть ли знаки, которые дорисовываются к предыдущей букве (U+0300…U+036F):

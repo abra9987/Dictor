@@ -27,6 +27,10 @@ extension DictorSelfTest {
 
             // Системный поиск без .literal находил «ё» в «СЕРВЕР».
             try expect(found(composed), equals: [3, 4], "«ё» is not a capital «Е»")
+            let mixed = "СЕРВЕР и ёлка"
+            try expect((mixed as NSString).range(of: composed,
+                                                 options: historyMatchOptions(mixed, query: composed)).location,
+                       equals: 9, "the highlight marks the letter the search found")
 
             // Прежнее правило — образец: новое обязано находить то же самое.
             for query in ["сер", "е", short, composed, "и", "л", " п", "нет такого"] {

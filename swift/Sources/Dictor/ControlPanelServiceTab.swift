@@ -321,8 +321,8 @@ extension DictorControlPanelApp {
             caption: recognition == nil
                 ? t("распознайте что-нибудь, и здесь появится цифра",
                     "dictate something and a number shows up here")
-                : t("от отпускания клавиши до текста, медиана",
-                    "from key release to text, median")
+                : t("распознавание, медиана",
+                    "recognition time, median")
         )
         let memoryTile = SDMetricTile(
             value: sample.map { memoryFootprintLabel($0.physicalFootprintBytes, language: language) } ?? "—",

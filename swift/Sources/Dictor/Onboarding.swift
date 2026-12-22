@@ -305,6 +305,13 @@ extension DictorSelfTest {
                         try expect(asksToPress, equals: mode == .toggle,
                                    "\(step) in \(mode) mode, \(language): the press must be explained")
                     }
+                    // Разрешения объясняются одинаково в обоих режимах.
+                    let page = OnboardingPageView(language: language, actions: nil)
+                    page.apply(step: .permissions, snapshot: previewSnapshot(
+                        for: .permissions, language: language, triggerMode: mode))
+                    let shown = texts(in: page).joined(separator: " ").lowercased()
+                    try expect(["зажат", "отпуст", "held", "release"].contains(where: shown.contains),
+                               equals: false, "permissions must not describe holding the key")
                 }
             }
         }

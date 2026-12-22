@@ -123,7 +123,8 @@ extension DictorApp {
     }
 
     private func confirmStopDictation() -> Bool {
-        let alert = makeQuitConfirmationAlert(hotkeyName: hotkey.hotkey.name,
+        let alert = makeQuitConfirmationAlert(hotkeyName: localizedHotkeyName(hotkey.hotkey,
+                                                                              language: settings.interfaceLanguage),
                                               language: settings.interfaceLanguage)
         return alert.runModal() == .alertSecondButtonReturn
     }

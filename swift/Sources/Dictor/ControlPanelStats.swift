@@ -144,8 +144,8 @@ extension DictorControlPanelApp {
             caption: t("Слов за период", "Words this period"),
             value: formattedUsageInteger(summary.words, language: language),
             delta: summary.deltaPercent.map {
-                SDStatCardView.Delta(text: $0 >= 0 ? "+\($0)%" : "\($0)%",
-                                     isPositive: $0 >= 0)
+                SDStatCardView.Delta(text: $0 > 0 ? "+\($0)%" : "\($0)%",
+                                     isPositive: $0 > 0)
             },
             footnote: summary.previousWords > 0
                 ? t("было \(formattedUsageInteger(summary.previousWords, language: language))",

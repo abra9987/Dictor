@@ -389,10 +389,11 @@ final class SDHistoryResultRow: SDPressControl {
             ])
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return attributed }
+        let options = historyMatchOptions(text, query: trimmed)
         var searchRange = NSRange(location: 0, length: (text as NSString).length)
         while searchRange.length > 0 {
             let found = (text as NSString).range(of: trimmed,
-                                                 options: [.caseInsensitive],
+                                                 options: options,
                                                  range: searchRange)
             guard found.location != NSNotFound else { break }
             attributed.addAttribute(.backgroundColor,

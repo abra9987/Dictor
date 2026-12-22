@@ -62,8 +62,11 @@ extension DictorControlPanelApp {
         let devices = availableAudioInputDevices()
         let saved = settings.inputDevice.trimmingCharacters(in: .whitespacesAndNewlines)
         for device in devices {
-            microphonePopup.addItem(withTitle: device.name)
-            microphonePopup.lastItem?.representedObject = device.uid
+            // Напрямую в меню: addItem(withTitle:) выбрасывает строку с тем же
+            // названием, и из двух одинаковых микрофонов оставался один.
+            let item = NSMenuItem(title: device.name, action: nil, keyEquivalent: "")
+            item.representedObject = device.uid
+            microphonePopup.menu?.addItem(item)
         }
         if let index = microphonePopup.itemArray.firstIndex(where: {
             ($0.representedObject as? String) == saved

@@ -141,8 +141,8 @@ extension DictorControlPanelApp {
             caption: t("Слов сегодня", "Words today"),
             value: formattedUsageInteger(summary.words, language: language),
             delta: summary.deltaPercent.map {
-                SDStatCardView.Delta(text: $0 >= 0 ? "+\($0)%" : "\($0)%",
-                                     isPositive: $0 >= 0)
+                SDStatCardView.Delta(text: $0 > 0 ? "+\($0)%" : "\($0)%",
+                                     isPositive: $0 > 0)
             },
             accessory: sparkline)
 

@@ -22,7 +22,7 @@ func onboardingPermissionCopy(_ permission: Permission,
     case .microphone:
         return OnboardingPermissionCopy(
             name: t("Микрофон", "Microphone"),
-            why: t("Слышать вас, пока клавиша зажата", "To hear you while the key is held"),
+            why: t("Слышать вас, пока идёт запись", "To hear you while recording"),
             symbol: "mic.fill")
     case .inputMonitoring:
         return OnboardingPermissionCopy(
