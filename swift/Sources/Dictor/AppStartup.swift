@@ -141,7 +141,7 @@ extension DictorApp {
                         processed.text,
                         transcriptionDurationSeconds: timing.totalSeconds,
                         asrTiming: timing,
-                        at: spokenAt
+                        recoveredFrom: spokenAt
                     )
                     recordDictationUsage(text: processed.text,
                                          audioSeconds: duration,

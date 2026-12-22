@@ -196,6 +196,20 @@ extension Settings {
         return entries
     }
 
+    /// Диктовка, спасённая после сбоя, встаёт на место по времени: архив идёт
+    /// от новых к старым, и утренняя запись над вечерней сбивала бы «Недавнее»
+    /// и «только что». Обычной записи дату не сверяем — часы могли перевести
+    /// назад, а она всё равно последняя.
+    func insertRecoveredTranscriptEntry(_ entry: TranscriptHistoryEntry) -> [TranscriptHistoryEntry]? {
+        let spokenAt = entry.createdAt ?? Date()
+        var entries = recentTranscriptEntries
+        let index = entries.firstIndex { ($0.createdAt ?? .distantPast) <= spokenAt } ?? entries.endIndex
+        guard index > 0 else { return prependTranscriptEntry(entry) }
+        entries.insert(entry, at: index)
+        recentTranscriptEntries = entries
+        return storedHistoryIsUnreadable() ? nil : recentTranscriptEntries
+    }
+
     var dailyDictationUsage: [DailyDictationUsage] {
         get {
             guard let data = defaults.data(forKey: Self.keyDailyDictationUsage),

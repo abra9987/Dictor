@@ -61,20 +61,22 @@ extension DictorApp {
                               transcriptionDurationSeconds: Double?,
                               asrTiming: ASRTimingBreakdown? = nil,
                               rebuildMenuAfterPersisting: Bool = true,
-                              at date: Date = Date()) -> Bool {
+                              recoveredFrom spokenAt: Date? = nil) -> Bool {
         guard settings.recentTranscriptLimit != .off else { return false }
         let entry = TranscriptHistoryEntry(
             text: text,
             transcriptionDurationSeconds: transcriptionDurationSeconds,
             asrTiming: asrTiming,
-            createdAt: date
+            createdAt: spokenAt ?? Date()
         )
         // Архив перечитывается с диска прямо перед записью: пока шла запись и
         // распознавание, секундный наблюдатель настроек стоит (guard
         // !isRecording, !isBusy), и копия агента могла устареть — окно могло
         // успеть стереть историю или удалить запись.
         settings.refreshFromDisk()
-        guard let archive = settings.prependTranscriptEntry(entry) else { return false }
+        guard let archive = spokenAt == nil
+            ? settings.prependTranscriptEntry(entry)
+            : settings.insertRecoveredTranscriptEntry(entry) else { return false }
         // И отпечаток байтов — иначе наблюдатель настроек примет собственную
         // запись за внешнюю и перечитает архив впустую.
         history = archive

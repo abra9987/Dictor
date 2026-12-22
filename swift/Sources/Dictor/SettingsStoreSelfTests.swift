@@ -131,6 +131,23 @@ extension DictorSelfTest {
                        "«saved» means it is really there")
             try expect(settings.historyKeepsNothing(), equals: false, "and messages may point at History")
 
+            // Спасённая после сбоя — на место по времени, обычная — всегда
+            // первой, даже если часы перевели назад.
+            let now = Date()
+            func aged(_ text: String, hours: Double) -> TranscriptHistoryEntry {
+                TranscriptHistoryEntry(text: text, transcriptionDurationSeconds: nil,
+                                       createdAt: now.addingTimeInterval(-hours * 3600))
+            }
+            settings.recentTranscriptEntries = [aged("18:00", hours: -5), aged("17:00", hours: 1)]
+            app.addToHistory("10:00", transcriptionDurationSeconds: nil, rebuildMenuAfterPersisting: false,
+                             recoveredFrom: now.addingTimeInterval(-8 * 3600))
+            app.addToHistory("новая", transcriptionDurationSeconds: nil, rebuildMenuAfterPersisting: false)
+            app.addToHistory("17:30", transcriptionDurationSeconds: nil, rebuildMenuAfterPersisting: false,
+                             recoveredFrom: now.addingTimeInterval(-1800))
+            try expect(settings.recentTranscriptEntries.map(\.text),
+                       equals: ["новая", "18:00", "17:30", "17:00", "10:00"],
+                       "history stays newest first")
+
             let broken = Data("[{\"text\":\"старая\"".utf8)
             for limit in [DEFAULT_RECENT_TRANSCRIPT_LIMIT, .off] {
                 settings.recentTranscriptLimit = limit
