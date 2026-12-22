@@ -488,6 +488,12 @@ extension DictorApp {
             rebuildMenu()
             log("recording ended without audio (\(reason))")
             completion?(.noAudio)
+            // То же окончание, что и у распознанной записи ниже. Без него
+            // отмена до первого звука оставляла микрофон открытым, а
+            // отложенную смену устройства — несделанной до следующей диктовки.
+            if !(runDeferredRefresh && runDeferredAudioRouteRefreshIfNeeded()) {
+                scheduleAudioIdleStop(reason: reason)
+            }
             return
         }
 
