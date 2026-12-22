@@ -142,7 +142,13 @@ versions back stops being a fallback.
 - `AVAudioEngine` stops when headphones are connected or removed, even if its own
   microphone stays, and does not always report it. `AudioRouteLog` watches the
   default input instead; audio lost right after a change is reopened after 0.2 s,
-  not 2 s. Never restart on the signal alone: a direct input survives the change.
+  not 2 s. During a recording, never restart on the signal alone: a direct input
+  survives the change.
+- Outside a recording, with "System default", the same signal closes the input
+  that is still open or opened too late for the last recording (after insertion if
+  a dictation is being processed), and the next press opens the new one. A headphone
+  change never opens an input and never disables the hotkey: that probe used to
+  swallow presses for up to 13 s.
 - The iPhone microphone is used only when chosen by hand or when the Mac has no
   other: macOS can make it the default input on its own.
 - `AVAudioConverter`'s input block must return `.noDataNow`, never
