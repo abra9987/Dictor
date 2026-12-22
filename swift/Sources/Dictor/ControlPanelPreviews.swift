@@ -286,7 +286,17 @@ func exportHistoryPanelPreviews(to directory: URL,
     window.colorSpace = .sRGB
     var exported = 0
     // Каждый раздел окна (макет 6a/6b) в обеих темах.
-    for section in MainWindowSection.allCases {
+    // И пустое «Сегодня» до первой диктовки: чему оно учит, зависит от режима
+    // клавиши.
+    let savedTriggerMode = settings.triggerMode
+    defer { settings.triggerMode = savedTriggerMode }
+    let shots: [(section: MainWindowSection, emptyMode: TriggerMode?)] =
+        [(.today, .toggle), (.today, .hold)] + MainWindowSection.allCases.map { ($0, nil) }
+    let sampleEntries = settings.recentTranscriptEntries
+    for (section, emptyMode) in shots {
+        settings.recentTranscriptEntries = emptyMode == nil ? sampleEntries : []
+        settings.dailyDictationUsage = emptyMode == nil ? usage : []
+        settings.triggerMode = emptyMode ?? savedTriggerMode
         for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                          ("dark", NSAppearance.Name.darkAqua)] {
             window.appearance = NSAppearance(named: appearanceName)
@@ -294,7 +304,7 @@ func exportHistoryPanelPreviews(to directory: URL,
             // «Статистику» снимаем ещё и в годовом периоде — там живёт
             // блок по кварталам с итогом (макет 7c).
             panel.statsPeriod = section == .stats ? .month : .month
-            let name = "\(section.rawValue)-\(suffix)"
+            let name = section.rawValue + (emptyMode.map { "-empty-\($0.rawValue)" } ?? "") + "-\(suffix)"
             let view = panel.makeMainWindowView()
             view.frame = NSRect(origin: .zero, size: size)
             window.contentView = view
