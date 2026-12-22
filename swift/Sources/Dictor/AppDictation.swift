@@ -285,6 +285,13 @@ extension DictorApp {
                         var historyPersistenceSeconds = 0.0
                         var journalCleanupSeconds = 0.0
                         @MainActor func persistDictation() {
+                            // Первой строкой: запись архива держит главный
+                            // поток, и нажатие, пришедшее в эти миллисекунды,
+                            // пропадало молча. С открытыми воротами оно ждёт
+                            // очереди и начинает запись. Верно, пока после
+                            // этой функции нет ни одного await: иначе новая
+                            // диктовка вклинится в конец прошлой.
+                            isBusy = false
                             let historyStartedAt = ProcessInfo.processInfo.systemUptime
                             addToHistory(
                                 cleaned,
