@@ -11,6 +11,8 @@ extension DictorControlPanelApp {
             .init(title: "Русский", value: InterfaceLanguage.russian.rawValue),
             .init(title: "English", value: InterfaceLanguage.english.rawValue),
         ], selected: settings.interfaceLanguage.rawValue)
+        // Название строки меняется вместе с языком, а фокус ищут по нему.
+        interfacePills.identifier = NSUserInterfaceItemIdentifier("interface-language")
         interfacePills.onSelect = { [weak self] raw in
             guard let self, let chosen = InterfaceLanguage(rawValue: raw) else { return }
             self.settings.interfaceLanguage = chosen

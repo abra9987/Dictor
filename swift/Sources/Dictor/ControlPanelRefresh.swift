@@ -37,14 +37,18 @@ extension DictorControlPanelApp {
         // Вид пересобирается целиком, поэтому фокус и каретку поиска
         // приходится снимать до замены и возвращать после.
         let focusState = capturedSearchFocusState(in: window)
+        let focusKey = SDFocusKey(window.firstResponder)
         let historyScroll = capturedHistoryScroll()
         let settingsScroll = capturedSettingsScroll(in: window)
         // Главное окно по макету 6a: сайдбар + раздел, включая настройки.
         window.title = "Dictor"
         window.contentView = makeMainWindowView()
+        SDWindowKeyboard.adopt(window)
         restoreSearchFocus(focusState, in: window)
         restoreHistoryScroll(historyScroll, in: window)
         restoreSettingsScroll(settingsScroll, in: window)
+        // После прокрутки: список истории возвращает фокус видимой строке.
+        if !focusState.hadFocus, let view = window.contentView { focusKey?.restore(in: view) }
     }
 
     /// Пересборка после тумблера — когда ручка уже доехала. Вид меняется

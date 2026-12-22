@@ -88,6 +88,9 @@ final class LanguageEditorView: NSView {
     }
 
     private func rebuild() {
+        let inside = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+        let focusKey = inside ? SDFocusKey(window?.firstResponder) : nil
+        defer { focusKey?.restore(in: self) }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         stack.addArrangedSubview(radio(t("Выбрать языки", "Choose languages"),
                                        on: !selection.isAuto, action: #selector(chooseManual)))

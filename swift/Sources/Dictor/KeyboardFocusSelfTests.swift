@@ -1,0 +1,175 @@
+import AppKit
+
+#if DEBUG
+extension DictorSelfTest {
+    /// Пересборка окна — после тумблера, вкладки, новой диктовки — не должна
+    /// отбирать клавиатуру: фокус остаётся на том же контроле, Tab идёт дальше.
+    static func testFocusSurvivesRebuild() throws {
+        try MainActor.assumeIsolated {
+            _ = NSApplication.shared
+            SDKeyboardAccess.testOverride = true
+            let savedFolds = DictorControlPanelApp.openFolds
+            let savedEditor = DictorControlPanelApp.languageEditor
+            let settings = Settings.shared
+            let savedLanguage = settings.interfaceLanguage
+            let (savedHistory, savedWords) = (settings.recentTranscriptEntries, settings.transcriptCorrections)
+            let panel = DictorControlPanelApp()
+            let window = keyboardTestWindow(size: MAIN_WINDOW_SIZE)
+            panel.window = window
+            let scrolling = SDWindowKeyboard.followFocus(in: window)
+            defer {
+                scrolling.invalidate()
+                SDKeyboardAccess.testOverride = nil
+                DictorControlPanelApp.openFolds = savedFolds
+                DictorControlPanelApp.languageEditor = savedEditor
+                (settings.recentTranscriptEntries, settings.transcriptCorrections) = (savedHistory, savedWords)
+                settings.interfaceLanguage = savedLanguage
+                window.orderOut(nil)
+                panel.window = nil
+            }
+            settings.recentTranscriptEntries = (0..<30).map {
+                TranscriptHistoryEntry(text: "Диктовка \($0)", createdAt: Date(timeIntervalSinceNow: Double($0) * -60))
+            }
+            settings.transcriptCorrections = (0..<30).map {
+                TranscriptCorrection(source: "проба \($0)", replacement: "Probe \($0)")
+            }
+
+            @MainActor func rebuild() { panel.refresh(force: true); window.layoutIfNeeded() }
+            @MainActor func name(_ responder: NSResponder?) -> String {
+                guard let view = responder as? NSView else { return "nothing" }
+                return "\(type(of: view)) \(view.accessibilityLabel() ?? "") \(view.accessibilityHelp() ?? "")"
+            }
+            /// Обойти страницу по Tab; каждый контрол пережил пересборку.
+            @MainActor func walk(_ page: String, atLeast count: Int) throws {
+                window.makeFirstResponder(nil)
+                rebuild()
+                try expect(window.firstResponder === window, equals: true,
+                           "\(page): a rebuild must not take a focus nobody asked for")
+                var visited: [String] = []
+                for _ in 0..<400 {
+                    window.sendEvent(try key(48, in: window))
+                    guard let focused = window.firstResponder as? NSView else {
+                        throw SelfTestFailure.failed("\(page): Tab leads nowhere after \(visited.last ?? "a rebuild")")
+                    }
+                    // Поле поиска держит свой редактор; о нём — прежняя проверка.
+                    if focused is NSText { continue }
+                    let before = name(focused)
+                    if focused is SDSidebarItemView, !visited.isEmpty { break }
+                    visited.append(before)
+                    let seen = focused.visibleRect.height
+                    try expect(seen >= min(focused.bounds.height, 40), equals: true,
+                               "\(page): Tab went out of sight to \(before), \(seen) pt of it are visible")
+                    let offset = panel.settingsScrollView(in: window)?.contentView.bounds.origin.y ?? 0
+                    rebuild()
+                    try expect(window.firstResponder === focused, equals: false, "\(page): the window was not rebuilt")
+                    try expect(name(window.firstResponder), equals: before,
+                               "\(page): a rebuild must return the focus")
+                    try expect(panel.settingsScrollView(in: window)?.contentView.bounds.origin.y ?? 0, equals: offset,
+                               "\(page): returning the focus to \(before) must not move the page")
+                }
+                try expect(visited.count >= count, equals: true, "\(page): Tab reached only \(visited)")
+            }
+
+            panel.mainSection = .today
+            try walk("today", atLeast: 5)
+            panel.mainSection = .history
+            try walk("history", atLeast: 5)
+            panel.mainSection = .stats
+            try walk("stats", atLeast: 3)
+            panel.mainSection = .dictionary
+            // Системные кнопки («✕» у слов) встают в обход только с настройкой
+            // системы, которую тест не трогает.
+            try walk("dictionary", atLeast: 1)
+            panel.mainSection = .settings
+            panel.settingsTab = "dictation"
+            DictorControlPanelApp.languageEditor = LanguageEditorState(selection: .russianEnglish)
+            try walk("settings dictation", atLeast: 8)
+            DictorControlPanelApp.languageEditor = nil
+            panel.settingsTab = "app"
+            for fold in SETTINGS_FOLDS.map(\.id) {
+                DictorControlPanelApp.openFolds = [fold]
+                try walk("settings app \(fold)", atLeast: 8)
+            }
+            panel.settingsTab = "service"
+            try walk("settings service", atLeast: 1)
+
+            // Прокрутил колесом прочь от контрола под фокусом — фоновая
+            // пересборка не дёргает страницу обратно к нему.
+            panel.settingsTab = "app"
+            DictorControlPanelApp.openFolds = ["look"]
+            window.makeFirstResponder(nil)
+            rebuild()
+            for _ in 0..<60 where (panel.settingsScrollView(in: window)?.contentView.bounds.origin.y ?? 0) <= 50 {
+                window.sendEvent(try key(48, in: window))
+            }
+            guard let scroll = panel.settingsScrollView(in: window),
+                  scroll.contentView.bounds.origin.y > 50, window.firstResponder is NSControl else {
+                throw SelfTestFailure.failed("Tab does not go below the first screen of settings")
+            }
+            scroll.contentView.scroll(to: .zero)
+            rebuild()
+            try expect(window.firstResponder is NSControl, equals: true, "the focus out of sight must survive too")
+            try expect(panel.settingsScrollView(in: window)?.contentView.bounds.origin.y ?? -1, equals: 0,
+                       "returning the focus must not scroll the page back to it")
+
+            // Смена языка переименовывает все строки — и ту, где её выбрали.
+            settings.interfaceLanguage = .russian
+            DictorControlPanelApp.openFolds = ["app"]
+            window.makeFirstResponder(nil)
+            rebuild()
+            let english = InterfaceLanguage.english.rawValue
+            guard let group = keyboardTestViews(SDPills.self, in: window.contentView ?? NSView())
+                .first(where: { $0.buttons.contains { $0.identifier?.rawValue == english } }),
+                  let pill = group.buttons.first(where: { $0.identifier?.rawValue == english }) else {
+                throw SelfTestFailure.failed("the settings have no interface language")
+            }
+            window.makeFirstResponder(pill)
+            settings.interfaceLanguage = .english
+            rebuild()
+            let returned = window.firstResponder as? SDChoiceButton
+            try expect(returned !== pill && returned?.identifier?.rawValue == english, equals: true,
+                       "changing the interface language must keep the focus on the chosen language")
+
+            // Разделы стрелками: каждый шаг пересобирает окно.
+            panel.mainSection = .today
+            window.makeFirstResponder(nil)
+            rebuild()
+            window.sendEvent(try key(48, in: window))
+            window.sendEvent(try key(125, in: window))
+            window.sendEvent(try key(125, in: window))
+            try expect(panel.mainSection, equals: .stats, "two ↓ must lead two sections down")
+            try expect((window.firstResponder as? SDSidebarItemView)?.section, equals: .stats,
+                       "the focus must stay in the sidebar")
+
+            // Контрола больше нет: фокус ничей, но Tab продолжает работать.
+            panel.mainSection = .history
+            rebuild()
+            for button in keyboardTestViews(SDSecondaryButton.self, in: window.contentView ?? NSView()).prefix(1) {
+                window.makeFirstResponder(button)
+            }
+            try expect(window.firstResponder is SDSecondaryButton, equals: true, "the history has no buttons")
+            panel.mainSection = .settings
+            rebuild()
+            try expect(window.firstResponder === window, equals: true,
+                       "the focus must not jump to a control of another page")
+            window.sendEvent(try key(48, in: window))
+            try expect(window.firstResponder is SDSidebarItemView, equals: true, "Tab must start over")
+
+            // Список языков пересобирается сам, без окна.
+            let editor = LanguageEditorView(selection: .russianEnglish,
+                                            state: LanguageEditorState(selection: .russianEnglish),
+                                            interfaceLanguage: .russian)
+            window.contentView = editor
+            window.layoutIfNeeded()
+            guard let box = keyboardTestViews(NSButton.self, in: editor).first(where: { $0.identifier != nil }) else {
+                throw SelfTestFailure.failed("the language editor has no checkboxes")
+            }
+            window.makeFirstResponder(box)
+            box.performClick(nil)
+            let now = window.firstResponder as? NSButton
+            try expect(now !== box && now?.identifier == box.identifier, equals: box.canBecomeKeyView,
+                       "a ticked language must keep the focus")
+        }
+    }
+}
+#endif

@@ -67,6 +67,7 @@ enum ControlPanelUpdateState: Equatable, Sendable {
 @MainActor
 final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow?
+    private var focusScrolling: NSKeyValueObservation?
     var refreshTimer: Timer?
     var serviceOperation: ControlPanelServiceOperation?
     var updateTask: Task<Void, Never>?
@@ -195,6 +196,7 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         onboardingFlow = flow
         onboardingPage = OnboardingPageView(language: language, actions: self)
         window?.contentView = makeMainWindowView()
+        if let window { SDWindowKeyboard.adopt(window) }
         applyOnboarding()
     }
 
@@ -384,6 +386,7 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         window.isReleasedWhenClosed = false
         window.delegate = self
         self.window = window
+        focusScrolling = SDWindowKeyboard.followFocus(in: window)
         refresh(force: true)
         window.center()
         window.makeKeyAndOrderFront(nil)

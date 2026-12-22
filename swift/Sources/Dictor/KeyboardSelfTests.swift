@@ -7,6 +7,7 @@ extension DictorSelfTest {
         try testFocusRingShape()
         try testWindowIsNamedForVoiceOver()
         try testHistoryListWithoutMouse()
+        try testFocusSurvivesRebuild()
     }
 
     /// Свои контролы без мыши: пробел, Return, стрелки и нажатие VoiceOver
@@ -234,6 +235,20 @@ extension DictorSelfTest {
                     try check(panel.makeSettingsContentView(), "settings \(tab.id) \(fold)")
                 }
             }
+
+            for step in OnboardingStep.allCases {
+                let page = OnboardingPageView(language: .russian, actions: nil)
+                page.apply(step: step, snapshot: previewSnapshot(for: step, language: .russian, triggerMode: .toggle))
+                try check(page, "onboarding \(step)")
+            }
+            let quick = DictorQuickPanel(state: QuickPanelState(
+                enabled: true, language: .russian, microphoneName: "", devices: [],
+                recent: [TranscriptHistoryEntry(text: "первая диктовка", createdAt: Date())],
+                historyKeepingEnabled: true, interfaceLanguage: .russian,
+                availableUpdateVersion: "9.9.9", installedVersion: "0",
+                serviceStatus: .ready(latencyMilliseconds: nil)))
+            quick.isReleasedWhenClosed = false
+            try check(quick.contentView ?? NSView(), "the menu-bar panel")
 
             // Разделы: Tab заходит на открытый, стрелка открывает соседний.
             final class Receiver: NSObject {
