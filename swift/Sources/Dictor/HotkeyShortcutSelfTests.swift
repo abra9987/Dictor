@@ -459,6 +459,36 @@ extension DictorSelfTest {
         )
     }
 
+    /// Запись начала не клавиша, а капсула (или смена настроек сбросила
+    /// переключатель посреди записи): нажатие обязано её закончить.
+    static func testTogglePressStopsRecordingStartedElsewhere() throws {
+        let f5 = hotkeyChoice(forKeycode: 96)
+        func press(_ state: inout HotkeyTransitionState, isRecording: Bool) -> HotkeyTransitionResult {
+            let result = state.transition(for: event(.keyDown, keycode: f5.keycode), hotkey: f5,
+                                          triggerMode: .toggle, isRecording: isRecording,
+                                          canStartRecording: !isRecording)
+            _ = state.transition(for: event(.keyUp, keycode: f5.keycode), hotkey: f5,
+                                 triggerMode: .toggle, isRecording: isRecording,
+                                 canStartRecording: !isRecording)
+            return result
+        }
+        let start = HotkeyTransitionResult(suppress: true, actions: [.press])
+        let stop = HotkeyTransitionResult(suppress: true, actions: [.release])
+
+        var capsuleStarted = HotkeyTransitionState()
+        try expect(press(&capsuleStarted, isRecording: true), equals: stop,
+                   "a recording started from the capsule must stop on the first press")
+        try expect(press(&capsuleStarted, isRecording: false), equals: start,
+                   "the press after that stop must start a new recording")
+
+        var settingsChanged = HotkeyTransitionState()
+        try expect(press(&settingsChanged, isRecording: false), equals: start,
+                   "the hotkey starts the recording")
+        settingsChanged.resetAll()
+        try expect(press(&settingsChanged, isRecording: true), equals: stop,
+                   "changing the hotkey settings must not strand a running recording")
+    }
+
     static func testEscapePassesThroughWhenNotRecording() throws {
         var state = HotkeyTransitionState()
         let f5 = hotkeyChoice(forKeycode: 96)

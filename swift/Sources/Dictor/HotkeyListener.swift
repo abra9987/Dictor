@@ -190,7 +190,11 @@ struct HotkeyTransitionState {
             guard edge == .press else {
                 return HotkeyTransitionResult(suppress: claims, actions: [])
             }
-            if toggleActive {
+            // Идёт запись — значит, это «стоп», даже если начал её не хоткей:
+            // её могла начать постоянная капсула, а смена настроек посреди
+            // записи — сбросить переключатель. Иначе нажатие отклонялось
+            // молча и вставить сказанное было нечем.
+            if toggleActive || isRecording {
                 toggleActive = false
                 return HotkeyTransitionResult(suppress: claims, actions: [.release])
             }

@@ -17,6 +17,7 @@ extension DictorSelfTest {
         try testEnterShortcutModeSelection()
         try testTogglePressFlipsOnceAndReleaseIsNoOp()
         try testToggleGatedPressDoesNotFlipToggleState()
+        try testTogglePressStopsRecordingStartedElsewhere()
         try testEscapePassesThroughWhenNotRecording()
         try testEscapeSuppressesCancelRepeatAndKeyUpWhileRecording()
         try testKeycapLabels()
