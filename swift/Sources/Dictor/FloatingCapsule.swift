@@ -189,6 +189,12 @@ enum FloatingCapsuleMetrics {
         // Полпункта — на округление: посреди экрана ряд обычный.
         return (frame, rest.midX > frame.midX + 0.5)
     }
+
+    /// Раскрыта капсула или в покое, если судить по курсору, а не по памяти.
+    /// `hoverFrame` — окно, каким оно станет с открытыми действиями.
+    static func settledState(cursor: NSPoint, hoverFrame: NSRect) -> FloatingCapsuleState {
+        hoverFrame.insetBy(dx: shadowInset, dy: shadowInset).contains(cursor) ? .hover : .idle
+    }
 }
 
 /// Рисованная капсула. Всё внутри — свои прямоугольники, потому что от

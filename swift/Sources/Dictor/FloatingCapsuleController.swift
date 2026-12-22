@@ -9,7 +9,6 @@ final class FloatingCapsuleController {
     private var panel: NSPanel?
     private var view: FloatingCapsuleView?
     private(set) var state: FloatingCapsuleState = .idle
-    private var isHovered = false
     /// Центр капсулы в покое. Все состояния растут из него, а не из рамки
     /// окна: та посреди анимации ещё старая, а у края сдвинута внутрь экрана,
     /// и после каждого наведения капсула отъезжала бы от своего места.
@@ -56,7 +55,6 @@ final class FloatingCapsuleController {
         panel = nil
         view = nil
         state = .idle
-        isHovered = false
         restCenter = nil
     }
 
@@ -82,9 +80,7 @@ final class FloatingCapsuleController {
         panel.becomesKeyOnlyIfNeeded = true
 
         view.onHoverChange = { [weak self] hovered in
-            guard let self else { return }
-            self.isHovered = hovered
-            guard self.state != .recording else { return }
+            guard let self, self.state != .recording else { return }
             self.applyState(hovered ? .hover : .idle, animated: true)
         }
         // Капсулу могли схватить, пока она ещё раскрывается: недоигранная
@@ -118,9 +114,19 @@ final class FloatingCapsuleController {
     func setRecording(_ recording: Bool) {
         if recording {
             applyState(.recording, animated: true)
-        } else {
-            applyState(isHovered ? .hover : .idle, animated: true)
+        } else if state == .recording {
+            settle()
         }
+    }
+
+    /// Раскрыться или вернуться к покою — по тому, где курсор сейчас. Капсула
+    /// записи шире раскрытой, а отпущенная у края сдвигается: курсор мог
+    /// остаться снаружи. Система об этом не сообщит — окно ушло из-под
+    /// мыши, а не мышь из окна, — и капсула так и стояла бы раскрытой.
+    private func settle() {
+        guard let hover = placement(for: .hover) else { return }
+        applyState(FloatingCapsuleMetrics.settledState(cursor: NSEvent.mouseLocation,
+                                                       hoverFrame: hover.frame), animated: true)
     }
 
     func update(level: Float, phase: CGFloat, elapsedSeconds: Int) {
@@ -142,11 +148,7 @@ final class FloatingCapsuleController {
         guard let panel, let view else { return }
         state = newState
         view.state = newState
-        let center = restCenter ?? NSPoint(x: panel.frame.midX, y: panel.frame.midY)
-        if let screen = screen(at: center) {
-            let (frame, mirrored) = FloatingCapsuleMetrics.placement(
-                growingFrom: center, restSize: view.windowSize(for: .idle),
-                size: view.windowSize(for: newState), visibleFrame: screen.visibleFrame)
+        if let (frame, mirrored) = placement(for: newState) {
             view.actionsMirrored = mirrored
             // Всегда через animator: обычный setFrame посреди анимации
             // отменяется её концом, а нулевая длительность — нет.
@@ -161,6 +163,17 @@ final class FloatingCapsuleController {
     }
 
     // MARK: - Место на экране
+
+    /// Где окну стоять в этом состоянии.
+    private func placement(for state: FloatingCapsuleState) -> (frame: NSRect, mirrored: Bool)? {
+        guard let panel, let view else { return nil }
+        let center = restCenter ?? NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        guard let screen = screen(at: center) else { return nil }
+        return FloatingCapsuleMetrics.placement(growingFrom: center,
+                                                restSize: view.windowSize(for: .idle),
+                                                size: view.windowSize(for: state),
+                                                visibleFrame: screen.visibleFrame)
+    }
 
     private func screenKey(for screen: NSScreen) -> String {
         let number = screen.deviceDescription[
@@ -225,7 +238,7 @@ final class FloatingCapsuleController {
                                                           restSize: view.windowSize(for: .idle),
                                                           visibleFrame: screen.visibleFrame)
         rest(at: origin)
-        applyState(state, animated: true)
+        if state == .recording { applyState(.recording, animated: true) } else { settle() }
         let key = screenKey(for: screen)
         var positions = settings.floatingCapsulePositions
         positions[key] = origin

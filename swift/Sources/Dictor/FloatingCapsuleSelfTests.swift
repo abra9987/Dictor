@@ -357,6 +357,21 @@ extension DictorSelfTest {
                         }
                     }
 
+                    // Запись кончена, а курсор остался там, где была капсула
+                    // записи: у дальнего её конца действий уже не будет.
+                    let corner = m.defaultOrigin(restSize: rest, visibleFrame: visible)
+                    for origin in [corner, NSPoint(x: visible.midX, y: visible.midY)] {
+                        let recorded = capsule(grown(.recording, from: origin))
+                        let actions = grown(.hover, from: origin)
+                        let far = NSPoint(x: recorded.minX + 3, y: recorded.midY)
+                        try expect(recorded.contains(far), equals: true, "the cursor is on the recording capsule")
+                        try expect(m.settledState(cursor: far, hoverFrame: actions), equals: .idle,
+                                   "\(size.rawValue): actions must not stay open away from the cursor")
+                        let near = NSPoint(x: capsule(actions).minX + 3, y: recorded.midY)
+                        try expect(m.settledState(cursor: near, hoverFrame: actions), equals: .hover,
+                                   "\(size.rawValue): a cursor on the actions keeps them open")
+                    }
+
                     // Тащат раскрытую капсулу, а прилипнуть должна свёрнутая.
                     let hover = view.windowSize(for: .hover)
                     let dropped = NSRect(x: visible.maxX - hover.width + m.shadowInset, y: visible.midY,
