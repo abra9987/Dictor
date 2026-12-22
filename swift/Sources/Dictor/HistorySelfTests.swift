@@ -404,9 +404,9 @@ extension DictorSelfTest {
                 panel.historyShowsPinnedOnly = pinnedOnly
                 return texts(in: panel.makeMainWindowView()).joined(separator: " ")
             }
-            for (language, promise, off, noPinned) in [
-                (InterfaceLanguage.russian, "Здесь появятся", "История выключена", "Нет закреплённых"),
-                (.english, "will show up here", "History is off", "Nothing pinned"),
+            for (language, promise, yet, off, noPinned) in [
+                (InterfaceLanguage.russian, "Здесь появятся", "Пока пусто", "История выключена", "Нет закреплённых"),
+                (.english, "will show up here", "Nothing here yet", "History is off", "Nothing pinned"),
             ] {
                 settings.interfaceLanguage = language
                 settings.pinnedTranscripts = []
@@ -416,10 +416,12 @@ extension DictorSelfTest {
                     try expect(shown(section).contains(promise), equals: true,
                                "an empty \(section) of a new user keeps its hint, \(language)")
                 }
+                try expect(shown(.history).contains(yet), equals: true,
+                           "the empty list of a new user says «yet», \(language)")
                 settings.recentTranscriptLimit = .off
                 for section in [MainWindowSection.today, .history] {
                     let page = shown(section)
-                    try expect(page.contains(promise), equals: false,
+                    try expect(page.contains(promise) || page.contains(yet), equals: false,
                                "\(section) promises dictations although History is off, \(language)")
                     try expect(page.contains(off), equals: true,
                                "\(section) must say that History is off, \(language)")

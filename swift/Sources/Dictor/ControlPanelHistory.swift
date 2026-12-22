@@ -161,6 +161,9 @@ extension DictorControlPanelApp {
                     ? t("Ничего не нашлось", "No matches")
                     : historyShowsPinnedOnly
                     ? t("Нет закреплённых", "Nothing pinned")
+                    // «Пока» обещает записи, а выключенная «История» их не даст.
+                    : settings.recentTranscriptLimit == .off
+                    ? t("Пусто", "Empty")
                     : t("Пока пусто", "Nothing here yet"),
                 size: 12.5, color: SD.C.graphite)
             let wrapper = NSStackView(views: [empty])
