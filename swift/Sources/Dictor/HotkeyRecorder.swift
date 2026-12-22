@@ -145,6 +145,11 @@ final class HotkeyRecorderController: NSObject, NSWindowDelegate {
                               action: nil)
         super.init()
 
+        // Человек ушёл в другую программу — запись кончена: панель при этом
+        // прячется, а перехват клавиш и пауза хоткея остались бы без хозяина.
+        NotificationCenter.default.addObserver(self, selector: #selector(applicationDidResignActive(_:)),
+                                               name: NSApplication.didResignActiveNotification, object: nil)
+
         panel.title = "Dictor"
         panel.isReleasedWhenClosed = false
         panel.level = .floating
@@ -238,13 +243,14 @@ final class HotkeyRecorderController: NSObject, NSWindowDelegate {
                 case .keyUp: typeRawValue = CGEventType.keyUp.rawValue
                 default: typeRawValue = CGEventType.keyDown.rawValue
                 }
-                self?.consume(HotkeyEventSnapshot(
+                guard let self else { return event }
+                let swallowed = self.handle(HotkeyEventSnapshot(
                     typeRawValue: typeRawValue,
                     keycode: CGKeyCode(event.keyCode),
                     flagsRawValue: hotkeyFlags(from: event.modifierFlags).rawValue,
                     isAutoRepeat: event.isARepeat
-                ))
-                return nil
+                ), panelIsKey: self.panel.isKeyWindow)
+                return swallowed ? nil : event
             }
         }
 
@@ -312,10 +318,10 @@ final class HotkeyRecorderController: NSObject, NSWindowDelegate {
                     isAutoRepeat: type == .keyDown
                         && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
                 )
-                MainActor.assumeIsolated {
-                    recorder.consume(snapshot)
+                let swallowed = MainActor.assumeIsolated {
+                    recorder.handle(snapshot, panelIsKey: recorder.panel.isKeyWindow)
                 }
-                return nil
+                return swallowed ? nil : Unmanaged.passUnretained(event)
             },
             userInfo: opaqueSelf
         ) else {
@@ -334,9 +340,20 @@ final class HotkeyRecorderController: NSObject, NSWindowDelegate {
         return true
     }
 
+    @objc private func applicationDidResignActive(_ notification: Notification) {
+        cancel()
+    }
+
+    /// Забирать ли нажатие себе. Перехват видит клавиатуру всей системы, но
+    /// чужой набор — не его дело: он не съедается, не разбирается и не
+    /// попадает в журнал.
+    func handle(_ snapshot: HotkeyEventSnapshot, panelIsKey: Bool) -> Bool {
+        guard panelIsKey, !isFinished else { return false }
+        consume(snapshot)
+        return true
+    }
+
     private func consume(_ snapshot: HotkeyEventSnapshot) {
-        guard !isFinished else { return }
-        log("Hotkey recorder: event type=\(snapshot.typeRawValue) keycode=\(snapshot.keycode) flags=0x\(String(snapshot.flagsRawValue, radix: 16))")
         switch captureState.consume(snapshot) {
         case .candidate(let choice):
             selected = choice

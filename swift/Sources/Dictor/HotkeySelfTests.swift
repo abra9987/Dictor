@@ -6,6 +6,7 @@ extension DictorSelfTest {
         try testHotkeyPreferenceNormalization()
         try testHotkeyPreferenceUpdateResults()
         try testHotkeyRecorderCaptureFlow()
+        try testHotkeyRecorderLeavesOtherAppsAlone()
         try testHotkeyRecorderRestartActions()
         try testHandledHotkeySuppression()
         try testCustomShortcutMatching()
@@ -280,6 +281,41 @@ extension DictorSelfTest {
             equals: .cancel,
             "Escape should cancel shortcut recording"
         )
+    }
+
+    /// Пока окно записи не в фокусе, клавиши принадлежат тому, кто в фокусе.
+    /// Раньше перехват съедал всё, что человек печатал в любой программе.
+    /// Окно здесь не показывается: настоящий перехват забрал бы клавиатуру.
+    private static func testHotkeyRecorderLeavesOtherAppsAlone() throws {
+        try MainActor.assumeIsolated {
+            func press(_ keycode: CGKeyCode) -> HotkeyEventSnapshot {
+                HotkeyEventSnapshot(typeRawValue: CGEventType.keyDown.rawValue, keycode: keycode,
+                                    flagsRawValue: 0, isAutoRepeat: false)
+            }
+            var results: [HotkeyChoice?] = []
+            let recorder = HotkeyRecorderController(language: .english) { results.append($0) }
+            let untouched = recorder.status.stringValue
+            try expect(recorder.handle(press(96), panelIsKey: false), equals: false,
+                       "a key pressed in another window must go through")
+            try expect(recorder.status.stringValue, equals: untouched,
+                       "a key pressed in another window must not be recorded")
+            try expect(recorder.handle(press(ESCAPE_KEYCODE), panelIsKey: false), equals: false,
+                       "Escape in another window must go through")
+            try expect(results.count, equals: 0, "Escape in another window must not close the recorder")
+
+            try expect(recorder.handle(press(96), panelIsKey: true), equals: true,
+                       "a key pressed in the recorder is taken")
+            try expect(recorder.status.stringValue == untouched, equals: false,
+                       "a key pressed in the recorder must be shown")
+
+            // Ушли в другую программу — запись закрывается, и ровно один раз.
+            for _ in 0..<2 {
+                NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+            }
+            try expect(results, equals: [nil], "leaving the app must cancel the recorder once")
+            try expect(recorder.handle(press(96), panelIsKey: true), equals: false,
+                       "a finished recorder must not take keys")
+        }
     }
 
     private static func testHotkeyRecorderRestartActions() throws {
