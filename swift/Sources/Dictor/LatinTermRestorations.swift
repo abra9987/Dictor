@@ -48,7 +48,7 @@ enum LatinTermRestorations {
         ("постгрескюэль", "PostgreSQL"), ("майэскюэль", "MySQL"),
         ("склайт", "SQLite"), ("монго", "MongoDB"), ("монгодиби", "MongoDB"),
         ("кликхаус", "ClickHouse"),
-        ("эластиксёрч", "Elasticsearch"),
+        ("эластиксёрч", "Elasticsearch"), ("эластиксерч", "Elasticsearch"),
 
         // Инфраструктура
         ("кубернетес", "Kubernetes"), ("кубернетис", "Kubernetes"),

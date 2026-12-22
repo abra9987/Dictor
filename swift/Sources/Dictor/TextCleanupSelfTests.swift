@@ -455,8 +455,10 @@ extension DictorSelfTest {
         }
         try expect(run("пишу на котлине, открой графану"), equals: "пишу на Kotlin, открой Grafana",
                    "the same names in one piece keep working")
-        try expect(run("ищу через эластик сёрч"), equals: "ищу через Elasticsearch",
-                   "the full name of Elasticsearch still works, split or not")
+        for heard in ["эластик сёрч", "эластик серч", "эластиксёрч", "эластиксерч"] {
+            try expect(run("ищу через \(heard)"), equals: "ищу через Elasticsearch",
+                       "the full name of Elasticsearch still works, split or not, with either letter")
+        }
         try expect(run("дайте нам пай"), equals: "дайте нам пай",
                    "«нам пай» is a phrase, not NumPy")
         try expect(run("но ушен он рано"), equals: "но ушен он рано",
