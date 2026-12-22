@@ -110,6 +110,39 @@ struct HotkeyRecorderCaptureState {
     }
 }
 
+/// Просьба к службе не слушать хоткей, пока открыто окно записи.
+///
+/// Служба сама снимает паузу через 45 секунд — на случай, если окно упало. Но
+/// задумавшийся человек от упавшего окна для неё ничем не отличался: прежний
+/// хоткей оживал под открытой записью и начинал диктовку. Поэтому просьба
+/// повторяется, пока окно открыто.
+@MainActor
+final class HotkeyCaptureHold {
+    private let post: (Notification.Name) -> Void
+    private var timer: Timer?
+
+    init(renewEvery interval: TimeInterval = HOTKEY_CAPTURE_RENEWAL_SECONDS,
+         post: @escaping (Notification.Name) -> Void) {
+        self.post = post
+        post(HOTKEY_CAPTURE_BEGIN_NOTIFICATION)
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] timer in
+            // Окно забыли, не закрыв: просить больше некому.
+            guard let self else { return timer.invalidate() }
+            MainActor.assumeIsolated { self.post(HOTKEY_CAPTURE_BEGIN_NOTIFICATION) }
+        }
+        // И пока открыто меню или тащат окно.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func release() {
+        guard let timer else { return }
+        timer.invalidate()
+        self.timer = nil
+        post(HOTKEY_CAPTURE_END_NOTIFICATION)
+    }
+}
+
 @MainActor
 final class HotkeyRecorderController: NSObject, NSWindowDelegate {
     private let language: InterfaceLanguage

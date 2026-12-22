@@ -7,6 +7,7 @@ extension DictorSelfTest {
         try testHotkeyPreferenceUpdateResults()
         try testHotkeyRecorderCaptureFlow()
         try testHotkeyRecorderLeavesOtherAppsAlone()
+        try testHotkeyCaptureHoldIsRenewed()
         try testHotkeyRecorderRestartActions()
         try testHandledHotkeySuppression()
         try testCustomShortcutMatching()
@@ -315,6 +316,32 @@ extension DictorSelfTest {
             try expect(results, equals: [nil], "leaving the app must cancel the recorder once")
             try expect(recorder.handle(press(96), panelIsKey: true), equals: false,
                        "a finished recorder must not take keys")
+        }
+    }
+
+    /// Пауза хоткея держится, пока открыто окно записи, а не 45 секунд.
+    /// Уведомления здесь подставные: настоящие заглушили бы живую службу.
+    private static func testHotkeyCaptureHoldIsRenewed() throws {
+        try expect(HOTKEY_CAPTURE_RENEWAL_SECONDS * 2 < HOTKEY_CAPTURE_FAILSAFE_SECONDS, equals: true,
+                   "one lost renewal must not let the old hotkey back in")
+        try MainActor.assumeIsolated {
+            var posted: [Notification.Name] = []
+            let hold = HotkeyCaptureHold(renewEvery: 0.02) { posted.append($0) }
+            try expect(posted, equals: [HOTKEY_CAPTURE_BEGIN_NOTIFICATION], "the pause must start at once")
+            let deadline = Date().addingTimeInterval(5)
+            while posted.count < 4, Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            try expect(posted.count >= 4 && posted.allSatisfy { $0 == HOTKEY_CAPTURE_BEGIN_NOTIFICATION },
+                       equals: true, "an open recorder must keep renewing the pause: \(posted.count)")
+            hold.release()
+            hold.release()
+            let final = posted
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            try expect(posted, equals: final, "a closed recorder must not pause the hotkey again")
+            try expect(posted.filter { $0 == HOTKEY_CAPTURE_END_NOTIFICATION }.count, equals: 1,
+                       "the pause must end exactly once")
+            try expect(posted.last, equals: HOTKEY_CAPTURE_END_NOTIFICATION, "the end must come last")
         }
     }
 

@@ -116,6 +116,9 @@ let CONTROL_PANEL_LANGUAGES_SECTION = "languages"
 /// и в Dock. Для человека это одно приложение, и выход должен быть один.
 let CONTROL_PANEL_QUIT_NOTIFICATION = Notification.Name("com.raul.dictor.quit-panel")
 let HOTKEY_CAPTURE_FAILSAFE_SECONDS: TimeInterval = 45
+/// Как часто открытое окно записи сочетания подтверждает службе, что живо:
+/// одно подтверждение может потеряться, поэтому чаще двух раз за срок выше.
+let HOTKEY_CAPTURE_RENEWAL_SECONDS: TimeInterval = 20
 let DICTATION_ERROR_FLASH_SECONDS: TimeInterval = 1.5  // how long the menu-bar icon flags a dropped dictation before returning to idle
 /// Сколько Enter после вставки готов ждать сверх настроенной задержки, пока
 /// получатель заберёт текст из буфера. Не забрал — ⌘V не дошёл, и Enter

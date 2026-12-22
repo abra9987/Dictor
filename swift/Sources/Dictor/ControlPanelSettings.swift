@@ -278,12 +278,10 @@ extension DictorControlPanelApp {
             return
         }
 
-        DistributedNotificationCenter.default().postNotificationName(
-            HOTKEY_CAPTURE_BEGIN_NOTIFICATION,
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
+        let hold = HotkeyCaptureHold { name in
+            DistributedNotificationCenter.default().postNotificationName(
+                name, object: nil, userInfo: nil, deliverImmediately: true)
+        }
         let recorderTitle: String
         switch kind {
         case .dictation:
@@ -293,12 +291,7 @@ extension DictorControlPanelApp {
         }
         let recorder = HotkeyRecorderController(language: language,
                                                 titleOverride: recorderTitle) { [weak self] selected in
-            DistributedNotificationCenter.default().postNotificationName(
-                HOTKEY_CAPTURE_END_NOTIFICATION,
-                object: nil,
-                userInfo: nil,
-                deliverImmediately: true
-            )
+            hold.release()
             guard let self else { return }
             self.hotkeyRecorder = nil
             guard let selected else { return }
