@@ -57,7 +57,10 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
                                            // service. Everything else in the script is already
                                            // addressed by path, so the label was the last thing
                                            // reaching outside the sandbox.
-                                           agentLabel: String = AGENT_LABEL) -> String {
+                                           agentLabel: String = AGENT_LABEL,
+                                           // По той же причине: самотест проверяет отказ `open`,
+                                           // а настоящий запустил бы второй Dictor.
+                                           openCommand: String = "/usr/bin/open") -> String {
     let preparing = localizedText("Подготавливаю замену приложения…",
                                   "Preparing to replace the application…",
                                   language: language)
@@ -91,6 +94,7 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
     BACKUP_APP=\#(shellSingleQuoted(backupAppPath))
     APP_PATH=\#(shellSingleQuoted(appPath))
     SHOULD_RELAUNCH=\#(relaunch ? "1" : "0")
+    OPEN_COMMAND=\#(shellSingleQuoted(openCommand))
     APP_PARENT="$(/usr/bin/dirname "$APP_PATH")"
     INFO_PLIST="$APP_PATH/Contents/Info.plist"
     SERVICE="gui/$(/usr/bin/id -u)/\#(agentLabel)"
@@ -150,7 +154,7 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
         fi
         state "failed" \#(shellSingleQuoted(failed))
         if [ "$SHOULD_RELAUNCH" = "1" ] && [ -d "$APP_PATH" ]; then
-            /usr/bin/open "$APP_PATH" 2>/dev/null || true
+            "$OPEN_COMMAND" "$APP_PATH" 2>/dev/null || true
         fi
         exit 1
     }
@@ -181,7 +185,13 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
     /bin/rm -rf "$BACKUP_APP" || true
     state "relaunching" \#(shellSingleQuoted(relaunching))
     if [ "$SHOULD_RELAUNCH" = "1" ]; then
-        /usr/bin/open "$APP_PATH" || rollback
+        # Новая версия уже стоит и проверена, прежней больше нет: откатывать
+        # нечего. Отказ `open` сразу после подмены бандла бывает временным, а
+        # не вышло и со второго раза — служба ниже поднимется всё равно.
+        "$OPEN_COMMAND" "$APP_PATH" || {
+            /bin/sleep 2
+            "$OPEN_COMMAND" "$APP_PATH" || log "open failed after the update"
+        }
         # Службу поднимаем сами, а не надеемся, что это сделает запущенное
         # приложение: диктовка — то, ради чего Dictor стоит на машине, и
         # обновление не имеет права её потерять. Если приложение поднимет

@@ -9,6 +9,7 @@ extension DictorSelfTest {
         try testUpdateDownload()
         try testUpdateHelperScript()
         try testDirectUpdateReplacement()
+        try testUpdateSurvivesAFailedOpen()
         try testUpdateProgressState()
     }
 

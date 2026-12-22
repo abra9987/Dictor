@@ -78,6 +78,7 @@ extension DictorSelfTest {
             "/usr/bin/codesign --verify --deep --strict \"$APP_PATH\"",
             "if [ -d \"$BACKUP_APP\" ]; then",
             "state \"complete\" 'Dictor v9.8.7 is installed.'",
+            "OPEN_COMMAND='/usr/bin/open'",
         ] {
             guard directScript.contains(fragment) else {
                 throw SelfTestFailure.failed("direct update helper missing fragment: \(fragment)")
@@ -317,6 +318,57 @@ extension DictorSelfTest {
         try expect(UpdateProgressState.read(from: statePath.path)?.phase,
                    equals: Optional("complete"),
                    "successful direct update should report completion")
+    }
+
+    /// Новая версия поставлена и проверена, а `open` отказал дважды: раньше
+    /// скрипт объявлял «предыдущая версия восстановлена» — при уже удалённой
+    /// копии — и выходил, не подняв службу.
+    static func testUpdateSurvivesAFailedOpen() throws {
+        let fileManager = FileManager.default
+        let root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("dictor-update-open-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let currentApp = root.appendingPathComponent("Applications/Dictor.app", isDirectory: true)
+        let workDirectory = root.appendingPathComponent("work", isDirectory: true)
+        let stagedApp = workDirectory.appendingPathComponent("release/Dictor.app", isDirectory: true)
+        let statePath = root.appendingPathComponent("state.txt")
+        let opened = root.appendingPathComponent("opened.txt")
+        let openStub = root.appendingPathComponent("open.sh")
+        let helperPath = root.appendingPathComponent("helper.sh")
+        try makeSyntheticSignedUpdateApp(at: currentApp, version: "1.0.0")
+        try makeSyntheticSignedUpdateApp(at: stagedApp, version: "9.8.7")
+        try "#!/bin/bash\necho \"$1\" >> \(shellSingleQuoted(opened.path))\nexit 1\n"
+            .write(to: openStub, atomically: true, encoding: .utf8)
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: openStub.path)
+
+        let script = dictorDirectUpdateHelperScript(
+            pid: Int32.max,
+            targetVersion: "9.8.7",
+            statePath: statePath.path,
+            stagedAppPath: stagedApp.path,
+            workDirectory: workDirectory.path,
+            backupAppPath: root.appendingPathComponent("Applications/.backup.app").path,
+            appPath: currentApp.path,
+            language: .english,
+            agentLabel: "com.raul.dictor.self-test-\(UUID().uuidString)",
+            openCommand: openStub.path
+        )
+        // Скрипт исполняется по-настоящему: ни службы, ни `open` владельца
+        // Mac он касаться не должен ни на одной ветке.
+        for foreign in [AGENT_LABEL, "/usr/bin/open"] {
+            try expect(script.contains(foreign), equals: false,
+                       "the executed update script must not reach \(foreign)")
+        }
+        try script.write(to: helperPath, atomically: true, encoding: .utf8)
+        let run = DictorAgentService.run("/bin/bash", [helperPath.path])
+        try expect(run.status, equals: 0, "a failed open must not fail the update: \(run.output)")
+        try expect(UpdateProgressState.read(from: statePath.path)?.phase, equals: Optional("complete"),
+                   "the new version is installed, and that is what the window must say")
+        let info = NSDictionary(contentsOf: currentApp.appendingPathComponent("Contents/Info.plist"))
+        try expect(info?["CFBundleShortVersionString"] as? String, equals: Optional("9.8.7"),
+                   "the new version stays in place")
+        let attempts = try String(contentsOf: opened, encoding: .utf8).split(separator: "\n")
+        try expect(attempts.count, equals: 2, "open is retried once")
     }
 
     private static func makeSyntheticSignedUpdateApp(at appURL: URL,
