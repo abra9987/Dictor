@@ -38,6 +38,13 @@ extension DictorSelfTest {
             ("Да — эээ, нет.", "Да — нет."),
             ("Версия 3.5, эээ, вышла.", "Версия 3.5, вышла."),
             ("Это, эээ, что-то вроде 5 - 3.", "Это, что-то вроде 5 - 3."),
+            ("Да - эээ, нет.", "Да - нет."),
+            // Точка вплотную к междометию — его собственная, а не начало слова.
+            ("Um.Hello there.", "Hello there."),
+            ("Эээ...и тогда", "И тогда"),
+            ("Эээ…и тогда", "И тогда"),
+            ("First. Um.hello there.", "First. Hello there."),
+            ("I think um.Hello there.", "I think. Hello there."),
         ] {
             try expect(processedDictationText(rawTranscript: raw, corrections: spellings,
                                               removeFillerWords: true).text,

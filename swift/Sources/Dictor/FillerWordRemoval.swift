@@ -116,6 +116,13 @@ enum FillerWordRemover {
 
         let mutable = NSMutableString(string: text)
         for match in matches.reversed() {
+            // Точка вплотную к междометию закрывает его, а не начинает
+            // следующее слово: «Um.Hello» — это «Um. Hello», а не «.Hello».
+            let end = NSMaxRange(match.range)
+            let glued = mutable.range(of: #"[.…]+(?=[\p{L}\p{N}])"#,
+                                      options: [.regularExpression, .anchored],
+                                      range: NSRange(location: end, length: mutable.length - end))
+            if glued.location != NSNotFound { mutable.insert(" ", at: NSMaxRange(glued)) }
             mutable.replaceCharacters(in: match.range, with: "")
         }
         var result = mutable as String
@@ -138,14 +145,15 @@ enum FillerWordRemover {
         // Точка, за которой сразу буква или цифра, — часть слова («.NET»,
         // «.env»), а не знак: ни пробел перед ней, ни её саму не трогаем.
         // Двоеточие и тире забирают осиротевшую запятую: «сказал: эээ, нет».
+        // Дефис — только когда он стоит тире, то есть после пробела.
         result = result.replacingOccurrences(of: #"\s*,(?:\s*,)+"#, with: ",", options: .regularExpression)
         result = result.replacingOccurrences(of: #"([.!?])\s+(?:[,;:!?]|\.(?![\p{L}\p{N}]))+\s*"#, with: "$1 ", options: .regularExpression)
         result = result.replacingOccurrences(of: #"\s+([,!?;:]|\.(?![\p{L}\p{N}]))"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #",+([.!?;:])"#, with: "$1", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"([:;—–])\s*,"#, with: "$1", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"([:;—–]|(?<=\s)-)\s*,"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #"(?<=\s)([-—–])\s+[-—–](?=\s)"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"^(?:[\s,;:!?]|\.(?![\p{L}\p{N}]))+"#, with: "", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"^(?:[\s,;:!?…]|\.(?![\p{L}\p{N}]))+"#, with: "", options: .regularExpression)
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
         result = restoringCapitalization(in: result,
                                          targets: capitalizationRepairTargets)
