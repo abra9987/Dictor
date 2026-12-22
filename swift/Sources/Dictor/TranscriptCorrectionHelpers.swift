@@ -43,6 +43,22 @@ func normalizedTranscriptCorrections(
     return result
 }
 
+enum CorrectionAddition: Equatable {
+    /// Словарь вместе с новой записью.
+    case added([TranscriptCorrection])
+    case dictionaryFull
+    case tooLong
+}
+
+/// Нормализация молча пропускает лишнюю или слишком длинную запись, поэтому
+/// итог проверяется: сказать «Добавлено» можно, только если слово и правда там.
+func addingCorrection(_ entry: TranscriptCorrection,
+                      to existing: [TranscriptCorrection]) -> CorrectionAddition {
+    guard let clean = normalizedTranscriptCorrections([entry]).first else { return .tooLong }
+    let corrections = normalizedTranscriptCorrections(existing + [clean])
+    return corrections.contains(clean) ? .added(corrections) : .dictionaryFull
+}
+
 /// First line of the import-confirmation dialog. When the file holds
 /// more entries than survive normalization (over the
 /// MAX_TRANSCRIPT_CORRECTIONS cap, or invalid/duplicate entries), the

@@ -581,8 +581,32 @@ extension DictorSelfTest {
             "replace with an empty file should empty the dictionary"
         )
 
+        try testAddingCorrection()
         try testDictionaryShare()
         try testCorrectionRulesWarmUp()
+    }
+
+    /// Окно говорит «Добавлено», только если слово и правда в словаре.
+    private static func testAddingCorrection() throws {
+        let full = (0..<MAX_TRANSCRIPT_CORRECTIONS).map {
+            TranscriptCorrection(source: "слово\($0)", replacement: "Слово\($0)")
+        }
+        let entry = TranscriptCorrection(source: "тазбар", replacement: "Taskbar")
+        try expect(addingCorrection(entry, to: full), equals: .dictionaryFull,
+                   "a full dictionary must refuse a new word aloud")
+        let room = Array(full.dropLast())
+        try expect(addingCorrection(entry, to: room), equals: .added(room + [entry]), "the last free place is usable")
+        let passage = String(repeating: "ы", count: MAX_TRANSCRIPT_CORRECTION_SOURCE_BYTES / 2 + 1)
+        try expect(addingCorrection(TranscriptCorrection(source: passage, replacement: "x"), to: []),
+                   equals: .tooLong, "a long passage from History must be refused aloud")
+        // Полный словарь не мешает исправить уже записанное слово, а регистр
+        // и лишние пробелы не делают его новым.
+        let changed = TranscriptCorrection(source: "Слово0", replacement: "Новое")
+        guard case .added(let updated) = addingCorrection(changed, to: full) else {
+            throw SelfTestFailure.failed("an existing word must stay editable in a full dictionary")
+        }
+        try expect(updated.count, equals: full.count, "the same word in another case is the same entry")
+        try expect(updated.first, equals: changed, "and it takes the new replacement")
     }
 
     /// Первая диктовка после запуска и после правки словаря не должна сама

@@ -11,7 +11,8 @@ extension DictorControlPanelApp {
     /// просить набрать заново незачем.
     ///
     /// Возвращает добавленную запись или nil, если человек отменил, оставил
-    /// поле пустым или такая замена уже есть. Вызывающий сам решает, как
+    /// поле пустым, такая замена уже есть или запись не сохранилась (о чём уже
+    /// сказано). Вызывающий сам решает, как
     /// подтвердить — в «Словаре» новая строка видна сразу, а в «Истории»
     /// подтверждать надо на кнопке.
     @discardableResult
@@ -49,18 +50,45 @@ extension DictorControlPanelApp {
         let existing = settings.transcriptCorrections
         // `normalizedTranscriptCorrections` схлопнет дубликат молча, и человек
         // решит, что добавление не сработало. Говорим прямо.
-        if let clash = existing.first(where: { $0.source.lowercased() == source.lowercased() }) {
+        let key = normalizedTranscriptCorrectionSource(source)
+        if let clash = existing.first(where: { normalizedTranscriptCorrectionSource($0.source) == key }) {
             guard confirmCorrectionOverwrite(source: source,
                                              from: clash.replacement,
                                              to: replacement) else { return nil }
         }
         let entry = TranscriptCorrection(source: source, replacement: replacement)
-        settings.transcriptCorrections = normalizedTranscriptCorrections(existing + [entry])
+        switch addingCorrection(entry, to: existing) {
+        case .added(let corrections):
+            guard storeDictionaryFromPanel(corrections) else { return nil }
+        case .dictionaryFull:
+            showCorrectionNotAdded(t(
+                "В словаре уже \(MAX_TRANSCRIPT_CORRECTIONS) записей, больше не помещается. "
+                + "Удалите ненужную и добавьте снова.",
+                "The dictionary already holds \(MAX_TRANSCRIPT_CORRECTIONS) entries and has no room "
+                + "for more. Remove one you don't need and try again."))
+            return nil
+        case .tooLong:
+            showCorrectionNotAdded(t(
+                "Фраза или замена слишком длинная. Словарь исправляет слова и короткие фразы: "
+                + "возьмите только ту часть, которая распознаётся неправильно.",
+                "The phrase or its replacement is too long. The dictionary fixes words and short "
+                + "phrases: use only the part that comes out wrong."))
+            return nil
+        }
         // Содержимое пары в лог не пишется: хвост лога дословно попадает в
         // отчёт диагностики, который обещает «text-correction contents are
         // not included», — и человек прикладывает его к публичным issue.
         log("dictionary: correction added (\(source.count) chars → \(replacement.count) chars)")
         return entry
+    }
+
+    private func showCorrectionNotAdded(_ reason: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = t("Слово не добавлено", "Word not added")
+        alert.informativeText = reason
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     private func confirmCorrectionOverwrite(source: String, from: String, to: String) -> Bool {
