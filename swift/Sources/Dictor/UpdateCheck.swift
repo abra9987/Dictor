@@ -402,6 +402,8 @@ func installPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
     async throws {
     var wait = UpdateIdleWait(quietSeconds: quietSeconds, limitSeconds: limitSeconds)
     var waiting = false
+    WaitingUpdate.workDirectory = prepared.workDirectory
+    defer { WaitingUpdate.workDirectory = nil }
     while !wait.mayInstall(idle: mayStart(), now: now()) {
         if !waiting {
             waiting = true

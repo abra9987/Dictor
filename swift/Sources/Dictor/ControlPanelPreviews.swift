@@ -106,8 +106,8 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
         ("updating", .preparing(version: "1.8.0", phase: updateDownloadPhaseText(
             UpdateDownloadProgress(received: 1_234_567, total: 4_292_088, attempt: 2),
             language: previewLanguage, capitalized: false))),
-        ("update-waiting", .preparing(version: "1.8.0", phase: updateWaitingPhaseText(
-            language: previewLanguage, capitalized: false))),
+        ("update-waiting", .preparing(version: "1.8.0", phase: updateWaitingPhaseTextInWindow(
+            language: previewLanguage))),
         ("update-failed", .failed(DictorUpdateInstallerError
             .downloadInterrupted(received: 1_234_567, total: 4_292_088)
             .message(language: previewLanguage))),

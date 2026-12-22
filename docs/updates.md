@@ -105,6 +105,10 @@ pause is usually just the gap between two phrases. The wait has a limit of
 22 minutes, two more than the longest recording: after that the next pause is
 enough, and a service that has been busy the whole time is taken to be stuck.
 
+The wait lives in the process where the update was started. Closing the main
+window during it cancels the update, and the text there says to keep the window
+open; the prepared files are removed on the way out.
+
 About a second passes between the start of the install and the service going
 down. From the menu bar, key presses are refused during it. From the window they
 still reach the service, so a dictation begun in that second is cut off.

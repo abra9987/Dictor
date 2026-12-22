@@ -434,6 +434,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
         cancelSpeechModelUpdate()
         updateCheckLoopTask?.cancel()
         updateCheckLoopTask = nil
+        WaitingUpdate.discard()
         stopPermissionReadinessMonitor()
         removeWorkspacePowerObservers()
         audioInputDeviceWatcher?.stop()

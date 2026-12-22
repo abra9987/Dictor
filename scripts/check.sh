@@ -97,6 +97,9 @@ grep -q 'await installPreparedDictorUpdate(' swift/Sources/Dictor/ControlPanelUp
 # Между запуском helper и выходом агент живёт ещё 0,6 с и нажатий не принимает.
 grep -A 14 'await installPreparedDictorUpdate(' swift/Sources/Dictor/AppUpdates.swift \
     | grep -q 'self.isTerminating = true'
+# Закрытый во время ожидания процесс убирает распакованный архив сам.
+grep -q 'WaitingUpdate.discard()' swift/Sources/Dictor/App.swift
+grep -q 'WaitingUpdate.discard()' swift/Sources/Dictor/ControlPanel.swift
 
 # Сбой установки обязан попасть в журнал из обоих путей — иначе отчёт о
 # проблеме молчит. Так было до 1.11.3: при открытом окне обновления сбой не

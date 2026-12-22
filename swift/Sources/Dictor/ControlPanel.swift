@@ -231,6 +231,7 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
         refreshTimer = nil
         updateTask?.cancel()
         updateTask = nil
+        WaitingUpdate.discard()
         DictorControlPanelRegistry.clearCurrentPanel()
     }
 

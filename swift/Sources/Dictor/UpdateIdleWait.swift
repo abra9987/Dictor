@@ -68,11 +68,35 @@ struct UpdateIdleWait {
     }
 }
 
-func updateWaitingPhaseText(language: InterfaceLanguage, capitalized: Bool) -> String {
-    let text = localizedText("архив готов, поставлю, когда закончите диктовать",
-                             "ready, will install once you finish dictating", language: language)
-    guard capitalized, let first = text.first else { return text }
-    return first.uppercased() + text.dropFirst()
+/// Что сказать, пока обновление ждёт. В окне обновления из меню-бара — целая фраза:
+/// ждёт служба, и это окно можно закрыть.
+func updateWaitingPhaseText(language: InterfaceLanguage) -> String {
+    localizedText("Архив готов, поставлю, когда закончите диктовать",
+                  "Ready, will install once you finish dictating", language: language)
+}
+
+/// То же в главном окне, продолжением «Обновляю до 1.8.0:». Ждёт само окно, и
+/// закрыть его — значит отменить обновление. Просьба — в начале: шапка режет
+/// длинный текст с конца.
+func updateWaitingPhaseTextInWindow(language: InterfaceLanguage) -> String {
+    localizedText("не закрывайте окно, поставлю после диктовки",
+                  "keep this window open, will install once you finish dictating", language: language)
+}
+
+/// Распакованный архив, пока он ждёт конца диктовки. Процесс, который закрыли в
+/// это время, до уборки в отменённой задаче не доживает — убирает на выходе.
+@MainActor
+enum WaitingUpdate {
+    /// Не nil только на время ожидания: после запуска папка принадлежит helper,
+    /// и удалить её на выходе значило бы забрать у него новую версию.
+    static var workDirectory: URL?
+
+    static func discard() {
+        guard let directory = workDirectory else { return }
+        workDirectory = nil
+        try? FileManager.default.removeItem(at: directory)
+        log("update: quit while waiting for the dictation to end, prepared files removed")
+    }
 }
 
 /// Прогресс загрузки приезжает отдельными задачами и может доехать, когда
@@ -123,7 +147,8 @@ extension DictorSelfTest {
             var polls = 0
             var events: [String] = []
         }
-        func run(limit: TimeInterval = 1000, cancel: Bool = false,
+        /// `quit` — процесс закрыли во время ожидания: уборка без отмены задачи.
+        func run(limit: TimeInterval = 1000, cancel: Bool = false, quit: Bool = false,
                  busy: @escaping @Sendable (Int) -> Bool) throws -> [String] {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             let prepared = PreparedDictorUpdate(version: "9.8.7", workDirectory: work, stagedAppURL: work)
@@ -134,7 +159,13 @@ extension DictorSelfTest {
                     try await installPreparedDictorUpdate(
                         prepared, language: .english,
                         mayStart: { journal.polls += 1; return !busy(journal.polls) },
-                        onWaiting: { journal.events.append("waiting") },
+                        onWaiting: {
+                            journal.events.append("waiting")
+                            guard quit else { return }
+                            WaitingUpdate.discard()
+                            let left = FileManager.default.fileExists(atPath: work.path)
+                            journal.events.append(left ? "files left" : "files removed")
+                        },
                         pollSeconds: 0.001, quietSeconds: 10, limitSeconds: limit,
                         now: { TimeInterval(journal.polls) },
                         launch: { _, _ in journal.events.append("install at \(journal.polls)") })
@@ -145,7 +176,7 @@ extension DictorSelfTest {
                 }
                 done.signal()
             }
-            if cancel { task.cancel() }
+            if cancel || quit { task.cancel() }
             let deadline = Date().addingTimeInterval(30)
             while done.wait(timeout: .now()) == .timedOut, Date() < deadline {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.005))
@@ -162,12 +193,15 @@ extension DictorSelfTest {
                    "a stuck busy mark does not hold the update forever")
         try expect(try run(limit: 50) { $0 % 4 != 0 }, equals: ["waiting", "install at 52"],
                    "past the limit the first pause is taken, never the middle of a phrase")
+        MainActor.assumeIsolated { WaitingUpdate.discard() }
         try expect(FileManager.default.fileExists(atPath: work.path), equals: true,
-                   "the prepared archive outlives the wait")
+                   "after the launch the prepared files belong to the helper, quitting keeps them")
         try expect(try run(cancel: true) { _ in true }.last, equals: "cancelled",
                    "a cancelled wait installs nothing")
         try expect(FileManager.default.fileExists(atPath: work.path), equals: false,
                    "a cancelled wait cleans up after itself")
+        try expect(try run(quit: true) { _ in true }, equals: ["waiting", "files removed", "cancelled"],
+                   "closing the window while it waits removes the prepared files before the process exits")
     }
 }
 #endif

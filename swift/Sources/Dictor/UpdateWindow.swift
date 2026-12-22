@@ -275,7 +275,7 @@ func exportUpdateWindowPreviews(to directory: URL,
             .message(language: language)
         for (state, phase, failed) in [("offer", String?.none, false),
                                        ("installing", .some(installingPhase), false),
-                                       ("waiting", updateWaitingPhaseText(language: language, capitalized: true),
+                                       ("waiting", updateWaitingPhaseText(language: language),
                                         false),
                                        ("failed", .some(failure), true)] {
             let window = UpdateAvailableWindow(release: release,

@@ -185,8 +185,8 @@ extension DictorControlPanelApp {
                     prepared, language: self.language,
                     mayStart: { updateMayStart(service: AgentRuntimeStateStore.read()) },
                     onWaiting: {
-                        self.updateState = .preparing(version: version, phase: updateWaitingPhaseText(
-                            language: self.language, capitalized: false))
+                        self.updateState = .preparing(version: version, phase: updateWaitingPhaseTextInWindow(
+                            language: self.language))
                         self.refresh(force: true)
                     })
                 self.updateState = .preparing(

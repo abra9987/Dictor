@@ -308,7 +308,7 @@ extension DictorApp {
                                                transcribing: self.isBusy, serviceAlive: true) },
                     onWaiting: {
                         self.updateAvailableWindow?.showProgress(updateWaitingPhaseText(
-                            language: self.settings.interfaceLanguage, capitalized: true))
+                            language: self.settings.interfaceLanguage))
                     })
                 // Агент живёт ещё 0,6 с. Нажатие в них началось бы записью и
                 // тут же оборвалось: лучше не принять его вовсе.
