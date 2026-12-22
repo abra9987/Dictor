@@ -104,6 +104,14 @@ extension DictorSelfTest {
             try expect(try a.send(), equals: .reconcileFirst,
                        "an unread file must not be overwritten by the first edit")
             try expect(try file(url), equals: ["a", "c"], "the other Mac's word is still in the file")
+            // Правка идёт с главного потока, а файл iCloud может быть ещё не
+            // скачан: открыть его здесь — остановить клавиши и капсулу.
+            var reads = 0
+            let outcome = try a.sync.write(local: a.words, to: url,
+                                           readFingerprint: { reads += 1; return correctionSyncFingerprint(for: $0) },
+                                           store: { _ in })
+            try expect(outcome, equals: .reconcileFirst, "the background scan reads the file first")
+            try expect(reads, equals: 0, "the first edit must not open the unread file on the main thread")
             try a.scan()
             try expect(try file(url), equals: ["a", "b", "c"], "reading the file first joins both edits")
         }

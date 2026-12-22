@@ -75,11 +75,16 @@ enum CorrectionSyncWritePlan: Equatable {
     case reconcileFirst
 }
 
+/// `current` вычисляется последним и только когда есть с чем сравнить: ради
+/// него файл открывают и читают целиком, а зовут это с главного потока. Файл,
+/// который iCloud ещё не скачал, держал бы его, пока не скачает, — без клавиш
+/// и капсулы.
 func correctionSyncWritePlan(fileMayExist: Bool,
                              known: CorrectionSyncFileFingerprint?,
-                             current: CorrectionSyncFileFingerprint?) -> CorrectionSyncWritePlan {
+                             current: @autoclosure () -> CorrectionSyncFileFingerprint?)
+    -> CorrectionSyncWritePlan {
     guard fileMayExist else { return .writeDirectly }
-    guard let known, let current else { return .reconcileFirst }
+    guard let known, let current = current() else { return .reconcileFirst }
     return known == current ? .writeDirectly : .mergeFirst
 }
 
@@ -155,14 +160,18 @@ struct CorrectionSyncState {
         }
     }
 
-    /// Отправить словарь этого Mac в файл.
+    /// Отправить словарь этого Mac в файл. `readFingerprint` подменяет только
+    /// самотест: он проверяет, что непрочитанный файл здесь не открывают.
     mutating func write(local: [TranscriptCorrection],
                         to url: URL,
+                        readFingerprint: (URL) -> CorrectionSyncFileFingerprint? = {
+                            correctionSyncFingerprint(for: $0)
+                        },
                         store: ([TranscriptCorrection]) throws -> Void) throws -> WriteOutcome {
         var corrections = normalizedTranscriptCorrections(local)
         switch correctionSyncWritePlan(fileMayExist: correctionSyncFileMayExist(at: url),
                                        known: fingerprint,
-                                       current: correctionSyncFingerprint(for: url)) {
+                                       current: readFingerprint(url)) {
         case .reconcileFirst:
             return .reconcileFirst
         case .mergeFirst:
