@@ -119,8 +119,9 @@ extension DictorApp {
         let missing = missingPermissions()
         let releasePermissionCheckCompletedAt = ProcessInfo.processInfo.systemUptime
         guard missing.isEmpty else {
-            recoverActiveRecordingToHistory(reason: "permission lost on release") { [weak self] _ in
+            recoverActiveRecordingToHistory(reason: "permission lost on release") { [weak self] outcome in
                 self?.enterPermissionBlockedState(missing: missing, reason: "hotkey release")
+                if outcome == .copiedToClipboard { self?.signalTextInClipboard() }
             }
             return
         }
@@ -207,6 +208,7 @@ extension DictorApp {
         Task { @MainActor in
             let taskStartedAt = ProcessInfo.processInfo.systemUptime
             var dictationFailed = false
+            var textInClipboard = false
             var insertedWordsForHUD: Int?
             do {
                 let completed = try await transcriptionTask.value
@@ -307,6 +309,7 @@ extension DictorApp {
                             isBusy = false
                             finishBusyHUD()
                             enterPermissionBlockedState(missing: missing, reason: "paste")
+                            if copyIfHistoryIsOff(cleaned) { signalTextInClipboard() }
                             return
                         }
 
@@ -371,6 +374,7 @@ extension DictorApp {
                             }
                             log("text insertion failed")
                             dictationFailed = true
+                            textInClipboard = copyIfHistoryIsOff(cleaned)
                         }
                         // Текст в буфере лежит обещанием, и приёмник приходит
                         // за ним на главный поток. Тяжёлая запись сразу после
@@ -432,7 +436,9 @@ extension DictorApp {
             } else {
                 finishBusyHUD()
             }
-            if dictationFailed && !isTerminating {
+            if textInClipboard {
+                signalTextInClipboard()
+            } else if dictationFailed && !isTerminating {
                 signalDictationFailure()
             } else {
                 setMenuBarState(.idle)
@@ -465,6 +471,7 @@ extension DictorApp {
     }
 
     func recoverActiveRecordingToHistory(reason: String,
+                                                 cancelledByUser: Bool = false,
                                                  runDeferredRefresh: Bool = true,
                                                  completion: ((DictationRecoveryOutcome) -> Void)? = nil) {
         guard isRecording || audio.isRunning else {
@@ -481,7 +488,9 @@ extension DictorApp {
         hotkey.resetToggleState()
         unmuteIfWeMuted()
 
-        guard case .transcribe = recordingReleaseAction(capturedSampleCount: captured.samples.count) else {
+        let wanted = interruptedDictationIsWanted(cancelledByUser: cancelledByUser,
+                                                  historyOff: settings.recentTranscriptLimit == .off)
+        guard wanted, case .transcribe = recordingReleaseAction(capturedSampleCount: captured.samples.count) else {
             PendingDictationRecovery.remove(captured.recoveryURL)
             hideRecordingHUD()
             setMenuBarState(.idle)
@@ -529,12 +538,12 @@ extension DictorApp {
                         recordDictationUsage(text: processed.text,
                                              audioSeconds: duration,
                                              asrSeconds: timing.totalSeconds)
-                        outcome = .savedToHistory
+                        outcome = copyIfHistoryIsOff(processed.text) ? .copiedToClipboard : .savedToHistory
                     } else {
                         outcome = .emptyTranscription
                     }
                     PendingDictationRecovery.remove(captured.recoveryURL)
-                    log("recovered dictation: \(String(format: "%.2f", duration)) s audio → \(String(format: "%.2f", timing.totalSeconds)) s → \(processed.text.count) chars in history")
+                    log("recovered dictation: \(String(format: "%.2f", duration)) s audio → \(String(format: "%.2f", timing.totalSeconds)) s → \(processed.text.count) chars, \(outcome)")
                 }
             } catch {
                 log("dictation recovery failed; audio retained for next launch: \(error.localizedDescription)")
@@ -549,7 +558,11 @@ extension DictorApp {
                 setMenuBarState(.idle)
             }
             rebuildMenu()
-            completion?(outcome)
+            if let completion {
+                completion(outcome)
+            } else if outcome == .copiedToClipboard {
+                signalTextInClipboard()
+            }
             let didRestartAudio = runDeferredRefresh
                 ? runDeferredAudioRouteRefreshIfNeeded()
                 : false
@@ -560,7 +573,7 @@ extension DictorApp {
         }
     }
 
-    func cancelActiveRecording(reason: String, runDeferredRefresh: Bool = true) {
+    func cancelActiveRecording(reason: String, byUser: Bool, runDeferredRefresh: Bool = true) {
         guard isRecording || audio.isRunning else {
             hotkey.resetToggleState()
             return
@@ -570,6 +583,7 @@ extension DictorApp {
         // запись дойдёт до истории, — человек сказал «не надо».
         ghostText.tearDown()
         recoverActiveRecordingToHistory(reason: reason,
+                                        cancelledByUser: byUser,
                                         runDeferredRefresh: runDeferredRefresh)
     }
 

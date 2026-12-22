@@ -38,6 +38,22 @@ extension DictorApp {
         )
     }
 
+    /// Текст, который не дошёл до поля ввода. В «Историю» его кладёт
+    /// `addToHistory`; если она выключена, единственная копия — буфер обмена:
+    /// хранить на диске то, что человек просил не хранить, нельзя, а потерять
+    /// сказанное без его воли — тоже.
+    func copyIfHistoryIsOff(_ text: String) -> Bool {
+        guard settings.recentTranscriptLimit == .off, !text.isEmpty else { return false }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else {
+            log("history is off and the clipboard refused the text: it is lost")
+            return false
+        }
+        log("history is off: \(text.count) chars kept in the clipboard")
+        return true
+    }
+
     func addToHistory(_ text: String,
                               transcriptionDurationSeconds: Double?,
                               asrTiming: ASRTimingBreakdown? = nil,
@@ -117,7 +133,7 @@ extension DictorApp {
     }
 
     @objc func cancelRecordingClicked(_ sender: NSMenuItem) {
-        cancelActiveRecording(reason: "menu")
+        cancelActiveRecording(reason: "menu", byUser: true)
     }
 
     @objc func copyDiagnosticsClicked(_ sender: NSMenuItem) {

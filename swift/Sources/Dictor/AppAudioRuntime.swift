@@ -176,7 +176,7 @@ extension DictorApp {
         }
 
         if isRecording || audio.isRunning {
-            cancelActiveRecording(reason: "system sleep", runDeferredRefresh: false)
+            cancelActiveRecording(reason: "system sleep", byUser: false, runDeferredRefresh: false)
         }
 
         guard isCoreRuntimeReady || isReady else {

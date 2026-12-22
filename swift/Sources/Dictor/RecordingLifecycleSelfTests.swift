@@ -162,6 +162,25 @@ extension DictorSelfTest {
             "a failed recovery must not promise text in History either"
         )
 
+        // «История» выключена: прерванный не человеком текст — в буфере, и ни
+        // одно сообщение не отправляет искать его в «Историю».
+        try expect(maxDurationStopMessage(outcome: .copiedToClipboard, limitMinutes: 20, language: .russian),
+                   equals: "Запись остановлена: лимит 20 мин — текст в буфере обмена",
+                   "with history off the capsule must point at the clipboard")
+        try expect(interruptedDictationIsWanted(cancelledByUser: true, historyOff: true), equals: false,
+                   "a cancelled dictation must not land in the clipboard")
+        try expect(interruptedDictationIsWanted(cancelledByUser: false, historyOff: true), equals: true,
+                   "sleep or a lost permission must not lose what was said")
+        try expect(interruptedDictationIsWanted(cancelledByUser: true, historyOff: false), equals: true,
+                   "a cancelled dictation still goes to History")
+        for language in [InterfaceLanguage.russian, .english] {
+            for kept in [true, false] {
+                let message = pasteNeverReadMessage(keptInClipboard: kept, historyOff: true, language: language)
+                try expect(message.contains("Истори") || message.contains("History"), equals: false,
+                           "with history off nothing may promise History: \(message)")
+            }
+        }
+
         let recoveryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("dictor-recovery-test-\(UUID().uuidString)")
             .appendingPathExtension("sdaudio")

@@ -11,8 +11,9 @@ extension DictorApp {
         }
 
         if isRecording || audio.isRunning {
-            recoverActiveRecordingToHistory(reason: "permission lost: \(reason)") { [weak self] _ in
+            recoverActiveRecordingToHistory(reason: "permission lost: \(reason)") { [weak self] outcome in
                 self?.enterPermissionBlockedState(missing: missing, reason: reason)
+                if outcome == .copiedToClipboard { self?.signalTextInClipboard() }
             }
             return
         }

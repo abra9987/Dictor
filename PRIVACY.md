@@ -9,6 +9,11 @@ Dictor is designed for local dictation.
   stored in the app's preferences file,
   `~/Library/Preferences/com.raul.dictor.plist`. Service state and the
   crash-recovery journal live under `~/Library/Application Support/Dictor`.
+- With history turned off, nothing you dictate is stored. If a dictation could
+  not be inserted (the Mac went to sleep, a permission disappeared, the
+  recording hit its length limit, the app was interrupted), its text is put on
+  the clipboard instead, and the app says so. A dictation you cancel yourself is
+  dropped.
 - Diagnostic logs are stored under `~/Library/Logs` and avoid transcript text;
   they do record the name of the app each dictation was inserted into.
 - Pending audio is kept only as a crash-recovery safeguard and is removed after

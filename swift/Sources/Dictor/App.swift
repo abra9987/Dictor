@@ -264,7 +264,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
         hotkey.onReleaseAlternate = { [weak self] detectedAt in
             self?.handleRelease(shortcut: .alternate, hotkeyDetectedAt: detectedAt)
         }
-        hotkey.onCancel = { [weak self] in self?.cancelActiveRecording(reason: "escape") }
+        hotkey.onCancel = { [weak self] in self?.cancelActiveRecording(reason: "escape", byUser: true) }
         hotkey.onRejectedBusyPress = { [weak self] in
             guard let self, self.isBusy, self.settings.playFeedbackSounds else { return }
             Sounds.playError()

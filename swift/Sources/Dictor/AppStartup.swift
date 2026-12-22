@@ -89,6 +89,9 @@ extension DictorApp {
         rebuildMenu()
         log("pending dictation recovery: \(pendingURLs.count) recording(s) found")
 
+        // При выключенной «Истории» всё восстановленное уходит в буфер одним
+        // текстом: иначе вторая запись стёрла бы первую.
+        var unsaved: [String] = []
         for url in pendingURLs {
             guard !Task.isCancelled, !isTerminating else { return }
             do {
@@ -134,13 +137,17 @@ extension DictorApp {
                     recordDictationUsage(text: processed.text,
                                          audioSeconds: duration,
                                          asrSeconds: timing.totalSeconds)
+                    if copyIfHistoryIsOff((unsaved + [processed.text]).joined(separator: "\n")) {
+                        unsaved.append(processed.text)
+                    }
                 }
                 PendingDictationRecovery.remove(url)
-                log("pending dictation recovered: \(String(format: "%.2f", duration)) s audio → \(String(format: "%.2f", timing.totalSeconds)) s → \(processed.text.count) chars in history")
+                log("pending dictation recovered: \(String(format: "%.2f", duration)) s audio → \(String(format: "%.2f", timing.totalSeconds)) s → \(processed.text.count) chars in \(unsaved.isEmpty ? "history" : "the clipboard")")
             } catch {
                 log("pending dictation recovery deferred: \(error.localizedDescription)")
             }
         }
+        if !unsaved.isEmpty { signalTextInClipboard() }
     }
 
     // MARK: - Обновление модели без простоя

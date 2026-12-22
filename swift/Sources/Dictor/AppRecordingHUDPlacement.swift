@@ -448,6 +448,16 @@ extension DictorApp {
         flashErrorFeedback(message: message, holdSeconds: holdSeconds)
     }
 
+    /// Диктовка кончилась не вставкой, а «История» выключена: текст в буфере,
+    /// и узнать об этом больше неоткуда.
+    func signalTextInClipboard() {
+        guard !isTerminating else { return }
+        signalDictationFailure(message: localizedText("Текст не вставлен — он в буфере обмена",
+                                                      "Not inserted — the text is in the clipboard",
+                                                      language: settings.interfaceLanguage),
+                               holdSeconds: PASTE_NEVER_READ_FLASH_SECONDS)
+    }
+
     /// Через restoreTimeout после «Вставлено» выяснилось, что за текстом никто
     /// не пришёл: ⌘V не дошёл (Secure Input, зависшее окно, перехваченное
     /// сочетание). Текст цел — в «Истории» и, как правило, в буфере — и об
@@ -460,14 +470,9 @@ extension DictorApp {
             log("paste-never-read signal suppressed: a new dictation is in progress")
             return
         }
-        let language = settings.interfaceLanguage
-        let message = keptInClipboard
-            ? localizedText("Текст не вставился — он в буфере и в «Истории»",
-                            "The text never pasted — it's in the clipboard and History",
-                            language: language)
-            : localizedText("Текст не вставился — он в «Истории»",
-                            "The text never pasted — it's in History",
-                            language: language)
+        let message = pasteNeverReadMessage(keptInClipboard: keptInClipboard,
+                                            historyOff: settings.recentTranscriptLimit == .off,
+                                            language: settings.interfaceLanguage)
         signalDictationFailure(message: message,
                                holdSeconds: PASTE_NEVER_READ_FLASH_SECONDS)
     }
@@ -501,7 +506,14 @@ extension DictorApp {
             // Only clear if nothing else has claimed the icon meanwhile — a
             // new recording, an in-flight transcription, a real (non-transient)
             // error state, or termination all own it and must not be stomped.
-            guard self.isReady, !self.isRecording, !self.isBusy, !self.isTerminating else { return }
+            guard !self.isRecording, !self.isBusy, !self.isTerminating else { return }
+            guard self.isReady else {
+                // Служба ждёт разрешения или ещё запускается: капсула своё
+                // сказала, а значок возвращается к ожиданию, не к готовности.
+                self.hideRecordingHUD()
+                if self.startupFailure == nil { self.setMenuBarState(.loading) }
+                return
+            }
             self.setMenuBarState(.idle)
             self.hideRecordingHUD()
             self.rebuildMenu()

@@ -64,6 +64,8 @@ func processedDictationText(rawTranscript: String,
 enum DictationRecoveryOutcome: Equatable {
     case noAudio
     case savedToHistory
+    /// «История» выключена: единственная копия текста — в буфере обмена.
+    case copiedToClipboard
     case emptyTranscription
     case failed
 }
@@ -83,12 +85,40 @@ func maxDurationStopMessage(outcome: DictationRecoveryOutcome,
         return stopped + localizedText(" — текст в «Истории»",
                                        " — the text is in History",
                                        language: language)
+    case .copiedToClipboard:
+        return stopped + localizedText(" — текст в буфере обмена",
+                                       " — the text is in the clipboard",
+                                       language: language)
     case .failed:
         return stopped + localizedText(" — не получилось распознать",
                                        " — transcription failed",
                                        language: language)
     case .noAudio, .emptyTranscription:
         return stopped
+    }
+}
+
+/// Нужен ли текст прерванной записи. Человек отменил её сам и «Историю»
+/// выключил — значит, хранить негде и незачем. Сон, потолок записи и
+/// пропавшее разрешение он не выбирал: там текст уходит в буфер обмена.
+func interruptedDictationIsWanted(cancelledByUser: Bool, historyOff: Bool) -> Bool {
+    !(cancelledByUser && historyOff)
+}
+
+/// Сообщение о невставленном тексте: обещает «Историю», только если она есть.
+func pasteNeverReadMessage(keptInClipboard: Bool, historyOff: Bool, language: InterfaceLanguage) -> String {
+    switch (keptInClipboard, historyOff) {
+    case (true, false):
+        return localizedText("Текст не вставился — он в буфере и в «Истории»",
+                             "The text never pasted — it's in the clipboard and History", language: language)
+    case (true, true):
+        return localizedText("Текст не вставился — он в буфере обмена",
+                             "The text never pasted — it's in the clipboard", language: language)
+    case (false, false):
+        return localizedText("Текст не вставился — он в «Истории»",
+                             "The text never pasted — it's in History", language: language)
+    case (false, true):
+        return localizedText("Текст не вставился", "The text never pasted", language: language)
     }
 }
 
