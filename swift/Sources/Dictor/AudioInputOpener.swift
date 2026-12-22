@@ -151,6 +151,8 @@ final class AudioInputOpener: @unchecked Sendable {
     private let environment: Environment
     private let lock = NSLock()
     private var isOpening = false
+    /// Пока вход открывался, сменился маршрут: опоздав, он уже не нужен.
+    private var openingIsStale = false
     /// Способы, чей вызов ещё не вернулся: второй раз их не зовут, иначе
     /// каждое нажатие занимало бы ещё один поток.
     private var busyRoutes: [AudioInputRoute] = []
@@ -182,6 +184,7 @@ final class AudioInputOpener: @unchecked Sendable {
             throw AudioInputOpenError.stillOpening
         }
         isOpening = true
+        openingIsStale = false
         lock.unlock()
 
         let startedAt = ProcessInfo.processInfo.systemUptime
@@ -318,6 +321,12 @@ final class AudioInputOpener: @unchecked Sendable {
 
     private func keepLateInput(_ input: OpenedAudioInput, preference: String) {
         lock.lock()
+        guard !openingIsStale else {
+            lock.unlock()
+            log("AudioCapture: late input belongs to the previous route, closing")
+            close(input.session)
+            return
+        }
         lateInput = (input, preference)
         lock.unlock()
         DispatchQueue.global(qos: .utility).asyncAfter(
@@ -326,6 +335,24 @@ final class AudioInputOpener: @unchecked Sendable {
                 log("AudioCapture: late input was not needed, closing")
                 unused.input.session.close()
             }
+    }
+
+    /// Вход, который никто ещё не забрал: опоздал или до сих пор открывается.
+    var hasUnclaimedInput: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isOpening || lateInput != nil
+    }
+
+    /// Вход по умолчанию сменился: опоздавший открыт со старого, а настройка
+    /// у него та же, и следующее нажатие взяло бы его как свой.
+    func discardLateInput() {
+        lock.lock()
+        openingIsStale = isOpening
+        lock.unlock()
+        guard let late = takeLateInput() else { return }
+        log("AudioCapture: late input belongs to the previous route, closing")
+        close(late.input.session)
     }
 
     /// Забирает опоздавший вход под замком: таймер и запись его не поделят.

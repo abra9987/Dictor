@@ -62,8 +62,10 @@ private final class ProbeRig: @unchecked Sendable {
     }
 
     /// `behaviours` — по `route.label`; не названный путь открывается.
+    /// `directIsPatient` — прямой захват не укладывается в общий предел, и
+    /// опоздавший вход сам за время проверки не закроется.
     init(preferred: AudioInputDevice?, systemDefault: AudioInputDevice?,
-         behaviours: [String: ProbeInput.Behaviour]) {
+         behaviours: [String: ProbeInput.Behaviour], directIsPatient: Bool = false) {
         self.behaviours = behaviours
         currentDefault = systemDefault
         var environment = AudioInputOpener.Environment()
@@ -79,11 +81,11 @@ private final class ProbeRig: @unchecked Sendable {
         }
         environment.engineDeadline = 0.2
         environment.engineForgivenWithin = 0.5
-        environment.directDeadline = 0.2
+        environment.directDeadline = directIsPatient ? 5 : 0.2
         environment.continuityDeadline = 5
         environment.totalDeadline = 0.5
         environment.closeDeadline = 0.2
-        environment.lateInputLifetime = 0.6
+        environment.lateInputLifetime = directIsPatient ? 5 : 0.6
         capture = AudioCapture(opener: AudioInputOpener(environment: environment))
     }
 }
@@ -116,6 +118,7 @@ extension DictorSelfTest {
         try testSilentEngineIsReplacedMidRecording()
         try testHeadphonesArriveMidRecording()
         try testHeadphonesArriveAfterRecording()
+        try testLateInputOfPreviousRouteIsDropped()
         try testSlowEngineIsForgiven()
         try testDirectInputBuffers()
     }
@@ -396,37 +399,98 @@ extension DictorSelfTest {
             for (chosen, busy) in [("", false), ("", true), ("built-in", false), ("built-in", true)] {
                 let rig = ProbeRig(preferred: chosen.isEmpty ? nil : ProbeRig.builtIn,
                                    systemDefault: ProbeRig.builtIn, behaviours: [:])
-                let app = DictorApp()
-                let defaults = app.settings.defaults
-                let domain = UserDefaults.argumentDomain
-                let saved = defaults.volatileDomain(forName: domain)
-                defaults.removeVolatileDomain(forName: domain)
-                defaults.setVolatileDomain(saved.merging([Settings.keyInputDevice: chosen]) { $1 }, forName: domain)
-                defer {
-                    defaults.removeVolatileDomain(forName: domain)
-                    defaults.setVolatileDomain(saved, forName: domain)
-                }
-                app.audio = rig.capture
-                app.isCoreRuntimeReady = true
-                app.isReady = true
-                try rig.capture.startRecording(inputDevicePreference: chosen)
-                _ = rig.capture.endRecording()
+                try withReadyApp(rig, chosen: chosen) { app in
+                    try rig.capture.startRecording(inputDevicePreference: chosen)
+                    _ = rig.capture.endRecording()
 
-                app.isBusy = busy
-                rig.systemDefault = ProbeRig.headset
-                app.handleDefaultInputChange()
-                if busy {
-                    try expect(rig.inputs[0].closeCount, equals: 0, "nothing blocks the main thread before insertion")
-                    app.isBusy = false
-                    app.runDeferredAudioRouteRefreshIfNeeded()
+                    app.isBusy = busy
+                    rig.systemDefault = ProbeRig.headset
+                    app.handleDefaultInputChange()
+                    if busy {
+                        try expect(rig.inputs[0].closeCount, equals: 0,
+                                   "nothing blocks the main thread before insertion")
+                        app.isBusy = false
+                        app.runDeferredAudioRouteRefreshIfNeeded()
+                    }
+                    try expect(rig.inputs[0].closeCount, equals: chosen.isEmpty ? 1 : 0,
+                               "the old input is closed, a microphone chosen by hand stays open (busy: \(busy))")
+                    try expect(app.isReady, equals: true, "the hotkey keeps working")
+                    try rig.capture.startRecording(inputDevicePreference: chosen)
+                    try expect(rig.inputs.count, equals: chosen.isEmpty ? 2 : 1,
+                               "the next press records from the new default input")
+                    rig.capture.stopEngine()
                 }
-                try expect(rig.inputs[0].closeCount, equals: chosen.isEmpty ? 1 : 0,
-                           "the old input is closed, a microphone chosen by hand stays open (busy: \(busy))")
-                try expect(app.isReady, equals: true, "the hotkey keeps working")
-                try rig.capture.startRecording(inputDevicePreference: chosen)
-                try expect(rig.inputs.count, equals: chosen.isEmpty ? 2 : 1,
-                           "the next press records from the new default input")
-                rig.capture.stopEngine()
+            }
+        }
+    }
+
+    /// Готовая служба на подставном входе. Выбор микрофона подменён только в
+    /// этом процессе: настройки работающей службы не трогаем.
+    @MainActor
+    private static func withReadyApp(_ rig: ProbeRig, chosen: String,
+                                     _ body: (DictorApp) throws -> Void) throws {
+        let app = DictorApp()
+        let defaults = app.settings.defaults
+        let domain = UserDefaults.argumentDomain
+        let saved = defaults.volatileDomain(forName: domain)
+        defaults.removeVolatileDomain(forName: domain)
+        defaults.setVolatileDomain(saved.merging([Settings.keyInputDevice: chosen]) { $1 }, forName: domain)
+        defer {
+            defaults.removeVolatileDomain(forName: domain)
+            defaults.setVolatileDomain(saved, forName: domain)
+        }
+        app.audio = rig.capture
+        app.isCoreRuntimeReady = true
+        app.isReady = true
+        try body(app)
+    }
+
+    /// Вход не открылся к нажатию, человек отпустил клавишу, а вход по
+    /// умолчанию тем временем сменился. Опоздавший вход открыт со старого.
+    private static func testLateInputOfPreviousRouteIsDropped() throws {
+        let slowMic = "direct: MacBook Pro Microphone"
+        try MainActor.assumeIsolated {
+            for chosen in ["", "built-in"] {
+                for duringPress in [true, false] {
+                    for openedBeforeChange in [true, false] {
+                        let note = "chosen: \(chosen), during the press: \(duringPress), opened first: \(openedBeforeChange)"
+                        let rig = ProbeRig(preferred: chosen.isEmpty ? nil : ProbeRig.builtIn,
+                                           systemDefault: ProbeRig.builtIn,
+                                           behaviours: ["engine": .hangs, slowMic: .hangs], directIsPatient: true)
+                        func press() -> Bool {
+                            do {
+                                try rig.capture.startRecording(inputDevicePreference: chosen)
+                                return true
+                            } catch { return false }
+                        }
+                        try withReadyApp(rig, chosen: chosen) { app in
+                            try expect(press(), equals: false, "nothing opened in time (\(note))")
+                            guard let slow = rig.inputs.first(where: { $0.route.label == slowMic }) else {
+                                throw SelfTestFailure.failed("the slow microphone was never called (\(note))")
+                            }
+                            func open() { slow.release(); Thread.sleep(forTimeInterval: 0.15) }
+                            @MainActor func change() {
+                                rig.systemDefault = ProbeRig.headset
+                                app.handleDefaultInputChange()
+                            }
+                            app.isRecording = duringPress
+                            if duringPress { change() }
+                            if openedBeforeChange { open() }
+                            app.isRecording = false
+                            if duringPress { app.runDeferredAudioRouteRefreshIfNeeded() } else { change() }
+                            if !openedBeforeChange { open() }
+
+                            try expect(waitUntil { press() }, equals: true, "the next press opens an input (\(note))")
+                            try expect(rig.routes.last, equals: chosen.isEmpty ? "direct: AirPods" : slowMic,
+                                       "it records from the new default, or from the chosen microphone (\(note))")
+                            try expect(slow.closeCount, equals: chosen.isEmpty ? 1 : 0,
+                                       "only a late input of the previous route is closed (\(note))")
+                        }
+                        _ = rig.capture.endRecording()
+                        rig.capture.stopEngine()
+                        rig.inputs.forEach { $0.release() }
+                    }
+                }
             }
         }
     }

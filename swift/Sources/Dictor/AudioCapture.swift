@@ -460,6 +460,13 @@ final class AudioCapture: @unchecked Sendable {
                         staying: staying)
     }
 
+    /// Есть вход, который опоздал к прошлой записи или ещё открывается для неё.
+    var hasUnclaimedInput: Bool { opener.hasUnclaimedInput }
+
+    /// Не в `stopEngine`: его зовёт и само нажатие, а опоздавший вход после
+    /// этого законно забирает страж.
+    func discardLateInput() { opener.discardLateInput() }
+
     /// Вход открылся посреди записи уже после предела ожидания, и звук с него
     /// пишется. Забираем его себе: иначе через `lateInputLifetime` его закроют
     /// как ненужный посреди фразы. false — забирать пока нечего; звук может

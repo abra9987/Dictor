@@ -364,6 +364,17 @@ extension DictorApp {
         }
     }
 
+    /// С входом по умолчанию устарел и тот, что опоздал к прошлой записи.
+    /// Выбранный микрофон от маршрута не зависит, его опоздавший вход ещё
+    /// пригодится.
+    private func closeInputOfPreviousRoute(reason: String) {
+        closeIdleAudioInputIfNeeded(reason: reason)
+        guard normalizedInputDevicePreference(settings.inputDevice) == nil else { return }
+        MainThreadCheckpoint.section("audio: late input close") {
+            audio.discardLateInput()
+        }
+    }
+
     /// Надели или сняли наушники. Движок об этом сообщает не всегда (при
     /// подключении AirPods 17 декабря промолчал), поэтому за входом по
     /// умолчанию следим и сами.
@@ -372,7 +383,7 @@ extension DictorApp {
         switch defaultInputChangeAction(isTerminating: isTerminating,
                                         isRecording: isRecording,
                                         isBusy: isBusy,
-                                        isInputOpen: audio.isEngineStarted,
+                                        isInputOpen: audio.isEngineStarted || audio.hasUnclaimedInput,
                                         hasChosenMicrophone: hasChosenMicrophone) {
         case .ignore:
             return
@@ -383,7 +394,7 @@ extension DictorApp {
         case .deferRefresh:
             pendingAudioRouteRefresh = true
         case .closeInput:
-            closeIdleAudioInputIfNeeded(reason: "default input change")
+            closeInputOfPreviousRoute(reason: "default input change")
         }
     }
 
@@ -428,7 +439,7 @@ extension DictorApp {
         guard pendingAudioRouteRefresh,
               !isRecording, !isBusy, startupTask == nil, isCoreRuntimeReady, !isTerminating else { return false }
         pendingAudioRouteRefresh = false
-        closeIdleAudioInputIfNeeded(reason: "deferred audio configuration change")
+        closeInputOfPreviousRoute(reason: "deferred audio configuration change")
         return true
     }
 
