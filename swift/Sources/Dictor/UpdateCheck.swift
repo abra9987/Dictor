@@ -453,7 +453,8 @@ private func launchPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
         workDirectory: prepared.workDirectory.path,
         backupAppPath: backupURL.path,
         appPath: appURL.path,
-        language: language
+        language: language,
+        agentPlistCopyPath: DictorAgentService.writePlistCopy(in: prepared.workDirectory) ?? ""
     )
     let helperPath = try writePrivateUpdateHelperScript(script)
 

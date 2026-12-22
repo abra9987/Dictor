@@ -86,8 +86,16 @@ extension DictorSelfTest {
                        equals: serviceStatusPrimaryRoute(kind) != nil,
                        "«\(kind.identity)»: the button and its action must come together")
         }
-        try expect(serviceStatusPrimaryRoute(.off), equals: .start(enablingAutostart: false),
-                   "starting once must not switch autostart back on")
+        // Отметка об обновлении остаётся в файле состояния и после него.
+        let ending = AgentRuntimeState(status: "stopped", detail: "", updatedAt: 1000, pid: 0, isReady: false,
+                                       isRecording: false, isTranscribing: false, speechModelReady: false,
+                                       missingPermissions: [], hotkeyName: "", triggerMode: "", isUpdating: true)
+        try expect(updateIsUnderWay(ending, serviceRunning: false, now: 1030), equals: true,
+                   "the service is away while the app is being replaced")
+        try expect(updateIsUnderWay(ending, serviceRunning: false, now: 1090), equals: false,
+                   "a service that never came back must get its Start button")
+        try expect(updateIsUnderWay(ending, serviceRunning: true, now: 9000), equals: true,
+                   "a running service speaks for itself")
 
         // «Выйти» при выключенном автозапуске: файла нет, выгружать по нему нечего.
         try expect(DictorAgentService.bootoutArguments,

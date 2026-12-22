@@ -60,7 +60,10 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
                                            agentLabel: String = AGENT_LABEL,
                                            // По той же причине: самотест проверяет отказ `open`,
                                            // а настоящий запустил бы второй Dictor.
-                                           openCommand: String = "/usr/bin/open") -> String {
+                                           openCommand: String = "/usr/bin/open",
+                                           // Описание службы на случай выключенного автозапуска:
+                                           // тогда её файла в LaunchAgents нет.
+                                           agentPlistCopyPath: String = "") -> String {
     let preparing = localizedText("Подготавливаю замену приложения…",
                                   "Preparing to replace the application…",
                                   language: language)
@@ -99,6 +102,11 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
     INFO_PLIST="$APP_PATH/Contents/Info.plist"
     SERVICE="gui/$(/usr/bin/id -u)/\#(agentLabel)"
     AGENT_PLIST="$HOME/Library/LaunchAgents/\#(agentLabel).plist"
+    AGENT_PLIST_COPY=\#(shellSingleQuoted(agentPlistCopyPath))
+    # До первой остановки: вышедшая сама служба для launchd ещё загружена, а
+    # выключенная человеком — уже нет, и поднимать её обратно нельзя.
+    WAS_LOADED=0
+    /bin/launchctl print "$SERVICE" >/dev/null 2>&1 && WAS_LOADED=1
 
     timestamp() {
         /bin/date -u '+%Y-%m-%dT%H:%M:%SZ'
@@ -146,6 +154,20 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
         /usr/bin/codesign --verify --deep --strict "$APP_PATH"
     }
 
+    # Службу поднимаем сами, а не надеемся, что это сделает запущенное
+    # приложение: диктовка — то, ради чего Dictor стоит на машине, и
+    # обновление не имеет права её потерять. Если приложение поднимет
+    # службу первым, bootstrap просто вернёт ошибку «уже загружена».
+    restore_service() {
+        if [ ! -f "$AGENT_PLIST" ]; then
+            [ "$WAS_LOADED" = "1" ] && [ -f "$AGENT_PLIST_COPY" ] || return 0
+            AGENT_PLIST="$AGENT_PLIST_COPY"
+        fi
+        /bin/sleep 2
+        /bin/launchctl bootstrap "gui/$(/usr/bin/id -u)" "$AGENT_PLIST" >/dev/null 2>&1 ||
+            /bin/launchctl kickstart "$SERVICE" >/dev/null 2>&1 || true
+    }
+
     rollback() {
         log "Rolling back the application bundle."
         if [ -d "$BACKUP_APP" ]; then
@@ -155,6 +177,7 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
         state "failed" \#(shellSingleQuoted(failed))
         if [ "$SHOULD_RELAUNCH" = "1" ] && [ -d "$APP_PATH" ]; then
             "$OPEN_COMMAND" "$APP_PATH" 2>/dev/null || true
+            restore_service
         fi
         exit 1
     }
@@ -192,14 +215,7 @@ func dictorDirectUpdateHelperScript(pid: pid_t,
             /bin/sleep 2
             "$OPEN_COMMAND" "$APP_PATH" || log "open failed after the update"
         }
-        # Службу поднимаем сами, а не надеемся, что это сделает запущенное
-        # приложение: диктовка — то, ради чего Dictor стоит на машине, и
-        # обновление не имеет права её потерять. Если приложение поднимет
-        # службу первым, bootstrap просто вернёт ошибку «уже загружена».
-        if [ -f "$AGENT_PLIST" ]; then
-            /bin/sleep 2
-            /bin/launchctl bootstrap "gui/$(/usr/bin/id -u)" "$AGENT_PLIST" >/dev/null 2>&1 || true
-        fi
+        restore_service
     fi
     /bin/sleep 2
     state "complete" \#(shellSingleQuoted(complete))

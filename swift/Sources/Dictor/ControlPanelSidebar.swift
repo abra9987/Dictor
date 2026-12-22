@@ -140,7 +140,7 @@ extension DictorControlPanelApp {
         let state = AgentRuntimeStateStore.read()
         let running = agentRunningForWindow()
 
-        if state?.isUpdating == true { return .updating }
+        if updateIsUnderWay(state, serviceRunning: running) { return .updating }
         if let operation = serviceOperation, operation != .stopping { return .starting }
         if !settings.agentEnabled && !running { return .off }
         if !running { return .failed }
@@ -294,11 +294,7 @@ extension DictorControlPanelApp {
             // «Состояние и диагностика».
             // Подвал сайдбара ведёт ровно туда, где ответ.
             openServiceTab()
-        case .start(let enablingAutostart):
-            if enablingAutostart {
-                settings.agentEnabled = true
-                _ = settings.refreshFromDisk()
-            }
+        case .start:
             beginServiceOperation(.starting)
         case .restart:
             beginServiceOperation(.restarting)

@@ -346,21 +346,29 @@ func serviceStatusPresentation(_ kind: ServiceStatusKind,
     }
 }
 
+/// Идёт ли обновление. Уходя, служба оставляет эту отметку в последнем
+/// состоянии, и снять её некому: если после обновления служба не поднялась,
+/// окно вечно обещало бы «диктовка вернётся сама» — и без кнопки «Запустить».
+func updateIsUnderWay(_ state: AgentRuntimeState?, serviceRunning: Bool,
+                      now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+    guard let state, state.isUpdating == true else { return false }
+    return serviceRunning || now - state.updatedAt < 60
+}
+
 /// Что делает главная кнопка подвала. Отдельно от нажатия, чтобы самотест
 /// видел кнопку без действия: нажимать её по-настоящему он не может — это
 /// запуск службы.
 enum ServiceStatusPrimaryRoute: Equatable {
     case statusPage
-    case start(enablingAutostart: Bool)
+    /// Автозапуск не трогает: просили запустить сейчас, а не навсегда.
+    case start
     case restart
 }
 
 func serviceStatusPrimaryRoute(_ kind: ServiceStatusKind) -> ServiceStatusPrimaryRoute? {
     switch kind {
     case .needsPermission: return .statusPage
-    case .failed: return .start(enablingAutostart: true)
-    // Автозапуск не трогаем: просили запустить сейчас, а не навсегда.
-    case .off: return .start(enablingAutostart: false)
+    case .failed, .off: return .start
     case .versionMismatch: return .restart
     default: return nil
     }

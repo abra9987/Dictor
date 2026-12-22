@@ -383,6 +383,20 @@ enum DictorAgentService {
         try desiredPlistData().write(to: launchAgentURL, options: [.atomic])
     }
 
+    /// Автозапуск включили, пока служба ещё поднимается: запускать её второй
+    /// раз незачем, а файл, который запуск уже убрал, вернуть надо.
+    static func enableAutostart() {
+        try? writeLaunchAgentPlist()
+    }
+
+    /// Описание службы для помощника обновления. При выключенном автозапуске
+    /// файла в LaunchAgents нет, и поднять службу обратно было бы не из чего.
+    static func writePlistCopy(in directory: URL) -> String? {
+        let copy = directory.appendingPathComponent("agent.plist")
+        guard (try? desiredPlistData().write(to: copy, options: [.atomic])) != nil else { return nil }
+        return copy.path
+    }
+
     /// Обновляет plist, установленный прошлой версией. Уже загруженная в
     /// launchd конфигурация от этого не меняется — новая политика KeepAlive
     /// вступит в силу при следующей загрузке службы, а текущую сессию

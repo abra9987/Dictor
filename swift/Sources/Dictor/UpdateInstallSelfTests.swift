@@ -341,6 +341,11 @@ extension DictorSelfTest {
             .write(to: openStub, atomically: true, encoding: .utf8)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: openStub.path)
 
+        let label = "com.raul.dictor.self-test-\(UUID().uuidString)"
+        let plistCopy = workDirectory.appendingPathComponent("agent.plist")
+        try PropertyListSerialization.data(
+            fromPropertyList: ["Label": label, "ProgramArguments": ["/bin/sleep", "60"], "RunAtLoad": true],
+            format: .xml, options: 0).write(to: plistCopy)
         let script = dictorDirectUpdateHelperScript(
             pid: Int32.max,
             targetVersion: "9.8.7",
@@ -350,8 +355,9 @@ extension DictorSelfTest {
             backupAppPath: root.appendingPathComponent("Applications/.backup.app").path,
             appPath: currentApp.path,
             language: .english,
-            agentLabel: "com.raul.dictor.self-test-\(UUID().uuidString)",
-            openCommand: openStub.path
+            agentLabel: label,
+            openCommand: openStub.path,
+            agentPlistCopyPath: plistCopy.path
         )
         // Скрипт исполняется по-настоящему: ни службы, ни `open` владельца
         // Mac он касаться не должен ни на одной ветке.
@@ -360,8 +366,19 @@ extension DictorSelfTest {
                        "the executed update script must not reach \(foreign)")
         }
         try script.write(to: helperPath, atomically: true, encoding: .utf8)
+        // Автозапуск выключен: служба загружена, а файла в LaunchAgents нет.
+        let service = "gui/\(getuid())/\(label)"
+        let loaded = DictorAgentService.run("/bin/launchctl",
+                                            ["bootstrap", "gui/\(getuid())", plistCopy.path]).status == 0
+        defer { DictorAgentService.run("/bin/launchctl", ["bootout", service]) }
         let run = DictorAgentService.run("/bin/bash", [helperPath.path])
         try expect(run.status, equals: 0, "a failed open must not fail the update: \(run.output)")
+        // На машине без графического сеанса загрузить пробную службу некуда.
+        if loaded {
+            let state = DictorAgentService.run("/bin/launchctl", ["print", service])
+            try expect(state.output.contains("state = running"), equals: true,
+                       "dictation that ran before the update runs after it, with autostart off too")
+        }
         try expect(UpdateProgressState.read(from: statePath.path)?.phase, equals: Optional("complete"),
                    "the new version is installed, and that is what the window must say")
         let info = NSDictionary(contentsOf: currentApp.appendingPathComponent("Contents/Info.plist"))
