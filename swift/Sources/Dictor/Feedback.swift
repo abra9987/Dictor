@@ -43,8 +43,15 @@ enum Feedback {
         "audio route", "engine configuration change", "event tap", "crash", "failed",
     ]
     static let summaryMaxLines = 60
+    /// Столько сводки хранит сервер (LIMITS["summary"] в feedback.py), конец
+    /// длиннее он отрезает молча, а в конце — строки ближе всего к поломке.
+    /// Считает он кодовыми точками, поэтому и здесь unicodeScalars.
+    static let summaryMaxScalars = 6000
+    /// Одна строка бывает до 4 КБ и вытеснила бы собой все остальные.
+    static let summaryMaxLineScalars = 400
 
-    static func summary(logLines: [String], serviceLine: String) -> String {
+    static func summary(logLines: [String], serviceLine: String,
+                        archiveNote: String? = nil) -> String {
         var counts: [String: Int] = [:]
         var picked: [String] = []
         for line in logLines {
@@ -55,11 +62,22 @@ enum Feedback {
         let header = [
             "Dictor \(currentBundleVersion()) (\(currentBundleBuild())), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
             serviceLine.isEmpty ? nil : serviceLine,
+            archiveNote,
             counts.isEmpty ? "Notable log lines: none"
                 : "Notable log lines: " + counts.sorted { $0.key < $1.key }
                     .map { "\($0.key) ×\($0.value)" }.joined(separator: ", "),
         ].compactMap { $0 }
-        return (header + ["", "Last of them:"] + picked.suffix(summaryMaxLines)).joined(separator: "\n")
+        let head = (header + ["", "Last of them:"]).joined(separator: "\n")
+        // Не влезает всё — жертвуем старыми строками, а не свежими.
+        var room = summaryMaxScalars - head.unicodeScalars.count
+        var newest: [String] = []
+        for line in picked.suffix(summaryMaxLines).reversed() {
+            let short = String(String.UnicodeScalarView(line.unicodeScalars.prefix(summaryMaxLineScalars)))
+            room -= short.unicodeScalars.count + 1
+            guard room >= 0 else { break }
+            newest.append(short)
+        }
+        return ([head] + newest.reversed()).joined(separator: "\n")
     }
 
     static func payload(kind: FeedbackKind, text: String, contact: String,
@@ -296,7 +314,7 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
         let language = self.language
         Task.detached(priority: .userInitiated) {
             var archiveData: Data?
-            var archiveNote = ""
+            var archiveNote: String?
             if attach {
                 do {
                     let archive = try ProblemReport.build(diagnostics: diagnosticsText)
@@ -307,12 +325,12 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
                     // Без текста ошибки: в нём бывает путь с именем человека.
                     let nsError = error as NSError
                     log("feedback: report archive failed (\(nsError.domain) \(nsError.code))")
-                    archiveNote = "\nArchive: not attached, building it failed (\(nsError.domain) \(nsError.code))"
+                    archiveNote = "Archive: not attached, building it failed (\(nsError.domain) \(nsError.code))"
                 }
             }
             let lines = (try? recentDiagnosticLogLines(maxBytes: 400_000, maxLines: 4000)) ?? []
-            let summary = Feedback.summary(logLines: attach ? lines : [], serviceLine: serviceLine)
-                + archiveNote
+            let summary = Feedback.summary(logLines: attach ? lines : [], serviceLine: serviceLine,
+                                           archiveNote: archiveNote)
             let payload = Feedback.payload(kind: kind, text: text, contact: contact,
                                            language: language, summary: summary, archive: archiveData)
             let result = await Feedback.submit(payload)
@@ -377,6 +395,24 @@ extension DictorSelfTest {
         try expect(summary.contains("update check"), equals: false, "ordinary lines stay out")
         let bare = Feedback.summary(logLines: [], serviceLine: "Service: ready")
         try expect(bare.contains("Notable log lines: none"), equals: true, "no log without the tick")
+
+        // Шестьдесят длинных строк не влезают в предел сервера: пропасть
+        // должны старые, а не те, что ближе всего к поломке.
+        let note = "Archive: not attached, building it failed (NSCocoaErrorDomain 512)"
+        let long = (0..<60).map { index in
+            "[10:00:\(index)] insert failed #\(index) ".padding(toLength: 160, withPad: "ж", startingAt: 0)
+        } + ["[10:01:00] insert failed: the very last line"]
+        let tight = Feedback.summary(logLines: long, serviceLine: "Service: ready", archiveNote: note)
+        try expect(tight.unicodeScalars.count <= Feedback.summaryMaxScalars, equals: true,
+                   "the summary fits what the server keeps: \(tight.unicodeScalars.count)")
+        try expect(tight.hasSuffix(long[60]), equals: true, "the newest line survives, order kept")
+        try expect(tight.contains(note), equals: true, "the note about the missing archive survives")
+        try expect(tight.contains("failed #59 "), equals: true, "the lines before it survive too")
+        try expect(tight.contains("failed #1 "), equals: false, "the oldest lines are the ones dropped")
+        let huge = Feedback.summary(logLines: [lines[2], "failed " + String(repeating: "x", count: 9000)],
+                                    serviceLine: "")
+        try expect(huge.contains("main thread stalled: no answer"), equals: true,
+                   "one huge line does not push out the rest")
 
         let payload = Feedback.payload(kind: .idea, text: "  тёмная тема \n", contact: " Рустам ",
                                        language: .russian, summary: bare, archive: nil)
