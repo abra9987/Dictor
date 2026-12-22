@@ -286,6 +286,13 @@ extension DictorSelfTest {
                      "зайди на example.com/api/json", "запрос на localhost:3000/api/json",
                      "проверь 192.168.0.1/api и http://localhost/json?type=api"] {
             try expect(run(name), equals: name, "a file name or an address must keep its case")
+            // Боевой путь — ещё и с сопоставлением по звучанию.
+            let real = TranscriptCorrector.apply(
+                to: name,
+                corrections: dictationCorrections(user: [], includeBuiltInSpellings: true,
+                                                  includeLatinTermRestorations: true),
+                lexicon: SystemLexicon.russian).text
+            try expect(real, equals: name, "sound matching must leave it alone too")
         }
         try expect(run("это https://json.org/api и json, node.js/sql, версия 1.5/json"),
                    equals: "это https://json.org/api и JSON, node.js/SQL, версия 1.5/JSON",

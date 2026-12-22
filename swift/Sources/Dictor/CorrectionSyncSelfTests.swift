@@ -287,9 +287,11 @@ extension DictorSelfTest {
             NSError(domain: NSCocoaErrorDomain, code: code,
                     userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 13)])
         }
-        try expect("\(refusal(513))" != "\(refusal(513))", equals: true,
+        // Обе живы одновременно — иначе второй могла бы достаться память первой.
+        let first = refusal(513), second = refusal(513)
+        try expect("\(first)" != "\(second)", equals: true,
                    "the full text differs every time, so it cannot be the key")
-        try expect(correctionSyncErrorKey(refusal(513)), equals: correctionSyncErrorKey(refusal(513)),
+        try expect(correctionSyncErrorKey(first), equals: correctionSyncErrorKey(second),
                    "the same refusal is the same error whatever is nested in it")
         try expect(correctionSyncErrorKey(refusal(513)) != correctionSyncErrorKey(refusal(640)), equals: true,
                    "a full disk after a refusal is news")
