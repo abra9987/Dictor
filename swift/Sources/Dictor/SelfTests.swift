@@ -52,6 +52,8 @@ enum DictorSelfTest {
             return runSuite("quit-state", testQuitLeavesServiceEnabled)
         case "service-off":
             return runSuite("service-off", testAutostartOffIsNotDictationOff)
+        case "shortcut-blocked":
+            return runSuite("shortcut-blocked", testShortcutBlockedNoticeNamesRealStatus)
         case "service-menu":
             return runSuite("service-menu", testServiceMenuAndStatusRoutes)
         case "chart-hover":
@@ -173,6 +175,7 @@ enum DictorSelfTest {
         try testServiceStatusHold()
         try testQuitLeavesServiceEnabled()
         try testAutostartOffIsNotDictationOff()
+        try testShortcutBlockedNoticeNamesRealStatus()
         try testServiceMenuAndStatusRoutes()
         try testStatsChartHover()
         try testHistorySearchClearButton()

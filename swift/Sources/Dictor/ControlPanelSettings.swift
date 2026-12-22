@@ -273,11 +273,8 @@ extension DictorControlPanelApp {
             return
         }
         if DictorAgentService.isAgentRunning(), state?.isReady != true {
-            showError(
-                title: t("Служба ещё запускается", "Service Is Still Starting"),
-                detail: t("Дождитесь статуса «Работает» и попробуйте изменить сочетание ещё раз.",
-                          "Wait for the Running status, then try changing the shortcut again.")
-            )
+            let notice = shortcutBlockedNotice(currentServiceStatus(), language: language)
+            showError(title: notice.title, detail: notice.detail)
             return
         }
 
@@ -449,5 +446,27 @@ extension DictorControlPanelApp {
 
     private func refreshSettingsWindow() {
         refresh(force: true)
+    }
+}
+
+/// Почему сейчас нельзя сменить сочетание: служба есть, но не готова. Ждать
+/// просим, только когда это поможет; названия берутся из подвала, чтобы текст
+/// не звал дожидаться статуса, которого на экране не бывает.
+func shortcutBlockedNotice(_ kind: ServiceStatusKind,
+                           language: InterfaceLanguage) -> (title: String, detail: String) {
+    func t(_ ru: String, _ en: String) -> String { localizedText(ru, en, language: language) }
+    switch kind {
+    case .needsPermission, .failed, .noMicrophone:
+        let shown = serviceStatusPresentation(kind, language: language)
+        return (shown.title,
+                shown.subtitle + ". " + t("Подробности: Настройки → Состояние и диагностика.",
+                                          "See Settings → Status and diagnostics."))
+    // И «Готово» тоже: статус на экране отстаёт от службы на долю секунды.
+    default:
+        let ready = serviceStatusPresentation(.ready(latencyMilliseconds: nil, modelUpdate: nil),
+                                              language: language).title
+        return (t("Служба ещё запускается", "The Service Is Still Starting"),
+                t("Дождитесь, пока внизу окна появится «\(ready)», и попробуйте ещё раз.",
+                  "Wait until the bottom of the window says “\(ready)”, then try again."))
     }
 }

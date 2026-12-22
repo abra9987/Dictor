@@ -2,6 +2,29 @@ import AppKit
 
 #if DEBUG
 extension DictorSelfTest {
+    /// Отказ сменить сочетание: ждать просим, только когда ждать есть чего.
+    static func testShortcutBlockedNoticeNamesRealStatus() throws {
+        for language in [InterfaceLanguage.russian, .english] {
+            let ready = serviceStatusPresentation(.ready(latencyMilliseconds: nil), language: language).title
+            for kind in [ServiceStatusKind.starting, .warmingUp, .ready(latencyMilliseconds: nil)] {
+                let notice = shortcutBlockedNotice(kind, language: language)
+                try expect(notice.detail.contains(ready), equals: true,
+                           "\(kind.identity), \(language): the status to wait for must exist on screen")
+                try expect(notice.title == ready, equals: false,
+                           "\(kind.identity), \(language): a refusal must not be titled «ready»")
+            }
+            for kind in [ServiceStatusKind.needsPermission(name: "X"), .failed, .noMicrophone] {
+                let notice = shortcutBlockedNotice(kind, language: language)
+                try expect(notice.title, equals: serviceStatusPresentation(kind, language: language).title,
+                           "\(kind.identity), \(language): the refusal must name what is wrong")
+                for wait in ["Дождитесь", "Wait", ready] {
+                    try expect(notice.detail.contains(wait), equals: false,
+                               "\(kind.identity), \(language): waiting does not help here")
+                }
+            }
+        }
+    }
+
     /// Выключенный автозапуск — не выключенная диктовка: служба работает
     /// дальше, и панель меню-бара обязана говорить о ней правду. А если
     /// службы и вправду нет, окно предлагает её запустить.
