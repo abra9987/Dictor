@@ -288,19 +288,21 @@ extension DictorControlPanelApp {
     }
 
     @objc private func serviceStatusPrimaryClicked(_ sender: Any?) {
-        switch currentServiceStatus() {
-        case .needsPermission:
+        switch serviceStatusPrimaryRoute(currentServiceStatus()) {
+        case .statusPage:
             // Разрешения — состояние службы, и живут они на странице
             // «Состояние и диагностика».
             // Подвал сайдбара ведёт ровно туда, где ответ.
             openServiceTab()
-        case .failed:
-            settings.agentEnabled = true
-            _ = settings.refreshFromDisk()
+        case .start(let enablingAutostart):
+            if enablingAutostart {
+                settings.agentEnabled = true
+                _ = settings.refreshFromDisk()
+            }
             beginServiceOperation(.starting)
-        case .versionMismatch:
+        case .restart:
             beginServiceOperation(.restarting)
-        default:
+        case nil:
             break
         }
     }

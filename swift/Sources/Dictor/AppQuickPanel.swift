@@ -53,7 +53,9 @@ extension DictorApp: QuickPanelDelegate {
 
     private func rawQuickPanelServiceStatus() -> ServiceStatusKind {
         if installingUpdateVersion != nil { return .updating }
-        if !settings.agentEnabled { return .off }
+        // Автозапуск здесь не спрашиваем: панель рисует сама служба, а значит,
+        // она работает. Раньше выключенный автозапуск выдавался за выключенную
+        // диктовку — рядом с включённым тумблером.
         if let missing = missingPermissions().first {
             return .needsPermission(name: localizedPermissionTitle(missing,
                                                                    language: settings.interfaceLanguage))

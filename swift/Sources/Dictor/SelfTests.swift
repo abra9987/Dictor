@@ -50,6 +50,8 @@ enum DictorSelfTest {
             return runSuite("service-status", testServiceStatusHold)
         case "quit-state":
             return runSuite("quit-state", testQuitLeavesServiceEnabled)
+        case "service-off":
+            return runSuite("service-off", testAutostartOffIsNotDictationOff)
         case "service-menu":
             return runSuite("service-menu", testServiceMenuAndStatusRoutes)
         case "chart-hover":
@@ -168,6 +170,7 @@ enum DictorSelfTest {
         try testSpeechModelStartupStatus()
         try testServiceStatusHold()
         try testQuitLeavesServiceEnabled()
+        try testAutostartOffIsNotDictationOff()
         try testServiceMenuAndStatusRoutes()
         try testStatsChartHover()
         try testHistorySearchClearButton()

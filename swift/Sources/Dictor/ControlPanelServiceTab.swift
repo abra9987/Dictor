@@ -383,6 +383,9 @@ extension DictorControlPanelApp {
             }.value
 
             guard let self else { return }
+            if Self.shouldRemoveAutostart(after: operation, agentEnabled: self.settings.agentEnabled) {
+                DictorAgentService.disableAutostart()
+            }
             if failure == nil {
                 await self.waitForServiceResult(operation: operation, startedAt: operationStartedAt)
             }
@@ -397,6 +400,14 @@ extension DictorControlPanelApp {
                 )
             }
         }
+    }
+
+    /// Запуск и перезапуск кладут файл автозапуска: без него launchd службу не
+    /// поднимет. Если автозапуск выключен, файл после этого убирается — иначе
+    /// любой перезапуск из окна молча включал бы его обратно.
+    nonisolated static func shouldRemoveAutostart(after operation: ControlPanelServiceOperation,
+                                      agentEnabled: Bool) -> Bool {
+        operation != .stopping && !agentEnabled
     }
 
     private func waitForServiceResult(operation: ControlPanelServiceOperation,

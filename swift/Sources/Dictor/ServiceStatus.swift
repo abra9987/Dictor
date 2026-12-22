@@ -13,7 +13,8 @@ import AppKit
 // Макет разводит девять состояний по трём признакам:
 //   идёт работа (2–5)  — маркер-волна, движение, ни одной кнопки;
 //   нужен человек (7–8) — квадрат, ничего не движется, есть кнопка;
-//   выключено (9)      — пустое кольцо, приглушённый серый, кнопки нет.
+//   выключено (9)      — пустое кольцо, приглушённый серый, кнопка «Запустить»:
+//                        без службы нет и меню-бара, включить больше негде.
 // Кнопка есть только там, где требуется человек: она и есть сигнал.
 
 enum ServiceStatusKind: Equatable {
@@ -50,7 +51,8 @@ enum ServiceStatusKind: Equatable {
     /// поломка службы, а отключённое устройство — и лечится не кнопкой
     /// «Запустить», а подключением; служба подхватит микрофон сама.
     case noMicrophone
-    /// 9 · Выключена намеренно. Не поломка, поэтому ни кнопки, ни движения.
+    /// 9 · Не запущена, потому что автозапуск выключен. Не поломка, поэтому
+    /// ни тревожного цвета, ни движения; видна только в окне.
     case off
     /// Служба работает, но из прежней версии приложения. Так бывает, когда
     /// человек ставит обновление сам — перетаскивает новое приложение поверх
@@ -329,7 +331,8 @@ func serviceStatusPresentation(_ kind: ServiceStatusKind,
 
     case .off:
         return .init(title: t("Диктовка выключена", "Dictation is off"),
-                     subtitle: t("включите тумблером в меню", "turn it on from the menu"))
+                     subtitle: t("служба не запущена", "the service is not running"),
+                     primaryAction: t("Запустить", "Start"))
 
     case .versionMismatch(let running, let installed):
         // Требует человека, но не поломка: диктовка работает, просто старая.
@@ -340,6 +343,26 @@ func serviceStatusPresentation(_ kind: ServiceStatusKind,
                                  "the service is still running \(running)"),
                      primaryAction: t("Перезапустить службу", "Restart the service"),
                      wantsAttention: true)
+    }
+}
+
+/// Что делает главная кнопка подвала. Отдельно от нажатия, чтобы самотест
+/// видел кнопку без действия: нажимать её по-настоящему он не может — это
+/// запуск службы.
+enum ServiceStatusPrimaryRoute: Equatable {
+    case statusPage
+    case start(enablingAutostart: Bool)
+    case restart
+}
+
+func serviceStatusPrimaryRoute(_ kind: ServiceStatusKind) -> ServiceStatusPrimaryRoute? {
+    switch kind {
+    case .needsPermission: return .statusPage
+    case .failed: return .start(enablingAutostart: true)
+    // Автозапуск не трогаем: просили запустить сейчас, а не навсегда.
+    case .off: return .start(enablingAutostart: false)
+    case .versionMismatch: return .restart
+    default: return nil
     }
 }
 
@@ -556,31 +579,38 @@ func exportServiceStatusPreviews(to directory: URL) throws {
         ("10-paused", .paused),
     ]
 
+    // Обе локали: длинная английская подпись в 188 pt ведёт себя иначе.
+    let settings = Settings.shared
+    let savedLanguage = settings.interfaceLanguage
+    defer { settings.interfaceLanguage = savedLanguage }
     var exported = 0
-    for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
-                                     ("dark", NSAppearance.Name.darkAqua)] {
-        for (name, kind) in kinds {
-            let panel = DictorControlPanelApp()
-            let view = panel.serviceStatusFooterPreview(for: kind, language: .russian)
-            // Ширина сайдбара из макета — 220. Фон обязателен: подвал сам по
-            // себе прозрачный, и без бумаги сайдбара тёмная тема снималась бы
-            // светлым текстом на белом.
-            let host = PaperBackgroundView(frame: NSRect(x: 0, y: 0, width: 220, height: 110))
-            host.appearance = NSAppearance(named: appearanceName)
-            host.fill = SD.C.sidebarPaper
-            view.translatesAutoresizingMaskIntoConstraints = false
-            host.addSubview(view)
-            NSLayoutConstraint.activate([
-                view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
-                view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
-                view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
-            ])
-            host.layoutSubtreeIfNeeded()
-            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
-            host.cacheDisplay(in: host.bounds, to: rep)
-            guard let data = rep.representation(using: .png, properties: [:]) else { continue }
-            try data.write(to: directory.appendingPathComponent("status-\(name)-\(suffix).png"))
-            exported += 1
+    for (language, prefix) in [(InterfaceLanguage.russian, ""), (.english, "en-")] {
+        settings.interfaceLanguage = language
+        for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
+                                         ("dark", NSAppearance.Name.darkAqua)] {
+            for (name, kind) in kinds {
+                let panel = DictorControlPanelApp()
+                let view = panel.serviceStatusFooterPreview(for: kind, language: language)
+                // Ширина сайдбара из макета — 220. Фон обязателен: подвал сам по
+                // себе прозрачный, и без бумаги сайдбара тёмная тема снималась бы
+                // светлым текстом на белом.
+                let host = PaperBackgroundView(frame: NSRect(x: 0, y: 0, width: 220, height: 110))
+                host.appearance = NSAppearance(named: appearanceName)
+                host.fill = SD.C.sidebarPaper
+                view.translatesAutoresizingMaskIntoConstraints = false
+                host.addSubview(view)
+                NSLayoutConstraint.activate([
+                    view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                    view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                    view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+                ])
+                host.layoutSubtreeIfNeeded()
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                guard let data = rep.representation(using: .png, properties: [:]) else { continue }
+                try data.write(to: directory.appendingPathComponent("status-\(prefix)\(name)-\(suffix).png"))
+                exported += 1
+            }
         }
     }
     log("service status previews exported: \(exported) → \(directory.path)")
