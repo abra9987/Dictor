@@ -53,10 +53,7 @@ extension DictorApp {
     /// Черновики живого текста занимают ту же модель, поэтому вместе с ними
     /// распознавание на паузе не работает.
     func startEarlyTranscription() {
-        stopEarlyTranscription()
-        // Прошлую запись могли отменить посреди прохода.
-        earlyTranscriptionAttempt?.task.cancel()
-        earlyTranscriptionAttempt = nil
+        cancelEarlyTranscription()
         guard settings.earlyTranscriptionEnabled, liveTextTask == nil else { return }
         let audio = self.audio
         // Не на главном потоке: звук проверяется 20 раз в секунду.
@@ -91,6 +88,14 @@ extension DictorApp {
     func stopEarlyTranscription() {
         earlyTranscriptionTask?.cancel()
         earlyTranscriptionTask = nil
+    }
+
+    /// Запись кончилась не вставкой: начатый проход никто не заберёт, а он
+    /// держал бы модель и задерживал восстановление.
+    func cancelEarlyTranscription() {
+        stopEarlyTranscription()
+        earlyTranscriptionAttempt?.task.cancel()
+        earlyTranscriptionAttempt = nil
     }
 
     private func beginEarlyTranscription(
@@ -274,6 +279,13 @@ extension DictorSelfTest {
                        "a quiet tail reaches the early result on release")
             try expect(app.claimEarlyTranscription(samples: resumed, language: .auto) == nil,
                        equals: true, "an early result cannot be claimed twice")
+
+            let abandoned = Task<CompletedTranscriptionWorkerResult?, Never> { nil }
+            app.earlyTranscriptionAttempt = EarlyTranscriptionAttempt(
+                snapshot: hits[1], language: .auto, task: abandoned)
+            app.cancelEarlyTranscription()
+            try expect(abandoned.isCancelled && app.earlyTranscriptionAttempt == nil, equals: true,
+                       "a cancelled recording must free the model")
         }
 
         let defaults = UserDefaults(suiteName: "com.raul.dictor.selftest.early")!

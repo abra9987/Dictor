@@ -139,6 +139,7 @@ extension DictorApp {
         switch recordingReleaseAction(capturedSampleCount: samples.count) {
         case .discardTooShort(let duration):
             dur = duration
+            cancelEarlyTranscription()
             log("release: clip too short (\(String(format: "%.2f", dur)) s), discarding")
             PendingDictationRecovery.remove(captured.recoveryURL)
             hideRecordingHUD()
@@ -481,6 +482,7 @@ extension DictorApp {
         }
 
         cancelMaxDurationAutoRelease()
+        cancelEarlyTranscription()
         let captured = audio.endRecording()
         let duration = Double(captured.samples.count) / SAMPLE_RATE
         isRecording = false
@@ -538,7 +540,9 @@ extension DictorApp {
                         recordDictationUsage(text: processed.text,
                                              audioSeconds: duration,
                                              asrSeconds: timing.totalSeconds)
-                        outcome = copyIfHistoryIsOff(processed.text) ? .copiedToClipboard : .savedToHistory
+                        // Буфер отказал при выключенной «Истории» — текста нет нигде.
+                        outcome = settings.recentTranscriptLimit != .off ? .savedToHistory
+                            : copyIfHistoryIsOff(processed.text) ? .copiedToClipboard : .failed
                     } else {
                         outcome = .emptyTranscription
                     }
