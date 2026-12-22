@@ -175,6 +175,9 @@ enum AgentRuntimeStateStore {
     }
 
     static func write(_ state: AgentRuntimeState) {
+        // Самотест доходит и до обновления меню, а оно пишет сюда: окно
+        // приняло бы состояние проверки за состояние работающей службы.
+        guard CommandLine.arguments.dropFirst().first != "--self-test" else { return }
         do {
             let data = try JSONEncoder().encode(state)
             try data.write(to: url, options: [.atomic])

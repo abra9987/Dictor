@@ -119,6 +119,7 @@ extension DictorSelfTest {
         try testHeadphonesArriveMidRecording()
         try testHeadphonesArriveAfterRecording()
         try testLateInputOfPreviousRouteIsDropped()
+        try testIdleRouteChangeKeepsHotkey()
         try testSlowEngineIsForgiven()
         try testDirectInputBuffers()
     }
@@ -491,6 +492,22 @@ extension DictorSelfTest {
                         rig.inputs.forEach { $0.release() }
                     }
                 }
+            }
+        }
+    }
+
+    /// Движок сам сообщил о смене устройств, когда никто не диктует. Раньше
+    /// служба открывала вход заново, а клавиша тем временем не работала.
+    private static func testIdleRouteChangeKeepsHotkey() throws {
+        let rig = ProbeRig(preferred: nil, systemDefault: ProbeRig.builtIn, behaviours: [:])
+        try MainActor.assumeIsolated {
+            try withReadyApp(rig, chosen: "") { app in
+                try rig.capture.startRecording()
+                _ = rig.capture.endRecording()
+                app.handleAudioConfigurationChange()
+                try expect(rig.inputs[0].closeCount, equals: 1, "the old input is closed at once")
+                try expect(app.isReady && !app.isRestartingAudioInput, equals: true, "the hotkey keeps working")
+                try expect(rig.inputs.count, equals: 1, "nothing is opened until the next press")
             }
         }
     }
