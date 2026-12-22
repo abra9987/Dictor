@@ -80,6 +80,35 @@ extension DictorSelfTest {
                            "the draft at \(place) must stay on the screen: \(layout.frame)")
             }
         }
+        // У правого края черновик сдвигается один раз, а дальше растёт на
+        // месте: строки разной ширины не возят текст вбок.
+        let edgeCaret = GhostTextAnchor.caret(NSRect(x: main.maxX - 160, y: main.midY, width: 2, height: 18),
+                                              field: nil)
+        func edgeDraft(_ text: String) throws -> NSRect {
+            guard let layout = GhostTextLayout.make(text: text, anchor: edgeCaret, screen: main,
+                                                    measure: measure) else {
+                throw SelfTestFailure.failed("no draft at the right edge")
+            }
+            return layout.frame
+        }
+        let unshifted: CGFloat = main.maxX - 160 + 2 + 1 - GhostTextLayout.padding
+        try expect(try edgeDraft("да").minX, equals: unshifted, "a draft that fits stays at the caret")
+        var widths: Set<CGFloat> = []
+        var lefts: Set<CGFloat> = []
+        var said = ""
+        let speech = "давай перенесём завтрашний созвон на четверг потому что во вторник я не успею "
+            + "дочитать договор и собрать вопросы к юристу"
+        for word in speech.split(separator: " ") {
+            said += said.isEmpty ? String(word) : " " + word
+            let frame = try edgeDraft(said)
+            guard frame.minX != unshifted else { continue }
+            widths.insert(frame.width)
+            lefts.insert(frame.minX)
+        }
+        let shifted: CGFloat = main.maxX - GhostTextLayout.minimumWidth - GhostTextLayout.padding * 2
+        try expect(widths.count > 1, equals: true, "the probe must cover drafts of different widths")
+        try expect(lefts, equals: [shifted],
+                   "a growing draft at the right edge must not slide sideways")
         // Есть место — ни точки разницы: черновик стоит у курсора.
         for text in ["перенесём созвон на четверг", long] {
             try expect(GhostTextLayout.make(text: text, anchor: .caret(caret, field: field),

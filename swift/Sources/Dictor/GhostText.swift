@@ -139,6 +139,13 @@ struct GhostTextLayout: Equatable {
                            width: windowWidth,
                            height: windowHeight)
         if let screen {
+            // Не влез справа от курсора — встаёт на всю ширину переноса, а не
+            // на ширину строк: та меняется с каждым словом, и текст ездил бы
+            // вбок прямо под глазами.
+            let free = screen.maxX - padding - left
+            if width > free, lines.count > 1 || widest > free {
+                frame.origin.x = (screen.maxX - width - padding * 2).rounded(.down)
+            }
             frame.origin.x = max(screen.minX, min(frame.minX, screen.maxX - frame.width))
             frame.origin.y = max(screen.minY, frame.minY)
         }
