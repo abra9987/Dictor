@@ -56,6 +56,39 @@ extension DictorSelfTest {
         try expect(GhostTextLayout.make(text: "  ", anchor: .field(chat), measure: measure) == nil,
                    equals: true, "an empty draft should show nothing")
 
+        // У края экрана черновик сдвигается внутрь: справа и снизу стоят
+        // как раз самые свежие слова. Второй монитор — слева и ниже нуля.
+        let main = NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let second = NSRect(x: -1920, y: -200, width: 1920, height: 1080)
+        for display in [main, second] {
+            let atRight = NSRect(x: display.maxX - 40, y: display.midY, width: 2, height: 18)
+            let atBottom = NSRect(x: display.minX + 300, y: display.minY + 11, width: 2, height: 18)
+            let wide = NSRect(x: display.minX + 200, y: display.minY + 4, width: 900, height: 40)
+            for (place, anchor) in [("the right edge", GhostTextAnchor.caret(atRight, field: nil)),
+                                    ("the bottom", .caret(atBottom, field: wide)),
+                                    ("the corner", .caret(NSRect(x: display.maxX - 3, y: display.minY + 2,
+                                                                 width: 2, height: 18), field: nil))] {
+                guard let screen = anchor.screen(among: [main, second]),
+                      let layout = GhostTextLayout.make(text: long, anchor: anchor, screen: screen,
+                                                        measure: measure) else {
+                    throw SelfTestFailure.failed("no draft at \(place)")
+                }
+                try expect(screen, equals: display, "the draft belongs to the caret's display")
+                try expect(layout.lines.count, equals: GhostTextLayout.maxLines,
+                           "the draft at \(place) has all its lines")
+                try expect(display.contains(layout.frame), equals: true,
+                           "the draft at \(place) must stay on the screen: \(layout.frame)")
+            }
+        }
+        // Есть место — ни точки разницы: черновик стоит у курсора.
+        for text in ["перенесём созвон на четверг", long] {
+            try expect(GhostTextLayout.make(text: text, anchor: .caret(caret, field: field),
+                                            screen: main, measure: measure),
+                       equals: GhostTextLayout.make(text: text, anchor: .caret(caret, field: field),
+                                                    measure: measure),
+                       "away from the edges the screen must not move the draft")
+        }
+
         // Якорь из цели вставки: «caret» в способе — курсор, иначе поле.
         let identity = FocusedInsertionTargetIdentity(applicationPID: 1, windowToken: 1, elementToken: 1)
         let caretTarget = FocusedInsertionTargetFrame(frame: caret, visualFrame: field,
@@ -163,6 +196,18 @@ extension DictorSelfTest {
             ghost.setAnchor(.field(chat), fromCache: true)
             try expect(ghost.anchor, equals: .caret(caret, field: chat),
                        "a remembered target must not replace a live caret anchor")
+            // И само окно, а не только расчёт: контроллер знает свой экран.
+            if let screen = NSScreen.screens.first?.frame {
+                let edge = GhostTextController()
+                edge.begin()
+                edge.update(text: long)
+                edge.setAnchor(.caret(NSRect(x: screen.maxX - 40, y: screen.minY + 11, width: 2, height: 18),
+                                      field: nil))
+                let shown = edge.panel?.frame ?? .zero
+                edge.tearDown()
+                try expect(!shown.isEmpty && screen.contains(shown), equals: true,
+                           "the draft window must stay on the screen: \(shown)")
+            }
             ghost.vanishForInsertion()
             try expect(ghost.panel == nil, equals: true,
                        "the draft must be gone before the final text is pasted")

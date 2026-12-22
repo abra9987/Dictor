@@ -27,6 +27,20 @@ enum GhostTextAnchor: Equatable {
         }
     }
 
+    /// Экран, на котором стоит якорь: тот, что его содержит, иначе ближайший.
+    func screen(among screens: [NSRect]) -> NSRect? {
+        let place: NSRect
+        switch self {
+        case .caret(let caret, _): place = caret
+        case .field(let field): place = field
+        }
+        func distance(to screen: NSRect) -> CGFloat {
+            hypot(max(screen.minX - place.midX, 0, place.midX - screen.maxX),
+                  max(screen.minY - place.midY, 0, place.midY - screen.maxY))
+        }
+        return screens.min { distance(to: $0) < distance(to: $1) }
+    }
+
     /// Самое высокое поле, в котором черновик ставится без курсора: две
     /// строки с отступами. В высоком поле (терминал, многострочный ввод)
     /// без курсора не угадать, где встанет текст, — лучше счётчик.
@@ -62,15 +76,18 @@ struct GhostTextLayout: Equatable {
     static let fieldInset: CGFloat = 10
 
     /// Раскладка черновика у якоря. `measure` — ширина строки этим шрифтом:
-    /// параметром, чтобы самотест считал без шрифтов.
-    static func make(text: String, anchor: GhostTextAnchor,
+    /// параметром, чтобы самотест считал без шрифтов. `screen` — экран
+    /// якоря: у его края черновик сдвигается внутрь, иначе у курсора в конце
+    /// строки или в чате у нижнего края самые свежие слова были не видны.
+    /// Экран целиком, без вычета Дока: окно черновика стоит поверх него.
+    static func make(text: String, anchor: GhostTextAnchor, screen: NSRect? = nil,
                      measure: (String, CGFloat) -> CGFloat) -> GhostTextLayout? {
         let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).map(String.init)
         guard !words.isEmpty else { return nil }
 
         let fontSize: CGFloat
         let left: CGFloat
-        let right: CGFloat
+        var right: CGFloat
         let firstLineMidY: CGFloat
         switch anchor {
         case .caret(let caret, let field):
@@ -89,6 +106,7 @@ struct GhostTextLayout: Equatable {
                 : field.maxY - fieldInset - line / 2
         }
         let lineHeight = (fontSize * 1.35).rounded()
+        if let screen { right = min(right, screen.maxX - padding) }
         let width = max(minimumWidth, right - left)
 
         // Перенос по словам. Слово длиннее строки остаётся строкой целиком —
@@ -116,10 +134,14 @@ struct GhostTextLayout: Equatable {
         let windowWidth = (min(width, widest) + padding * 2).rounded(.up)
         let windowHeight = lineHeight * CGFloat(lines.count) + padding * 2
         let top = firstLineMidY + lineHeight / 2 + padding
-        let frame = NSRect(x: (left - padding).rounded(),
+        var frame = NSRect(x: (left - padding).rounded(),
                            y: (top - windowHeight).rounded(),
                            width: windowWidth,
                            height: windowHeight)
+        if let screen {
+            frame.origin.x = max(screen.minX, min(frame.minX, screen.maxX - frame.width))
+            frame.origin.y = max(screen.minY, frame.minY)
+        }
         return GhostTextLayout(frame: frame, lines: lines, fontSize: fontSize,
                                lineHeight: lineHeight)
     }
@@ -321,6 +343,7 @@ final class GhostTextController {
         guard force || phase == .live || phase == .transcribing else { return }
         guard let anchor,
               let layout = GhostTextLayout.make(text: text, anchor: anchor,
+                                                screen: anchor.screen(among: NSScreen.screens.map(\.frame)),
                                                 measure: { GhostTextLayout.measure($0, size: $1) })
         else {
             panel?.orderOut(nil)
