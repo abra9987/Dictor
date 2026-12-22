@@ -1,5 +1,22 @@
 import AppKit
 
+/// Что операция делает со службой. Отдельно от окна, чтобы тест проходил
+/// весь порядок действий, не трогая настоящую службу.
+struct ServiceOperationSteps: Sendable {
+    var start: @Sendable () throws -> Void
+    var restart: @Sendable () throws -> Void
+    var stop: @Sendable () -> Void
+    var agentEnabled: @Sendable () -> Bool
+    var disableAutostart: @Sendable () -> Void
+
+    static let live = ServiceOperationSteps(
+        start: { try DictorAgentService.installAndStart() },
+        restart: { try DictorAgentService.restart() },
+        stop: { DictorAgentService.stop() },
+        agentEnabled: { Settings.shared.agentEnabled },
+        disableAutostart: { DictorAgentService.disableAutostart() })
+}
+
 extension DictorControlPanelApp {
     // MARK: - Страница «Состояние и диагностика» — состояние, а не настройки
 
@@ -366,26 +383,11 @@ extension DictorControlPanelApp {
         let operationStartedAt = Date().timeIntervalSince1970
 
         Task { [weak self] in
-            let failure = await Task.detached(priority: .userInitiated) { () -> String? in
-                do {
-                    switch operation {
-                    case .starting:
-                        try DictorAgentService.installAndStart()
-                    case .restarting, .applyingSettings:
-                        try DictorAgentService.restart()
-                    case .stopping:
-                        DictorAgentService.stop()
-                    }
-                    return nil
-                } catch {
-                    return error.localizedDescription
-                }
+            let failure = await Task.detached(priority: .userInitiated) {
+                Self.runServiceOperation(operation, steps: .live)
             }.value
 
             guard let self else { return }
-            if Self.shouldRemoveAutostart(after: operation, agentEnabled: self.settings.agentEnabled) {
-                DictorAgentService.disableAutostart()
-            }
             if failure == nil {
                 await self.waitForServiceResult(operation: operation, startedAt: operationStartedAt)
             }
@@ -405,9 +407,23 @@ extension DictorControlPanelApp {
     /// Запуск и перезапуск кладут файл автозапуска: без него launchd службу не
     /// поднимет. Если автозапуск выключен, файл после этого убирается — иначе
     /// любой перезапуск из окна молча включал бы его обратно.
-    nonisolated static func shouldRemoveAutostart(after operation: ControlPanelServiceOperation,
-                                      agentEnabled: Bool) -> Bool {
-        operation != .stopping && !agentEnabled
+    nonisolated static func runServiceOperation(_ operation: ControlPanelServiceOperation,
+                                                steps: ServiceOperationSteps) -> String? {
+        // И после неудачи: файл ложится раньше, чем запуск может сорваться.
+        // Тумблер читаем в конце — его могли переключить, пока шёл запуск.
+        defer {
+            if operation != .stopping, !steps.agentEnabled() { steps.disableAutostart() }
+        }
+        do {
+            switch operation {
+            case .starting: try steps.start()
+            case .restarting, .applyingSettings: try steps.restart()
+            case .stopping: steps.stop()
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     private func waitForServiceResult(operation: ControlPanelServiceOperation,

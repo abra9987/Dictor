@@ -10,6 +10,12 @@ private final class MicrophonePickProbe: NSObject {
     }
 }
 
+/// Что и в каком порядке операция сделала со службой.
+private final class ServiceCallsProbe: @unchecked Sendable {
+    private(set) var names: [String] = []
+    func note(_ name: String) { names.append(name) }
+}
+
 extension DictorSelfTest {
     /// Отказ сменить сочетание: ждать просим, только когда ждать есть чего.
     static func testShortcutBlockedNoticeNamesRealStatus() throws {
@@ -87,12 +93,28 @@ extension DictorSelfTest {
                    "the service must be unloaded by name, its file may be gone")
 
         // Запуск кладёт файл автозапуска; выключенный автозапуск его убирает.
-        for operation in [ControlPanelServiceOperation.starting, .restarting, .applyingSettings] {
-            try expect(DictorControlPanelApp.shouldRemoveAutostart(after: operation, agentEnabled: false),
-                       equals: true, "\(operation.rawValue) must keep autostart off")
-            try expect(DictorControlPanelApp.shouldRemoveAutostart(after: operation, agentEnabled: true),
-                       equals: false, "\(operation.rawValue) must keep autostart on")
+        func trace(_ operation: ControlPanelServiceOperation, enabled: Bool, fails: Bool = false) -> [String] {
+            let calls = ServiceCallsProbe()
+            @Sendable func attempt(_ name: String) throws {
+                calls.note(name)
+                if fails { throw SelfTestFailure.failed("launchd said no") }
+            }
+            let failure = DictorControlPanelApp.runServiceOperation(operation, steps: ServiceOperationSteps(
+                start: { try attempt("start") }, restart: { try attempt("restart") },
+                stop: { calls.note("stop") }, agentEnabled: { enabled },
+                disableAutostart: { calls.note("no autostart") }))
+            return calls.names + (failure == nil ? [] : ["failed"])
         }
+        for (operation, call) in [(ControlPanelServiceOperation.starting, "start"),
+                                  (.restarting, "restart"), (.applyingSettings, "restart")] {
+            try expect(trace(operation, enabled: false), equals: [call, "no autostart"],
+                       "\(operation.rawValue) must not switch autostart back on")
+            try expect(trace(operation, enabled: true), equals: [call],
+                       "\(operation.rawValue) must keep autostart on")
+            try expect(trace(operation, enabled: false, fails: true), equals: [call, "no autostart", "failed"],
+                       "a failed \(operation.rawValue) must not switch autostart back on either")
+        }
+        try expect(trace(.stopping, enabled: false), equals: ["stop"], "stopping leaves nothing to remove")
     }
 
     /// Отказ выбранного микрофона виден в панели меню-бара, а из двух
