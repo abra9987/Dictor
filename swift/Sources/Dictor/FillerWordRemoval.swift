@@ -135,12 +135,17 @@ enum FillerWordRemover {
         //   6. Orphan punctuation after an existing sentence terminator:
         //      "x. , y" → "x. y" when removing "Um," after the period.
         //   7. Trailing whitespace
+        // Точка, за которой сразу буква или цифра, — часть слова («.NET»,
+        // «.env»), а не знак: ни пробел перед ней, ни её саму не трогаем.
+        // Двоеточие и тире забирают осиротевшую запятую: «сказал: эээ, нет».
         result = result.replacingOccurrences(of: #"\s*,(?:\s*,)+"#, with: ",", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"([.!?])\s+[,.;:!?]+\s*"#, with: "$1 ", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"\s+([.,!?;:])"#, with: "$1", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"([.!?])\s+(?:[,;:!?]|\.(?![\p{L}\p{N}]))+\s*"#, with: "$1 ", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"\s+([,!?;:]|\.(?![\p{L}\p{N}]))"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #",+([.!?;:])"#, with: "$1", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"([:;—–])\s*,"#, with: "$1", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"(?<=\s)([-—–])\s+[-—–](?=\s)"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        result = result.replacingOccurrences(of: #"^[\s,.;:!?]+"#, with: "", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"^(?:[\s,;:!?]|\.(?![\p{L}\p{N}]))+"#, with: "", options: .regularExpression)
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
         result = restoringCapitalization(in: result,
                                          targets: capitalizationRepairTargets)
@@ -202,7 +207,8 @@ enum FillerWordRemover {
         var sentenceTerminatorOrdinal = 0
         var shouldCapitalizeNextWord = targets.contains(.start)
 
-        for character in text {
+        for index in text.indices {
+            let character = text[index]
             if shouldCapitalizeNextWord {
                 if character.isLowercase {
                     result += character.uppercased()
@@ -218,7 +224,11 @@ enum FillerWordRemover {
 
             if isSentenceTerminator(character) {
                 sentenceTerminatorOrdinal += 1
-                if sentenceTargets.contains(sentenceTerminatorOrdinal) {
+                let next = text[text.index(after: index)...].first
+                if character == ".", let next, next.isLetter || next.isNumber {
+                    // Точка внутри написания: «.env» не становится «.Env».
+                    shouldCapitalizeNextWord = false
+                } else if sentenceTargets.contains(sentenceTerminatorOrdinal) {
                     shouldCapitalizeNextWord = true
                 }
             } else if shouldCapitalizeNextWord,

@@ -21,6 +21,28 @@ extension DictorSelfTest {
             try expect(cleaned.text, equals: "Давай, возьмём доску 20 мм и винты М8.",
                        "\(choice.rawValue): stretched Russian fillers go, millimetres stay")
         }
+        // Чистка после междометия не портит остальное: точку в начале слова и
+        // тире с двоеточием, между которыми оно стояло.
+        let spellings = dictationCorrections(user: [], includeBuiltInSpellings: true,
+                                             includeLatinTermRestorations: true)
+        for (raw, expected) in [
+            ("Мы пишем на dotnet, эээ, второй год.", "Мы пишем на .NET, второй год."),
+            ("We use dotnet uh every day.", "We use .NET every day."),
+            ("Эээ, dotnet тоже подходит.", ".NET тоже подходит."),
+            ("Ок. dotnet, эээ, тоже подходит.", "Ок. .NET, тоже подходит."),
+            ("Um, .env file is missing", ".env file is missing"),
+            ("Ready. Um, .env file is missing", "Ready. .env file is missing"),
+            ("Он сказал: эээ, нет.", "Он сказал: нет."),
+            ("Да — эээ — нет.", "Да — нет."),
+            ("Да - эээ - нет.", "Да - нет."),
+            ("Да — эээ, нет.", "Да — нет."),
+            ("Версия 3.5, эээ, вышла.", "Версия 3.5, вышла."),
+            ("Это, эээ, что-то вроде 5 - 3.", "Это, что-то вроде 5 - 3."),
+        ] {
+            try expect(processedDictationText(rawTranscript: raw, corrections: spellings,
+                                              removeFillerWords: true).text,
+                       equals: expected, "the cleanup after a filler must not damage the rest: \(raw)")
+        }
         let portuguese = FillerWordRemover.apply(to: "Tenho um carro novo.", language: DictationLanguage([.portuguese]))
         try expect(portuguese.text, equals: "Tenho um carro novo.", "Portuguese «um» is an article")
         let autoGerman = FillerWordRemover.apply(
