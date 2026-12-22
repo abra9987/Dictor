@@ -217,6 +217,16 @@ class Live(unittest.TestCase):
         self.assertEqual(feedback._in_flight, set())
         self.assertEqual(self.post({"kind": "idea", "text": "после"}, proxy_saw="203.0.113.80")[0], 200)
 
+    def test_deep_nesting_does_not_kill_the_server(self):
+        for depth in (10_000, 99_000):
+            raw = b'{"kind":"idea","text":' + b"[" * depth + b"]" * depth + b"}"
+            feedback._hits.clear()
+            self.assertEqual(self.post(None, raw=raw)[0], 400)
+        feedback._hits.clear()
+        self.assertEqual(self.post({"kind": ["idea"], "text": "a"})[0], 400)
+        feedback._hits.clear()
+        self.assertEqual(self.post({"kind": "idea", "text": "после них"})[0], 200)
+
     def test_two_large_bodies_are_parsed_one_after_another(self):
         self.assertLessEqual(feedback.MAX_BODIES, 2)
         guard, running, peak = threading.Lock(), [0], [0]

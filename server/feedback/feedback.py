@@ -53,6 +53,9 @@ LIMITS = {
 # 12 МБ такого «отчёта» съедают больше памяти, чем отпущено контейнеру. В base64
 # этих знаков нет, а полезного текста не больше 14 тысяч — честный отчёт далеко.
 MAX_JSON_MARKS = 100_000
+# Вложенные скобки json разбирает рекурсией на C. У потока в alpine стек мал, и
+# десяти тысяч `[` подряд хватало, чтобы уронить весь процесс, а не один запрос.
+PARSE_STACK_BYTES = 16 * 1024 * 1024
 KINDS = {"problem", "idea"}
 STATUSES = {"new", "seen", "fixed", "wontfix", "idea-later"}
 PER_IP_WINDOW = 600                  # 10 минут
@@ -196,7 +199,7 @@ def too_dense(body: bytes) -> bool:
 
 def store(payload: dict, ip_hash: str) -> int:
     kind = payload.get("kind")
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError("kind")
     text = clean(payload.get("text"), LIMITS["text"]).strip()
     attachment = b""
@@ -311,6 +314,8 @@ class Handler(BaseHTTPRequestHandler):
             except StorageFull:
                 sys.stderr.write("storage full: report with an archive refused\n")
                 return self.reply(507, {"error": "storage full, send without the archive"})
+            except RecursionError:
+                return self.reply(400, {"error": "bad report", "field": "nesting"})
             except (ValueError, json.JSONDecodeError, base64.binascii.Error) as exc:
                 return self.reply(400, {"error": "bad report", "field": str(exc)[:40]})
         finally:
@@ -326,6 +331,10 @@ class Server(ThreadingHTTPServer):
     предела десятки молчащих соединений заняли бы их все."""
     daemon_threads = True
     request_queue_size = 32
+
+    def __init__(self, *args, **kwargs):
+        threading.stack_size(PARSE_STACK_BYTES)
+        super().__init__(*args, **kwargs)
 
     def process_request(self, request, client_address):
         if not _connections.acquire(blocking=False):
