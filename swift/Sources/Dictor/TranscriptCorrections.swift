@@ -315,7 +315,14 @@ enum TranscriptCorrector {
             parts[parts.count - 1] = inflectedWordPattern(for: last,
                                                           splitTolerant: isSplitTolerant(correction))
         }
-        return #"(?<![\p{L}\p{N}_])"# + parts.joined(separator: #"\s+"#) + #"(?![\p{L}\p{N}_])"#
+        let body = parts.joined(separator: #"\s+"#)
+        if BuiltInSpellings.contains(correction) {
+            // Точка или @ вплотную — это имя файла, домен или почта: «JSON» в
+            // package.json — уже другой файл. Справа только латиница и цифры:
+            // «в json.Потом» — пропущенный пробел, а не имя.
+            return #"(?<![\p{L}\p{N}_.@])"# + body + #"(?![\p{L}\p{N}_])(?![.@][A-Za-z0-9])(?!://)"#
+        }
+        return #"(?<![\p{L}\p{N}_])"# + body + #"(?![\p{L}\p{N}_])"#
     }
 
     /// Разрыв внутри названия разрешён только записи из одного слова с правом

@@ -272,6 +272,19 @@ extension DictorSelfTest {
         try expect(run("это рапира и api"), equals: "это рапира и API",
                    "a match inside another word must not be replaced")
 
+        // Имена файлов, домены и почта остаются как есть.
+        for name in ["открой package.json и index.html", "поправь style.css", "зайди на api.openai.com",
+                     "напиши на name@gmail.com", "лежит на github.com", "открой http://github.com/foo",
+                     "адрес https://json.org"] {
+            try expect(run(name), equals: name, "a file name or an address must keep its case")
+        }
+        try expect(run("это json. и html/css, в json: ключ"), equals: "это JSON. и HTML/CSS, в JSON: ключ",
+                   "ordinary punctuation next to a word still lets the spelling through")
+        try expect(run("всё в json.Потом в vs code"), equals: "всё в JSON.Потом в VS Code",
+                   "a missing space before a Russian sentence is not a file name")
+        try expect(run("открой package.json", user: [TranscriptCorrection(source: "json", replacement: "Json")]),
+                   equals: "открой package.Json", "the user's own entry still works inside a file name")
+
         // Уже написанное правильно не считается правкой — иначе счётчик
         // сообщал бы о работе, которой не было.
         try expect(TranscriptCorrector.apply(

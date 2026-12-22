@@ -49,6 +49,14 @@ enum BuiltInSpellings {
 
     static var count: Int { pairs.count }
 
+    private static let bySource = Dictionary(uniqueKeysWithValues: all.map { ($0.source, $0) })
+
+    /// Запись из набора, а не слово человека с тем же источником: свои слова
+    /// он вправе находить и внутри имени файла.
+    static func contains(_ correction: TranscriptCorrection) -> Bool {
+        bySource[correction.source] == correction
+    }
+
     private static let pairs: [(String, String)] = [
         // Языки и платформы
         ("javascript", "JavaScript"), ("typescript", "TypeScript"),
