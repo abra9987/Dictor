@@ -635,6 +635,8 @@ final class OnboardingPracticeStepView: OnboardingStepView {
 
     @objc private func finishTapped() { actions?.onboardingFinishTapped() }
 
+    var fieldText: String { field.textView.string }
+
     /// Поле должно быть первым откликающимся, иначе вставка уйдёт мимо.
     func focusField() {
         window?.makeFirstResponder(field.textView)
@@ -650,11 +652,17 @@ final class OnboardingPracticeStepView: OnboardingStepView {
                 "Press the hotkey, say something, press it again. The text lands in the field below.")
         hint.stringValue = holds ? t("удерживайте и говорите", "hold and speak")
                                  : t("нажмите, скажите, нажмите ещё раз", "press, speak, press again")
-        field.setSuccess(snapshot.practiceDone)
-        successRow.isHidden = !snapshot.practiceDone
-        if snapshot.practiceDone {
+        field.setSuccess(snapshot.practice != .waiting)
+        successRow.isHidden = snapshot.practice == .waiting
+        switch snapshot.practice {
+        case .waiting:
+            break
+        case .inHistory:
             successLabel.stringValue = t("Готово — текст попал в историю",
                                          "Done — the text is in your history")
+        case .inField:
+            successLabel.stringValue = t("Готово — текст в поле, история выключена",
+                                         "Done — the text is in the field, history is off")
         }
     }
 }

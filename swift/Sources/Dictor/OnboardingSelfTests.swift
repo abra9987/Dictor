@@ -78,5 +78,50 @@ extension DictorSelfTest {
             }
         }
     }
+
+    /// Удачная проба называется удачной и без «Истории», и при полном архиве:
+    /// раньше успех считали по выросшему счёту записей.
+    static func testOnboardingPracticeSucceedsWithoutHistory() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func outcome(newest: TimeInterval?, off: Bool, field: String) -> OnboardingPractice {
+            onboardingPractice(newestEntryAt: newest.map { start.addingTimeInterval($0) }, startedAt: start,
+                               historyOff: off, fieldText: field)
+        }
+        try expect(outcome(newest: 5, off: false, field: "проба"), equals: .inHistory,
+                   "a fresh entry is a success, however full the archive is")
+        try expect(outcome(newest: -5, off: true, field: "проба"), equals: .inField,
+                   "with History off the text in the field is the proof")
+        try expect(outcome(newest: nil, off: true, field: " \n"), equals: .waiting,
+                   "an empty field proves nothing")
+        try expect(outcome(newest: -5, off: false, field: "набрано руками"), equals: .waiting,
+                   "with History on typing by hand must not pass for a dictation")
+
+        try MainActor.assumeIsolated {
+            for (language, saved, unsaved) in [(InterfaceLanguage.russian, "попал в историю", "история выключена"),
+                                               (.english, "in your history", "history is off")] {
+                let page = OnboardingPageView(language: language, actions: nil)
+                var snapshot = previewSnapshot(for: .practice, language: language, triggerMode: .toggle)
+                snapshot.practice = .waiting
+                page.apply(step: .practice, snapshot: snapshot)
+                let waiting = visibleTexts(in: page).joined(separator: " ")
+                try expect(waiting.contains(saved) || waiting.contains(unsaved), equals: false,
+                           "nothing is done before the first dictation, \(language)")
+                for (practice, expected, wrong) in [(OnboardingPractice.inField, unsaved, saved),
+                                                    (.inHistory, saved, unsaved)] {
+                    snapshot.practice = practice
+                    page.apply(step: .practice, snapshot: snapshot)
+                    let shown = visibleTexts(in: page).joined(separator: " ")
+                    try expect(shown.contains(expected) && !shown.contains(wrong), equals: true,
+                               "\(practice), \(language): say where the text really is")
+                }
+                // Текст из поля доходит до решения.
+                @MainActor func editor(in view: NSView) -> NSTextView? {
+                    (view as? NSTextView) ?? view.subviews.lazy.compactMap { editor(in: $0) }.first
+                }
+                editor(in: page)?.string = "проба"
+                try expect(page.practiceFieldText, equals: "проба", "the page must report the practice field")
+            }
+        }
+    }
 }
 #endif

@@ -23,14 +23,31 @@ struct OnboardingSnapshot {
     var modelReady: Bool
     var downloadFraction: Double?
     var hotkeyCaps: [String]
-    var dictatedText: String?
-    var practiceDone: Bool
+    var practice: OnboardingPractice
     var language: InterfaceLanguage
     /// Держать клавишу или нажать дважды: первый запуск учит тому, как она
     /// настроена.
     var triggerMode: TriggerMode
     /// Служба сообщила об ошибке, а модели так и нет: ждать больше нечего.
     var modelFailed = false
+}
+
+/// Удалась ли пробная диктовка — и где её теперь искать.
+enum OnboardingPractice: Equatable {
+    case waiting
+    case inHistory
+    /// «История» выключена: кроме поля, текста нигде нет.
+    case inField
+}
+
+/// Свежая запись, а не выросший счёт: в полном архиве новая запись вытесняет
+/// старую, и счёт стоит. А при выключенной «Истории» судить можно только по
+/// тексту в самом поле.
+func onboardingPractice(newestEntryAt: Date?, startedAt: Date,
+                        historyOff: Bool, fieldText: String) -> OnboardingPractice {
+    if let newestEntryAt, newestEntryAt > startedAt { return .inHistory }
+    let hasText = !fieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    return historyOff && hasText ? .inField : .waiting
 }
 
 /// «error» служба пишет и о микрофоне, и о хоткее; о модели — только пока её нет.
@@ -42,11 +59,10 @@ func onboardingModelFailed(status: String?, speechModelReady: Bool?) -> Bool {
 final class OnboardingFlow {
     private(set) var step: OnboardingStep
     private let settings = Settings.shared
-    private let historyBaseline: Int
+    private let startedAt = Date()
 
-    private init(step: OnboardingStep, historyBaseline: Int) {
+    private init(step: OnboardingStep) {
         self.step = step
-        self.historyBaseline = historyBaseline
     }
 
     /// Возвращает поток, если онбординг нужно показать, иначе nil.
@@ -90,21 +106,22 @@ final class OnboardingFlow {
             step = .practice
         }
         log("onboarding: presenting at step \(step)")
-        return OnboardingFlow(step: step, historyBaseline: settings.recentTranscriptEntries.count)
+        return OnboardingFlow(step: step)
     }
 
-    func currentSnapshot() -> OnboardingSnapshot {
+    func currentSnapshot(practiceFieldText: String = "") -> OnboardingSnapshot {
         let runtime = AgentRuntimeStateStore.read()
-        let entries = settings.recentTranscriptEntries
-        let practiced = entries.count > historyBaseline
+        let newest = settings.recentTranscriptEntries.first
+        let practice = onboardingPractice(newestEntryAt: newest?.createdAt, startedAt: startedAt,
+                                          historyOff: settings.recentTranscriptLimit == .off,
+                                          fieldText: practiceFieldText)
         return OnboardingSnapshot(
             granted: Set(Permission.allCases.filter { Permissions.isGranted($0) }),
             modelReady: runtime?.speechModelReady ?? false,
             downloadFraction: runtime?.downloadProgressFraction,
             hotkeyCaps: keycapLabels(for: settings.configuredHotkey,
                                      language: settings.interfaceLanguage),
-            dictatedText: practiced ? entries.first?.text : nil,
-            practiceDone: practiced,
+            practice: practice,
             language: settings.interfaceLanguage,
             triggerMode: settings.triggerMode,
             modelFailed: onboardingModelFailed(status: runtime?.status,
@@ -193,13 +210,15 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
     log("onboarding previews exported: \(exported) → \(directory.path)")
 }
 
-/// Шаги, на которых что-то пошло не так, — для снимков и для проверки ширины.
+/// Шаги, на которых что-то идёт не как обычно, — для снимков и для проверки ширины.
 @MainActor
 func troubledSnapshots(language: InterfaceLanguage) -> [(OnboardingStep, String, OnboardingSnapshot)] {
     var failed = previewSnapshot(for: .model, language: language, triggerMode: .toggle)
     failed.downloadFraction = nil
     failed.modelFailed = true
-    return [(.model, "-failed", failed)]
+    var unsaved = previewSnapshot(for: .practice, language: language, triggerMode: .toggle)
+    unsaved.practice = .inField
+    return [(.model, "-failed", failed), (.practice, "-history-off", unsaved)]
 }
 
 @MainActor
@@ -210,24 +229,23 @@ func previewSnapshot(for step: OnboardingStep,
     switch step {
     case .welcome, .languages:
         return OnboardingSnapshot(granted: [], modelReady: false, downloadFraction: nil,
-                                  hotkeyCaps: caps, dictatedText: nil, practiceDone: false,
+                                  hotkeyCaps: caps, practice: .waiting,
                                   language: language,
                                   triggerMode: triggerMode)
     case .permissions:
         return OnboardingSnapshot(granted: [.microphone], modelReady: false,
                                   downloadFraction: nil, hotkeyCaps: caps,
-                                  dictatedText: nil, practiceDone: false, language: language,
+                                  practice: .waiting, language: language,
                                   triggerMode: triggerMode)
     case .model:
         return OnboardingSnapshot(granted: Set(Permission.allCases), modelReady: false,
                                   downloadFraction: 0.64, hotkeyCaps: caps,
-                                  dictatedText: nil, practiceDone: false, language: language,
+                                  practice: .waiting, language: language,
                                   triggerMode: triggerMode)
     case .practice:
         return OnboardingSnapshot(granted: Set(Permission.allCases), modelReady: true,
                                   downloadFraction: 1, hotkeyCaps: caps,
-                                  dictatedText: "Проверка связи, кажется, всё работает как надо.",
-                                  practiceDone: true, language: language,
+                                  practice: .inHistory, language: language,
                                   triggerMode: triggerMode)
     }
 }

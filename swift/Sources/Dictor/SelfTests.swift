@@ -76,6 +76,8 @@ enum DictorSelfTest {
             return runSuite("speech-pause", testSpeechPause)
         case "onboarding":
             return runSuite("onboarding", testOnboardingTeachesTheTriggerMode)
+        case "onboarding-practice":
+            return runSuite("onboarding-practice", testOnboardingPracticeSucceedsWithoutHistory)
         case "onboarding-model":
             return runSuite("onboarding-model", testOnboardingShowsModelFailure)
         case "spellings":
@@ -191,6 +193,7 @@ enum DictorSelfTest {
         try testSpeechPause()
         try testOnboardingTeachesTheTriggerMode()
         try testOnboardingShowsModelFailure()
+        try testOnboardingPracticeSucceedsWithoutHistory()
         try testShortcutConflictIsRefusedAloud()
         try testInstallKeepsTheOldAppUntilTheNewOneIsReady()
         try testBuiltInSpellings()

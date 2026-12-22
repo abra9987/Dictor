@@ -231,6 +231,11 @@ final class OnboardingPageView: NSView {
         view.apply(snapshot)
     }
 
+    /// Что сейчас стоит в поле пробной диктовки (пусто, пока до него не дошли).
+    var practiceFieldText: String {
+        (stepViews[.practice] as? OnboardingPracticeStepView)?.fieldText ?? ""
+    }
+
     private func stepView(for step: OnboardingStep) -> OnboardingStepView {
         if let existing = stepViews[step] { return existing }
         let view: OnboardingStepView

@@ -203,7 +203,7 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     /// на шаге пробы это уносило бы поле ввода вместе с фокусом раз в тик.
     func applyOnboarding() {
         guard let flow = onboardingFlow, let page = onboardingPage else { return }
-        var snapshot = flow.currentSnapshot()
+        var snapshot = flow.currentSnapshot(practiceFieldText: page.practiceFieldText)
         // Служба перезапускается, а в файле состояния ещё прошлая ошибка.
         if serviceOperation != nil { snapshot.modelFailed = false }
         flow.advance(with: snapshot)
