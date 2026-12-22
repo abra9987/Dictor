@@ -22,6 +22,13 @@ struct EarlyTranscriptionAttempt {
     let snapshot: SpeechPause.Snapshot
     let language: DictationLanguage
     let task: Task<CompletedTranscriptionWorkerResult?, Never>
+
+    /// Проход больше не нужен: заговорили снова или нашлась новая пауза.
+    /// Второе бывает и без первого: порог падает вместе с шумом, и вздох,
+    /// который прежний снимок речью не считал, начинает новую паузу.
+    func isOutdated(newPause: SpeechPause.Snapshot?, samples: [Float]) -> Bool {
+        newPause != nil || !snapshot.staysQuiet(in: samples)
+    }
 }
 
 enum EarlyTranscriptionTiming {
@@ -67,10 +74,10 @@ extension DictorApp {
                                                               limit: EarlyTranscriptionTiming.maximumSamples)
                 else { return }
                 let snapshot = scanner.poll(segments)
-                // Заговорили снова — проход уже не пригодится. Отменяем сразу:
-                // иначе он держал бы модель, и его ждали бы и следующая
-                // пауза, и чистовик после отпускания (до 0,9 с в журнале).
-                if let stale = active, !stale.snapshot.staysQuiet(in: scanner.samples) {
+                // Проход уже не пригодится — отменяем сразу: иначе он держал бы
+                // модель, новой паузе она ответила бы отказом, а чистовик
+                // после отпускания ждал бы его конца (до 0,9 с в журнале).
+                if let stale = active, stale.isOutdated(newPause: snapshot, samples: scanner.samples) {
                     stale.task.cancel()
                     _ = await stale.task.value
                     active = nil
@@ -243,6 +250,23 @@ extension DictorSelfTest {
         try expect(scanner.samples == resumed, equals: true, "early recognition receives the entire prefix")
         try expect(capture.segments(after: 0, limit: resumed.count - 1) == nil, equals: true,
                    "long recordings stop polling")
+
+        // Речь кончилась, стало тише, и человек вздохнул. Первая пауза ещё
+        // годна по своему порогу, а порог уже упал: нашлась вторая.
+        var sigh = recording(seconds: 6, noise: 0.0002, speech: 0.01, spoken: [0.5...4.0])
+        for index in Int(4.0 * SAMPLE_RATE)..<sigh.count {
+            let time = Double(index) / SAMPLE_RATE
+            sigh[index] = ((4.5...4.6).contains(time) ? 0.0007 : 0.0001) * (index % 2 == 0 ? 1 : -1)
+        }
+        let pauses = SpeechPause.snapshots(in: sigh, step: EarlyTranscriptionTiming.pollSamples)
+        try expect(pauses.count, equals: 2, "a sigh after the speech starts a second pause")
+        try expect(pauses[0].staysQuiet(in: sigh), equals: true,
+                   "the first pass is still valid by its own threshold")
+        let running = EarlyTranscriptionAttempt(snapshot: pauses[0], language: .auto, task: Task { nil })
+        try expect(running.isOutdated(newPause: pauses[1], samples: sigh), equals: true,
+                   "a new pause must free the model from the pass still running")
+        try expect(running.isOutdated(newPause: nil, samples: sigh), equals: false,
+                   "silence alone must not cancel a pass")
 
         // Доходим до решения службы на отпускании, не меняя настройку
         // работающего агента: подмена видна только процессу самотеста.
