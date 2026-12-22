@@ -34,9 +34,10 @@ recording to a server, charge monthly, and stop working without a connection —
 for something your Mac has the hardware to do by itself.
 
 Dictor does it on the machine. The audio never leaves it, and is deleted the
-moment the text exists. The internet is needed twice: once to download the
-speech model, and every six hours to ask a single number — whether a newer
-version exists. Turn that off and the app makes no network calls at all.
+moment the text exists. The internet is needed for two things: to download the
+speech model — once, and again when an update brings a new one — and to ask a
+single number, whether a newer version exists. Turn that check off and the app
+goes online only for the model.
 
 |  | Dictor | Cloud dictation | Built-in macOS dictation |
 |---|---|---|---|
@@ -133,7 +134,8 @@ Requires macOS 14 and Apple Silicon.
 - Transcripts and statistics stay on your Mac, in your user library.
 - No accounts, no analytics, no crash reporting, no identifiers of any kind.
 - Network destinations are two: `huggingface.co`, where the speech model comes
-  from (once — and again only if the cached files fail their integrity check),
+  from (once — and again only if the cached files fail their integrity check or
+  an update brings a new model),
   and the update channel, which answers with a version number and, during an
   update, the archive. The update check sends a fixed user agent and can be
   turned off.

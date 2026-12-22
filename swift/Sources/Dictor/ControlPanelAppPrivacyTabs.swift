@@ -93,10 +93,10 @@ extension DictorControlPanelApp {
         }
         let updatesRow = SDRowView(
             title: t("Проверять обновления", "Check for updates"),
-            subtitle: t("Раз в 6 часов приложение спрашивает номер последней версии. "
-                        + "Это единственный сетевой запрос",
-                        "Every 6 hours the app asks for the latest version number. "
-                        + "It is the only network request"),
+            subtitle: t("Приложение спрашивает номер последней версии при запуске, "
+                        + "при открытии этого окна и раз в 6 часов",
+                        "The app asks for the latest version number when it starts, "
+                        + "when this window opens and every 6 hours"),
             control: updatesToggle,
             style: .card
         )
@@ -200,13 +200,13 @@ extension DictorControlPanelApp {
         let networkFact = privacyFactRow(
             title: t("Сетевые запросы", "Network requests"),
             subtitle: settings.checkForUpdates
-                ? t("Единственный: проверка обновлений. Отключается в разделе «Приложение»",
-                    "The only one: the update check. Switched off under App")
-                : t("Автопроверка выключена — приложение само в сеть не ходит",
-                    "Automatic checks are off — the app does not go online on its own"),
+                ? t("Проверка обновлений — отключается в разделе «Приложение» — и модель речи: она скачивается, если её нет или вышла новая",
+                    "The update check, switched off under App, and the speech model, downloaded when it is missing or updated")
+                : t("Автопроверка выключена. Скачивается только модель речи — если её нет или вышла новая",
+                    "Automatic checks are off. Only the speech model is downloaded, when it is missing or updated"),
             value: settings.checkForUpdates
-                ? t("1 раз в 6 ч", "once every 6 h")
-                : t("нет", "none"))
+                ? t("версия и модель", "version check, model")
+                : t("только модель", "model only"))
         // Записи для диагностики включаются только вручную, но факт обязан
         // сказать правду и тогда.
         let retention = DiagnosticAudioSamples.retentionFact(

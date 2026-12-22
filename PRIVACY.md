@@ -36,13 +36,14 @@ Dictor is designed for local dictation.
 
 Dictor uses the network only to download the speech model — the files come
 from `huggingface.co`, where FluidAudio hosts them — and to ask the update
-channel at `https://dictor.raulgumerov.com` for the latest version number, at
-most once every six hours. Turn the update check off in Settings → Fine-tuning → App and
-the app stops going online on its own, with one exception: if the cached model
-files ever fail their integrity check, the model is re-downloaded from
-`huggingface.co` regardless of that switch.
+channel at `https://dictor.raulgumerov.com` for the latest version number:
+shortly after it starts, when its window opens, and every six hours. Turn the
+update check off in Settings → Fine-tuning → App and the app stops going online
+on its own, with two exceptions, both of them the speech model from
+`huggingface.co`: it is re-downloaded if the cached files ever fail their
+integrity check, and a new one is downloaded when an app update brings it.
 
-An app update can bring a new speech model. In that case dictation keeps
+In that second case dictation keeps
 working on the model already on the Mac while the new one is downloaded in the
 background from the same place; nothing else is requested, and the old model
 is never downloaded again.

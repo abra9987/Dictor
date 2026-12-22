@@ -18,9 +18,9 @@ There is no API, no account, and nothing that identifies the machine asking.
 The check sends a fixed `User-Agent` of `dictor-update-check` plus an
 `Accept: application/json` header; the in-app installer downloads the archive
 with its own fixed token, `dictor-in-app-update`. The check runs 30 seconds
-after the service starts and every six hours after that, and it can be
-switched off in Settings → Fine-tuning → App — with it off, the app stops calling the
-update channel on its own.
+after the service starts, every six hours after that and when the window opens,
+and it can be switched off in Settings → Fine-tuning → App — with it off, the
+app stops calling the update channel on its own.
 
 **Why not GitHub Releases:** the update flow predates this repository being
 public, and it stays as it is because the app must not depend on a service that

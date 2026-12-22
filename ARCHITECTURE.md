@@ -195,7 +195,7 @@ Two consequences worth keeping:
   tab must hold at least one row, which is how the old empty "Model" tab is
   kept from coming back. The sidebar stays what it is: data only.
 - **Facts are not switches.** "Notifications: never sent", "audio: deleted",
-  "network: once every 6 h" are answers, and they sit in their own muted card
+  "network: version check, model" are answers, and they sit in their own muted card
   with no control column. A switch that switches nothing is worse than an
   absent one, but the fact itself must not disappear either.
 

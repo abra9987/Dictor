@@ -34,6 +34,8 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
         + SETTINGS_FOLDS.map { ("app", "app-" + $0.id, [$0.id]) }
         + [("dictation", "dictation-languages", []), ("dictation", "dictation-languages-open", []),
            ("dictation", "dictation-auto-open", [])]
+        // Подпись о сети зависит от автопроверки, а с выключенной она длиннее.
+        + SETTINGS_FOLDS.filter { $0.id == "history" }.map { ("app", "app-\($0.id)-checks-off", [$0.id]) }
     // Язык интерфейса на снимке — тоже только для этого процесса.
     let base: [String: Any] = interfaceLanguage.map { ["interface_language": $0] } ?? [:]
     for frame in frames {
@@ -52,6 +54,10 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
             DictorControlPanelApp.languageEditor = LanguageEditorState(selection: .auto)
             UserDefaults.standard.setVolatileDomain(
                 base.merging(["dictation_language": DictationLanguage.auto.rawValue]) { $1 },
+                forName: UserDefaults.argumentDomain)
+        } else if frame.name.hasSuffix("-checks-off") {
+            UserDefaults.standard.setVolatileDomain(
+                base.merging([Settings.keyCheckForUpdates: false]) { $1 },
                 forName: UserDefaults.argumentDomain)
         } else {
             // Самый высокий вариант: раскрыты и остальные языки.
