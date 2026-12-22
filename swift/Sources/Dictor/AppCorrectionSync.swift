@@ -173,7 +173,7 @@ extension DictorApp {
             // validateCorrectionSyncPath only throws
             // TranscriptCorrectionsSyncPathError today; keep the
             // catch-all defensive rather than crashing the scan.
-            return .readFailed(logDescription: "\(error)",
+            return .readFailed(logDescription: errorCodeForLog(error),
                                alertMessage: error.localizedDescription)
         }
         guard let fingerprint = correctionSyncFingerprint(for: url) else {
@@ -184,7 +184,7 @@ extension DictorApp {
             let corrections = try TranscriptCorrectionsTransfer.read(from: url)
             return .loaded(corrections: corrections, fingerprint: fingerprint)
         } catch {
-            return .readFailed(logDescription: "\(error)",
+            return .readFailed(logDescription: errorCodeForLog(error),
                                alertMessage: error.localizedDescription)
         }
     }
@@ -341,7 +341,7 @@ extension DictorApp {
             let errorKey = correctionSyncErrorKey(error)
             if lastCorrectionSyncWriteError != errorKey {
                 lastCorrectionSyncWriteError = errorKey
-                log("correction sync write failed, will retry: \(error)")
+                log("correction sync write failed, will retry: \(errorCodeForLog(error))")
             }
             if presentErrors {
                 showCorrectionTransferError(title: "Sync Failed", error: error)
@@ -351,7 +351,7 @@ extension DictorApp {
     }
 
     private func handleCorrectionSyncRejectedPath(_ error: Error, presentErrors: Bool) {
-        log("correction sync rejected path: \(error)")
+        log("correction sync rejected path: \(errorCodeForLog(error))")
         guard shouldStopCorrectionSync(afterPathValidationError: error) else {
             if presentErrors {
                 showCorrectionTransferError(title: "Sync Failed", error: error)

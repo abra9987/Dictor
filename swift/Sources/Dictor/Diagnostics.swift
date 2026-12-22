@@ -46,6 +46,13 @@ func currentBundleBuild() -> String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
 }
 
+/// Ошибка для журнала и отчёта. Текст файловой ошибки несёт полный путь, а с
+/// ним — имя учётной записи человека; для разбора хватает домена и кода.
+func errorCodeForLog(_ error: Error) -> String {
+    let nsError = error as NSError
+    return "\(nsError.domain) \(nsError.code)"
+}
+
 struct AppMemoryUsage {
     let residentBytes: UInt64
     let physicalFootprintBytes: UInt64

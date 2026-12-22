@@ -131,7 +131,7 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
 
     private let language: InterfaceLanguage
     private let diagnostics: () -> String
-    private let window: NSWindow
+    fileprivate let window: NSWindow
     private let kindControl = NSSegmentedControl()
     private let prompt = NSTextField(labelWithString: "")
     private let textView = NSTextView()
@@ -165,7 +165,7 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
 
     private func t(_ ru: String, _ en: String) -> String { localizedText(ru, en, language: language) }
 
-    private init(kind: FeedbackKind, language: InterfaceLanguage, diagnostics: @escaping () -> String) {
+    fileprivate init(kind: FeedbackKind, language: InterfaceLanguage, diagnostics: @escaping () -> String) {
         self.language = language
         self.diagnostics = diagnostics
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 470),
@@ -213,9 +213,9 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
         attachBox.action = #selector(attachToggled(_:))
         attachNote.font = .systemFont(ofSize: 11)
         attachNote.textColor = .secondaryLabelColor
-        attachNote.stringValue = t("Журнал работы без текстов диктовок, отчёт диагностики, отчёты о сбоях "
+        attachNote.stringValue = t("Журнал работы без текстов диктовок, но с названиями аудиоустройств, отчёт диагностики, отчёты о сбоях "
                                    + "и снимки зависаний. Без галочки уходят только ваш текст и версии Dictor и macOS.",
-                                   "The app log without any dictated text, the diagnostics report, crash "
+                                   "The app log without any dictated text but with the names of audio devices, the diagnostics report, crash "
                                    + "reports and stall samples. Unticked, only your text and the Dictor and macOS versions go.")
 
         status.font = .systemFont(ofSize: 12)
@@ -322,10 +322,9 @@ final class FeedbackWindowController: NSObject, NSWindowDelegate {
                 } catch {
                     // Раньше отчёт молча уходил без журнала, хотя галочка
                     // стояла. Теперь это хотя бы видно в самом отчёте.
-                    // Без текста ошибки: в нём бывает путь с именем человека.
-                    let nsError = error as NSError
-                    log("feedback: report archive failed (\(nsError.domain) \(nsError.code))")
-                    archiveNote = "Archive: not attached, building it failed (\(nsError.domain) \(nsError.code))"
+                    let reason = errorCodeForLog(error)
+                    log("feedback: report archive failed (\(reason))")
+                    archiveNote = "Archive: not attached, building it failed (\(reason))"
                 }
             }
             let lines = (try? recentDiagnosticLogLines(maxBytes: 400_000, maxLines: 4000)) ?? []
@@ -456,14 +455,38 @@ extension DictorSelfTest {
                 throw NSError(domain: "feedback", code: 1, userInfo: [NSLocalizedDescriptionKey: "window not shown"])
             }
             try expect(window.contentView?.fittingSize.height ?? 0 > 300, equals: true, "the form has its fields")
-            if let path = ProcessInfo.processInfo.environment["DICTOR_FEEDBACK_PNG"],
-               let view = window.contentView,
-               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                view.cacheDisplay(in: view.bounds, to: rep)
-                try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-            }
             window.close()
         }
+
+        // Снимки формы — на обоих языках и в обеих темах: высота окна зависит
+        // от длины пояснения под галочкой.
+        if let folder = ProcessInfo.processInfo.environment["DICTOR_FEEDBACK_PNG"] {
+            try MainActor.assumeIsolated {
+                for (language, code) in [(InterfaceLanguage.russian, "ru"), (.english, "en")] {
+                    for (theme, name) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                        let window = FeedbackWindowController(kind: .problem, language: language) { "" }.window
+                        window.appearance = NSAppearance(named: name)
+                        guard let view = window.contentView,
+                              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                        view.wantsLayer = true
+                        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                            view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+                        }
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try rep.representation(using: .png, properties: [:])?
+                            .write(to: URL(fileURLWithPath: folder)
+                                .appendingPathComponent("feedback-\(code)-\(theme).png"))
+                    }
+                }
+            }
+        }
+
+        // Файловая ошибка целиком несёт путь, а в пути — имя учётной записи.
+        let fileError = CocoaError(.fileWriteNoPermission, userInfo: [
+            NSFilePathErrorKey: "/Users/anna/Documents/words.dictor-corrections"])
+        try expect("\(fileError)".contains("/Users/"), equals: true, "the raw error does name the account")
+        try expect(errorCodeForLog(fileError), equals: "NSCocoaErrorDomain 513",
+                   "the log and the report get the code without the path")
     }
 }
 #endif

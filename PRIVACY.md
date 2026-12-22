@@ -16,7 +16,9 @@ Dictor is designed for local dictation.
   the clipboard instead, and the app says so. A dictation you cancel yourself is
   dropped.
 - Diagnostic logs are stored under `~/Library/Logs` and avoid transcript text;
-  they do record the name of the app each dictation was inserted into.
+  they do record the name of the app each dictation was inserted into and the
+  names of the audio devices connected to this Mac, which can include their
+  owner's name ("Anna's AirPods").
 - Pending audio is kept only as a crash-recovery safeguard and is removed after
   it has been handled.
 - There is one exception, off by default and with no switch in the window:
@@ -89,7 +91,9 @@ an idea). Nothing leaves until you press Send. Then it goes over HTTPS to
   of the app's own log (no dictated text, by construction), crash reports for
   Dictor from `~/Library/Logs/DiagnosticReports` and samples of the app's
   stacks taken when it stopped responding (`~/Library/Logs/Dictor-stalls`),
-  plus the notable lines of that log as text.
+  plus the notable lines of that log as text. The log and the diagnostics
+  report name the audio devices connected to this Mac, which can include their
+  owner's name.
 
 Crash reports and stack samples are written by macOS, not by Dictor, and are
 attached as they are: they can contain your macOS account name inside file
