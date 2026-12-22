@@ -1,4 +1,5 @@
 import AppKit
+import FluidAudio
 
 #if DEBUG
 extension DictorSelfTest {
@@ -119,6 +120,16 @@ extension DictorSelfTest {
             equals: .discardTooShort(duration: 0),
             "release decision should handle invalid sample rates defensively"
         )
+
+        // Что прошло порог службы, обязано пройти и порог модели — иначе
+        // короткое касание кончается «не получилось распознать».
+        let modelMinimum = ASRConstants.minimumRequiredSamples(forSampleRate: Int(SAMPLE_RATE))
+        try expect(recordingReleaseAction(capturedSampleCount: modelMinimum - 1),
+                   equals: .discardTooShort(duration: Double(modelMinimum - 1) / SAMPLE_RATE),
+                   "a clip the model rejects must be dropped as a stray touch")
+        try expect(recordingReleaseAction(capturedSampleCount: modelMinimum),
+                   equals: .transcribe(duration: Double(modelMinimum) / SAMPLE_RATE),
+                   "the shortest clip the model accepts must be transcribed")
 
         // Автостоп по потолку не вставляет текст — капсула обязана сказать,
         // куда он делся, и не обещать «Историю», когда туда ничего не легло.

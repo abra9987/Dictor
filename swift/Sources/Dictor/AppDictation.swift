@@ -481,12 +481,12 @@ extension DictorApp {
         hotkey.resetToggleState()
         unmuteIfWeMuted()
 
-        guard !captured.samples.isEmpty else {
+        guard case .transcribe = recordingReleaseAction(capturedSampleCount: captured.samples.count) else {
             PendingDictationRecovery.remove(captured.recoveryURL)
             hideRecordingHUD()
             setMenuBarState(.idle)
             rebuildMenu()
-            log("recording ended without audio (\(reason))")
+            log("recording ended with \(String(format: "%.2f", duration)) s of audio, nothing to recover (\(reason))")
             completion?(.noAudio)
             // То же окончание, что и у распознанной записи ниже. Без него
             // отмена до первого звука оставляла микрофон открытым, а

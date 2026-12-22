@@ -18,7 +18,10 @@ let RIGHT_OPTION_KEYCODE: CGKeyCode = 61
 let FN_KEYCODE: CGKeyCode = 63
 let ESCAPE_KEYCODE: CGKeyCode = 53
 let RETURN_KEYCODE: CGKeyCode = 36
-let MIN_CLIP_SECONDS: Double = 0.25
+/// Короче этого модель запись не принимает (`ASRConstants.minimumAudioDurationSeconds`
+/// в FluidAudio): промежуток между порогами кончался ошибкой распознавания
+/// вместо «случайного касания».
+let MIN_CLIP_SECONDS: Double = 0.3
 let UPDATE_CHECK_FIRST_DELAY_SECONDS: TimeInterval = 30
 let UPDATE_CHECK_INTERVAL_SECONDS: TimeInterval = 6 * 3600  // 6h
 let UPDATE_REMIND_LATER_SECONDS: TimeInterval = 24 * 3600  // 24h

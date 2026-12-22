@@ -104,7 +104,10 @@ extension DictorApp {
                     PendingDictationRecovery.remove(url)
                     continue
                 }
-                guard !samples.isEmpty else {
+                // Короче порога модель запись не примет никогда: такой журнал
+                // откладывался «до следующего запуска» при каждом запуске.
+                guard case .transcribe = recordingReleaseAction(capturedSampleCount: samples.count) else {
+                    log("pending dictation dropped: too short to transcribe (\(samples.count) samples)")
                     PendingDictationRecovery.remove(url)
                     continue
                 }
