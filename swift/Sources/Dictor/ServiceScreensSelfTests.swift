@@ -81,6 +81,11 @@ extension DictorSelfTest {
         try expect(serviceStatusPrimaryRoute(.off), equals: .start(enablingAutostart: false),
                    "starting once must not switch autostart back on")
 
+        // «Выйти» при выключенном автозапуске: файла нет, выгружать по нему нечего.
+        try expect(DictorAgentService.bootoutArguments,
+                   equals: ["bootout", "gui/\(getuid())/com.raul.dictor.agent"],
+                   "the service must be unloaded by name, its file may be gone")
+
         // Запуск кладёт файл автозапуска; выключенный автозапуск его убирает.
         for operation in [ControlPanelServiceOperation.starting, .restarting, .applyingSettings] {
             try expect(DictorControlPanelApp.shouldRemoveAutostart(after: operation, agentEnabled: false),

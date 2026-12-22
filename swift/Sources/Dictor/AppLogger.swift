@@ -276,6 +276,11 @@ enum DictorAgentService {
     static var launchDomain: String { "gui/\(getuid())" }
     static var launchService: String { "\(launchDomain)/\(AGENT_LABEL)" }
 
+    /// Выгрузка — по имени службы, а не по пути к файлу: при выключенном
+    /// автозапуске файла нет, `bootout` по пути отказывает, и launchd тут же
+    /// поднимает убитую службу — «Выйти» ничего бы не выключал.
+    static var bootoutArguments: [String] { ["bootout", launchService] }
+
     static func agentExecutablePath() -> String {
         Bundle.main.executablePath ??
         "\(INSTALLED_APP_BUNDLE_PATH)/Contents/MacOS/Dictor"
@@ -306,7 +311,7 @@ enum DictorAgentService {
     }
 
     static func stop() {
-        _ = runLaunchctl(["bootout", launchDomain, launchAgentURL.path])
+        _ = runLaunchctl(bootoutArguments)
         terminateAgentProcesses()
         try? FileManager.default.removeItem(at: launchAgentURL)
         writeStoppedState()
@@ -400,7 +405,7 @@ enum DictorAgentService {
         writeStoppedState()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = ["bootout", launchService]
+        process.arguments = bootoutArguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()  // намеренно без waitUntilExit()
