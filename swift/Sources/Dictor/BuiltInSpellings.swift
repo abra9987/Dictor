@@ -40,11 +40,11 @@ enum BuiltInSpellings {
     /// «идёт»).
     static let ordinaryEnglishWords: Set<String> = [
         "angular", "apache", "asana", "azure", "babel", "bash", "bootstrap",
-        "confluence", "copilot", "core data", "elixir", "excel", "fedora",
-        "finder", "flask", "gif", "ide", "illustrator", "ip", "java", "lambda",
+        "c sharp", "confluence", "copilot", "core data", "crud", "elixir", "excel", "fedora",
+        "finder", "flask", "gif", "homebrew", "ide", "illustrator", "ip", "java", "lambda",
         "notion", "outlook", "perl", "prettier", "prometheus",
         "python", "rag", "rails", "ram", "rest", "roi", "scala", "slack",
-        "svelte", "vite", "windows", "yarn", "zoom",
+        "svelte", "tailwind", "telegram", "terraform", "vite", "windows", "yarn", "zoom",
     ]
 
     static var count: Int { pairs.count }

@@ -221,8 +221,16 @@ extension DictorSelfTest {
         for plain in ["the rest of the day we open the windows", "she will excel, cut us some slack",
                       "a zoom lens, a flask and some yarn", "the outlook is good, no notion of time",
                       "a prettier dress on the rails", "do not bash the ram with a rag",
-                      "bootstrap the business with an illustrator"] {
+                      "bootstrap the business with an illustrator",
+                      "he sent a telegram about homebrew in c sharp"] {
             try expect(run(plain), equals: plain, "plain English must not gain product names")
+            // Тот же текст на боевом пути — с сопоставлением по звучанию.
+            let real = TranscriptCorrector.apply(
+                to: plain,
+                corrections: dictationCorrections(user: [], includeBuiltInSpellings: true,
+                                                  includeLatinTermRestorations: true),
+                lexicon: SystemLexicon.russian).text
+            try expect(real, equals: plain, "sound matching must not bring the product names back")
         }
         try expect(run("поставил windows и excel, сделал rest"), equals: "поставил Windows и Excel, сделал REST",
                    "inside a Russian phrase the same words are product names")
