@@ -239,15 +239,27 @@ enum SmartInsertion {
         return first.lowercased() + text.dropFirst()
     }
 
-    /// Слова с заглавной буквы из правых частей словаря: то, чьё написание
-    /// человек или встроенный набор задали явно.
-    static func protectedWords(in corrections: [TranscriptCorrection]) -> Set<String> {
+    /// Слова с заглавной буквы, которые в этой диктовке трогать нельзя: их
+    /// написание задал словарь.
+    ///
+    /// Свои записи человека берегут каждое своё слово. Встроенное название —
+    /// только себя целиком: из «Next.js», «App Store» и «VS Code» само по себе
+    /// «Next week» или «Code review» названием не делается.
+    static func protectedWords(in corrections: [TranscriptCorrection],
+                               user: [TranscriptCorrection],
+                               startingText text: String) -> Set<String> {
         var words: Set<String> = []
-        for correction in corrections {
+        for correction in user {
             for word in correction.replacement.split(whereSeparator: { !$0.isLetter })
             where word.first?.isUppercase == true {
                 words.insert(String(word))
             }
+        }
+        for name in corrections.lazy.map(\.replacement)
+        where name.first?.isUppercase == true && text.hasPrefix(name) {
+            let next = text.dropFirst(name.count).first
+            if next.map({ $0.isLetter || $0.isNumber }) ?? false { continue }
+            words.insert(String(name.prefix(while: \.isLetter)))
         }
         return words
     }

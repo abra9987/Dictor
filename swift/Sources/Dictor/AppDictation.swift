@@ -260,11 +260,16 @@ extension DictorApp {
                             of: insertionContextTask,
                             within: InsertionContextReader.insertionWaitSeconds) {
                             let corrections = settings.dictationTranscriptCorrections
+                            let userCorrections = settings.transcriptCorrections
+                            let dictated = cleaned
                             let adjusted = SmartInsertion.adjust(
                                 cleaned,
                                 context: reading.context,
                                 lexicons: .system,
-                                protectedWords: { SmartInsertion.protectedWords(in: corrections) },
+                                protectedWords: {
+                                    SmartInsertion.protectedWords(in: corrections, user: userCorrections,
+                                                                  startingText: dictated)
+                                },
                                 sentWithEnter: shouldPressEnterAfterInsertion)
                             cleaned = adjusted.text
                             insertionLeadingSpace = adjusted.leadingSpace

@@ -86,9 +86,26 @@ extension DictorSelfTest {
         let dictionary = [TranscriptCorrection(source: "питон", replacement: "Python"),
                           TranscriptCorrection(source: "гугл док", replacement: "Google Docs"),
                           TranscriptCorrection(source: "эйпиай", replacement: "the API")]
-        let protected = SmartInsertion.protectedWords(in: dictionary)
+        let protected = SmartInsertion.protectedWords(in: dictionary, user: dictionary,
+                                                      startingText: "Python не собирается.")
         try expect(protected, equals: ["Python", "Google", "Docs", "API"],
-                   "protected words are the capitalised words of dictionary replacements")
+                   "the user's own entries protect every capitalised word of theirs")
+        // Встроенный набор — настоящий: название бережёт только себя целиком.
+        let builtIn = dictationCorrections(user: [], includeBuiltInSpellings: true,
+                                           includeLatinTermRestorations: true)
+        let english = SmartInsertionLexicons(
+            cyrillic: nil,
+            latin: ListLexicon(words: ["next", "code", "app", "data", "python", "windows", "notion"]))
+        for (text, expected) in [
+            ("Next week.", "next week."), ("Code review.", "code review."),
+            ("App crashed.", "app crashed."), ("Data shows it.", "data shows it."),
+            ("Next.js упал.", nil), ("Python не собирается.", nil),
+            ("Windows не ставится.", nil), ("Notion daily.", nil), ("Notion", nil),
+        ] as [(String, String?)] {
+            let words = SmartInsertion.protectedWords(in: builtIn, user: [], startingText: text)
+            try expect(SmartInsertion.lowercasingFirstWord(text, lexicons: english, protectedWords: words),
+                       equals: expected, "a piece of a product name is an ordinary word: \(text)")
+        }
         let wide = SmartInsertionLexicons(
             cyrillic: ListLexicon(words: ["привет"]),
             latin: ListLexicon(words: ["python", "the", "docs"]))
