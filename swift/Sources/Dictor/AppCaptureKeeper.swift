@@ -98,6 +98,7 @@ extension DictorApp {
                     if owesStartCue {
                         owesStartCue = false
                         if self.settings.playFeedbackSounds { Sounds.playStart() }
+                        self.muteIfNeededForRecording()
                     }
                     if restartsUsed > 0 {
                         log("capture keeper: audio flowing after \(restartsUsed) restart(s), \(gapMilliseconds) ms without audio")

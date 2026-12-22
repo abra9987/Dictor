@@ -84,7 +84,9 @@ extension DictorApp {
             Sounds.playStart()
         }
         MainThreadCheckpoint.mark("press: mute and menu")
-        muteIfNeededForRecording()
+        // Вход не открылся — звук начала записи ещё впереди, и в выключенном
+        // выходе его не услышали бы. Выключит страж, сразу после звука.
+        if !startFailed { muteIfNeededForRecording() }
         log("press: recording")
         startCaptureKeeper(owesStartCue: startFailed)
 
