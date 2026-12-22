@@ -215,7 +215,7 @@ extension DictorControlPanelApp {
             subtitle: keptSamples > 0
                 ? t("Включены записи для диагностики: последние \(keptSamples) лежат в Application Support/Dictor/AudioSamples",
                     "Diagnostic recordings are on: the latest \(keptSamples) are kept in Application Support/Dictor/AudioSamples")
-                : t("На время обработки на диске живёт страховочный журнал. При сбое он остаётся, чтобы вернуть диктовку в историю",
+                : t("На время обработки на диске живёт страховочный журнал. При сбое он остаётся, чтобы вернуть диктовку",
                         "A crash-recovery journal lives on disk while a dictation is handled. After a failure it stays so the dictation can be recovered"),
             value: keptSamples > 0 ? t("хранятся", "kept") : t("удаляется", "deleted"))
         let notificationsFact = privacyFactRow(

@@ -9,7 +9,8 @@ Dictor is designed for local dictation.
   stored in the app's preferences file,
   `~/Library/Preferences/com.raul.dictor.plist`. Service state and the
   crash-recovery journal live under `~/Library/Application Support/Dictor`.
-- With history turned off, nothing you dictate is stored. If a dictation could
+- With history turned off, no transcript text is stored; the counts behind
+  Statistics still are. If a dictation could
   not be inserted (the Mac went to sleep, a permission disappeared, the
   recording hit its length limit, the app was interrupted), its text is put on
   the clipboard instead, and the app says so. A dictation you cancel yourself is
