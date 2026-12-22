@@ -52,7 +52,7 @@ extension DictorSelfTest {
                                    isBusy: false,
                                    hasStartupTask: false),
             equals: .deferRefresh,
-            "route changes during recording should defer the restart"
+            "route changes during recording should wait until it ends"
         )
         try expect(
             audioRouteChangeAction(isTerminating: false,
@@ -61,9 +61,21 @@ extension DictorSelfTest {
                                    isRecording: false,
                                    isBusy: false,
                                    hasStartupTask: false),
-            equals: .restartNow,
-            "idle ready route changes should restart audio immediately"
+            equals: .closeInput,
+            "an idle route change only closes the input: the next press opens a new one"
         )
+        // Вход не открыт, поэтому микрофона проверка не касается.
+        try MainActor.assumeIsolated {
+            let app = DictorApp()
+            app.isCoreRuntimeReady = true
+            app.isReady = true
+            app.pendingAudioRouteRefresh = true
+            try expect(app.runDeferredAudioRouteRefreshIfNeeded(), equals: true,
+                       "headphones changed during a dictation are dealt with when it ends")
+            try expect(app.isReady && !app.isRestartingAudioInput, equals: true,
+                       "and the hotkey keeps working meanwhile")
+            try expect(app.pendingAudioRouteRefresh, equals: false, "once is enough")
+        }
         try expect(
             audioConfigurationChangeIsSuppressed(now: 10, suppressedUntil: nil),
             equals: false,

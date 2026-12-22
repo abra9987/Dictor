@@ -50,7 +50,7 @@ enum AudioRouteChangeAction: Equatable {
     case ignore
     case rebuildMenuOnly
     case deferRefresh
-    case restartNow
+    case closeInput
 }
 
 func audioRouteChangeAction(isTerminating: Bool,
@@ -62,7 +62,7 @@ func audioRouteChangeAction(isTerminating: Bool,
     guard !isTerminating, !isRestartingAudioInput else { return .ignore }
     guard isCoreRuntimeReady else { return .rebuildMenuOnly }
     guard !isRecording, !isBusy, !hasStartupTask else { return .deferRefresh }
-    return .restartNow
+    return .closeInput
 }
 
 func audioConfigurationChangeIsSuppressed(now: TimeInterval,

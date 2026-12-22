@@ -400,19 +400,22 @@ extension DictorApp {
             pendingAudioRouteRefresh = true
             log("AudioCapture: audio route refresh deferred")
             rebuildMenu()
-        case .restartNow:
+        case .closeInput:
             log("AudioCapture: audio configuration changed")
+            closeIdleAudioInputIfNeeded(reason: "audio configuration change")
             rebuildMenu()
-            restartAudioInput(reason: "audio configuration change")
         }
     }
 
+    /// Только закрывает прежний вход: следующее нажатие откроет новый само.
+    /// Раньше здесь шла проба открытия с выключенной клавишей, и пока
+    /// наушники просыпались, нажатия пропадали до 13 с.
     @discardableResult
     func runDeferredAudioRouteRefreshIfNeeded() -> Bool {
         guard pendingAudioRouteRefresh,
               !isRecording, !isBusy, startupTask == nil, isCoreRuntimeReady, !isTerminating else { return false }
         pendingAudioRouteRefresh = false
-        restartAudioInput(reason: "deferred audio configuration change")
+        closeIdleAudioInputIfNeeded(reason: "deferred audio configuration change")
         return true
     }
 
