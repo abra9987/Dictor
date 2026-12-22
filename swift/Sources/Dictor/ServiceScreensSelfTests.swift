@@ -32,6 +32,8 @@ extension DictorSelfTest {
                 let notice = shortcutBlockedNotice(kind, language: language)
                 try expect(notice.title, equals: serviceStatusPresentation(kind, language: language).title,
                            "\(kind.identity), \(language): the refusal must name what is wrong")
+                try expect(notice.detail.first?.isUppercase, equals: true,
+                           "\(kind.identity), \(language): the alert text is a sentence")
                 for wait in ["Дождитесь", "Wait", ready] {
                     try expect(notice.detail.contains(wait), equals: false,
                                "\(kind.identity), \(language): waiting does not help here")

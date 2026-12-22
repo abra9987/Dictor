@@ -452,7 +452,8 @@ func shortcutBlockedNotice(_ kind: ServiceStatusKind,
     case .needsPermission, .failed, .noMicrophone:
         let shown = serviceStatusPresentation(kind, language: language)
         return (shown.title,
-                shown.subtitle + ". " + t("Подробности: Настройки → Состояние и диагностика.",
+                // В подвале это подпись со строчной, здесь — начало предложения.
+                shown.subtitle.capitalizedFirst + ". " + t("Подробности: Настройки → Состояние и диагностика.",
                                           "See Settings → Status and diagnostics."))
     // И «Готово» тоже: статус на экране отстаёт от службы на долю секунды.
     default:
