@@ -57,6 +57,20 @@ enum BuiltInSpellings {
         bySource[correction.source] == correction
     }
 
+    /// Адреса в тексте — от начала до пробела. Набор их не правит: путь после
+    /// «/» различает регистр, и ссылка с «/API/JSON» вместо «/api/json» никуда
+    /// не ведёт. Адрес — это «://» или узел перед «/»: домен, localhost,
+    /// порт или четыре числа. «html/css» и «node.js/sql» — просто перечисление.
+    static func addressRanges(in text: String) -> [NSRange] {
+        guard text.contains("/"), let addressPattern else { return [] }
+        return addressPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+    }
+
+    private static let addressPattern = try? NSRegularExpression(
+        pattern: #"\S*://\S*|(?<![\p{L}\p{N}_.-])(?:(?:[a-z0-9-]+\.)+(?!js/)[a-z]{2,}(?::\d+)?"#
+            + #"|\d+(?:\.\d+){3}|[a-z0-9-]+(?:\.[a-z0-9-]+)*:\d+|localhost)/\S*"#,
+        options: [.caseInsensitive])
+
     private static let pairs: [(String, String)] = [
         // Языки и платформы
         ("javascript", "JavaScript"), ("typescript", "TypeScript"),

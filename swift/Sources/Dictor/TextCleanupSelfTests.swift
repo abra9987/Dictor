@@ -282,9 +282,14 @@ extension DictorSelfTest {
         // Имена файлов, домены и почта остаются как есть.
         for name in ["открой package.json и index.html", "поправь style.css", "зайди на api.openai.com",
                      "напиши на name@gmail.com", "лежит на github.com", "открой http://github.com/foo",
-                     "адрес https://json.org"] {
+                     "адрес https://json.org", "открой https://github.com/api/json",
+                     "зайди на example.com/api/json", "запрос на localhost:3000/api/json",
+                     "проверь 192.168.0.1/api и http://localhost/json?type=api"] {
             try expect(run(name), equals: name, "a file name or an address must keep its case")
         }
+        try expect(run("это https://json.org/api и json, node.js/sql, версия 1.5/json"),
+                   equals: "это https://json.org/api и JSON, node.js/SQL, версия 1.5/JSON",
+                   "only the address itself is left alone, not the words around it")
         try expect(run("это json. и html/css, в json: ключ"), equals: "это JSON. и HTML/CSS, в JSON: ключ",
                    "ordinary punctuation next to a word still lets the spelling through")
         try expect(run("всё в json.Потом в vs code"), equals: "всё в JSON.Потом в VS Code",

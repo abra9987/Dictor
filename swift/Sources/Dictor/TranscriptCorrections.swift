@@ -180,6 +180,7 @@ enum TranscriptCorrector {
         let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
         var matches: [Match] = []
         let hasCyrillic = ForeignLanguageGuard.containsCyrillic(text)
+        let addresses = BuiltInSpellings.addressRanges(in: text)
 
         for rule in compiled.rules {
             let correction = rule.correction
@@ -188,6 +189,8 @@ enum TranscriptCorrector {
                 guard let range = match?.range, range.location != NSNotFound else { return }
                 guard !matches.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { return }
                 guard let found = Range(range, in: text) else { return }
+                if rule.isBuiltInSpelling,
+                   addresses.contains(where: { NSIntersectionRange($0, range).length > 0 }) { return }
                 // Уже написанное правильно пропускаем: замена «SQL» на «SQL»
                 // ничего не меняет, но попадает в счётчик правок.
                 if text[found] == correction.replacement {
@@ -259,6 +262,8 @@ enum TranscriptCorrector {
             let correction: TranscriptCorrection
             /// Шаблон допускает разрыв внутри слова (см. `pattern(for:)`).
             let splitTolerant: Bool
+            /// Запись встроенного набора: адресов она не касается.
+            let isBuiltInSpelling: Bool
         }
 
         static let shared = CompiledRules()
@@ -300,7 +305,8 @@ enum TranscriptCorrector {
                 else { return nil }
                 return Rule(regex: regex,
                             correction: correction,
-                            splitTolerant: TranscriptCorrector.isSplitTolerant(correction))
+                            splitTolerant: TranscriptCorrector.isSplitTolerant(correction),
+                            isBuiltInSpelling: BuiltInSpellings.contains(correction))
             }
             return (ordered, rules)
         }
@@ -320,7 +326,7 @@ enum TranscriptCorrector {
             // Точка или @ вплотную — это имя файла, домен или почта: «JSON» в
             // package.json — уже другой файл. Справа только латиница и цифры:
             // «в json.Потом» — пропущенный пробел, а не имя.
-            return #"(?<![\p{L}\p{N}_.@])"# + body + #"(?![\p{L}\p{N}_])(?![.@][A-Za-z0-9])(?!://)"#
+            return #"(?<![\p{L}\p{N}_.@])"# + body + #"(?![\p{L}\p{N}_])(?![.@][A-Za-z0-9])"#
         }
         return #"(?<![\p{L}\p{N}_])"# + body + #"(?![\p{L}\p{N}_])"#
     }
