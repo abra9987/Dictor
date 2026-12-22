@@ -181,7 +181,8 @@ final class SDHintBannerView: NSView {
          actionTitle: String?,
          target: AnyObject?,
          action: Selector?,
-         dismissAction: Selector?) {
+         dismissAction: Selector?,
+         dismissLabel: String) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -224,6 +225,7 @@ final class SDHintBannerView: NSView {
         if let dismissAction {
             let close = NSButton(title: "×", target: target, action: dismissAction)
             close.isBordered = false
+            close.setAccessibilityLabel(dismissLabel)
             close.font = .systemFont(ofSize: 14)
             close.contentTintColor = SD.C.enamelSubtle
             close.setContentCompressionResistancePriority(.required, for: .horizontal)

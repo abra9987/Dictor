@@ -4,9 +4,12 @@ import QuartzCore
 /// Кнопка-таб окна настроек. Активная — пилюля rgba(0,0,0,.08) /
 /// rgba(255,255,255,.1), текст ink 600; неактивная — graphite 400.
 /// Restyle на смене темы, иначе слой остаётся с цветом старой appearance.
-final class SDTabButton: NSButton {
+final class SDTabButton: SDChoiceButton {
     var isActiveTab = false {
-        didSet { restyle() }
+        didSet {
+            isChosen = isActiveTab
+            restyle()
+        }
     }
 
     /// Активная вкладка приподнята над полосой: белая карточка с мягкой
@@ -20,6 +23,7 @@ final class SDTabButton: NSButton {
 
     func restyle() {
         wantsLayer = true
+        ringRadius = 7
         layer?.cornerRadius = 7
         font = .systemFont(ofSize: 12.5, weight: isActiveTab ? .semibold : .medium)
         if isActiveTab {
@@ -43,7 +47,7 @@ final class SDTabButton: NSButton {
 }
 
 /// Заливная коралловая кнопка действия (primary в языке дизайна).
-final class SDSolidButton: NSButton {
+final class SDSolidButton: SDRingButton {
     override var isEnabled: Bool {
         didSet { restyle() }
     }
@@ -94,7 +98,7 @@ final class SDHairlineView: NSView {
 
 // MARK: - Коралловый тумблер 36×22 (как в макете)
 
-final class SDToggle: NSControl {
+final class SDToggle: SDPressControl, SDRowLabelled {
     /// Программная установка (вкладка собирается заново, Settings вернул
     /// своё значение) рисует новое положение сразу: плавный ход нужен
     /// только руке человека, а не каждой перестройке окна.
@@ -155,16 +159,30 @@ final class SDToggle: NSControl {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    override func mouseDown(with event: NSEvent) {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityRole(.checkBox)
+        setAccessibilitySubrole(.switch)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var focusRingRadius: CGFloat { 11 }
+
+    override func accessibilityValue() -> Any? { NSNumber(value: isOn) }
+
+    override func press() -> Bool {
         // Блёклый тумблер обязан быть и мёртвым: поповер выключает его на
         // время установки обновления (isEnabled = false, alpha 0.45), а
-        // NSControl сам за этим в mouseDown не следит.
-        guard isEnabled else { return }
+        // NSControl сам за этим не следит.
+        guard isEnabled else { return false }
         settingFromClick = true
         isOn.toggle()
         settingFromClick = false
         animateKnob()
+        NSAccessibility.post(element: self, notification: .valueChanged)
         onToggle?(isOn)
+        return true
     }
 
     override func viewDidMoveToWindow() {
@@ -224,21 +242,14 @@ final class SDToggle: NSControl {
 
 // MARK: - Пилюли-сегменты (RU / EN / Авто, Ничего / Нажать Enter…)
 
-final class SDPills: NSView {
+final class SDPills: SDChoiceGroup, SDRowLabelled {
     struct Option {
         let title: String
         let value: String
     }
 
-    private let options: [Option]
-    private(set) var selectedValue: String
-    var onSelect: ((String) -> Void)?
-    private var buttons: [NSButton] = []
-
     init(options: [Option], selected: String) {
-        self.options = options
-        self.selectedValue = selected
-        super.init(frame: .zero)
+        super.init(selected: selected)
         let stack = NSStackView()
         stack.orientation = .horizontal
         stack.spacing = 4
@@ -252,12 +263,10 @@ final class SDPills: NSView {
         ])
         // Макет: padding 4px 12px, радиус 999, шрифт 12 (выбранная — 600).
         for option in options {
-            let button = NSButton(title: option.title, target: self,
-                                  action: #selector(pillClicked(_:)))
+            let button = makeChoice(title: option.title, value: option.value, ringRadius: 11.5)
             button.isBordered = false
             button.wantsLayer = true
             button.layer?.cornerRadius = 11.5
-            button.identifier = NSUserInterfaceItemIdentifier(option.value)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.heightAnchor.constraint(equalToConstant: 23).isActive = true
             let textWidth = ceil(option.title.size(withAttributes: [
@@ -265,16 +274,16 @@ final class SDPills: NSView {
             ]).width)
             button.widthAnchor.constraint(equalToConstant: textWidth + 24).isActive = true
             stack.addArrangedSubview(button)
-            buttons.append(button)
         }
         restyle()
     }
 
     required init?(coder: NSCoder) { nil }
 
-    private func restyle() {
+    override func restyle() {
+        super.restyle()
         for button in buttons {
-            let selected = button.identifier?.rawValue == selectedValue
+            let selected = button.isChosen
             button.font = .systemFont(ofSize: 12, weight: selected ? .semibold : .regular)
             if selected {
                 button.layer?.backgroundColor = resolvedCGColor(SD.C.pillSelectedFill)
@@ -284,13 +293,6 @@ final class SDPills: NSView {
                 button.contentTintColor = SD.C.graphite
             }
         }
-    }
-
-    @objc private func pillClicked(_ sender: NSButton) {
-        guard let value = sender.identifier?.rawValue else { return }
-        selectedValue = value
-        restyle()
-        onSelect?(value)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -410,7 +412,7 @@ func keycapLabels(for choice: HotkeyChoice, language: InterfaceLanguage) -> [Str
 
 /// Текущее значение и стрелка: вниз — раскроется под строкой, вправо —
 /// откроется другая страница.
-final class SDValueButton: NSButton {
+final class SDValueButton: SDRingButton {
     private let filled: Bool
 
     init(title: String, symbol: String, color: NSColor = SD.C.ink, filled: Bool,
@@ -431,6 +433,7 @@ final class SDValueButton: NSButton {
         imagePosition = .imageTrailing
         imageHugsTitle = true
         wantsLayer = true
+        ringRadius = 7
         layer?.cornerRadius = 7
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 27).isActive = true
@@ -465,7 +468,9 @@ final class SDKeycapButton: NSView {
 
     init(keys: [String], accessibilityLabel: String, toolTip: String,
          target: AnyObject?, action: Selector) {
-        button = NSButton(title: "", target: target, action: action)
+        let button = SDRingButton(title: "", target: target, action: action)
+        button.ringRadius = 7
+        self.button = button
         super.init(frame: .zero)
         let caps = SDKeycaps(keys: keys)
         button.isBordered = false

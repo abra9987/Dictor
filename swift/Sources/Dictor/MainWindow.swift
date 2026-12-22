@@ -103,7 +103,7 @@ final class SDMiniWaveView: NSView {
 
 /// Пункт навигации. Макет: padding 9×12, радиус 9, иконка 18 + зазор 11,
 /// текст 13.5 (выбранный — 600), справа счётчик 11.5.
-final class SDSidebarItemView: NSControl {
+final class SDSidebarItemView: SDPressControl {
     let section: MainWindowSection
     private let isSelected: Bool
     private let background = NSView()
@@ -120,6 +120,8 @@ final class SDSidebarItemView: NSControl {
         super.init(frame: .zero)
         self.target = target
         self.action = action
+        setAccessibilitySelected(isSelected)
+        setAccessibilityLabel(count.map { $0 > 0 ? "\(title), \($0)" : title } ?? title)
 
         background.wantsLayer = true
         background.layer?.cornerRadius = 9
@@ -228,9 +230,19 @@ final class SDSidebarItemView: NSControl {
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
 
-    override func mouseDown(with event: NSEvent) {
-        guard let action, let target else { return }
-        NSApp.sendAction(action, to: target, from: self)
+    override var focusRingRadius: CGFloat { 9 }
+
+    /// Разделы — один список: Tab заходит на открытый, стрелки идут по ряду.
+    override var canBecomeKeyView: Bool { isSelected && super.canBecomeKeyView }
+
+    override func move(_ key: SDControlKey) -> Bool {
+        guard key == .up || key == .down, let step = key.step else { return false }
+        let items = superview?.subviews.compactMap { $0 as? SDSidebarItemView } ?? []
+        guard let index = items.firstIndex(of: self), items.indices.contains(index + step) else { return true }
+        let next = items[index + step]
+        window?.makeFirstResponder(next)
+        next.press()
+        return true
     }
 }
 

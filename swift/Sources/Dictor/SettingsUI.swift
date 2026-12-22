@@ -94,6 +94,7 @@ final class SDRowView: NSView, SettingsRowProviding {
         self.style = style
         self.rowTitle = title
         self.control = control
+        (control as? SDRowLabelled)?.adoptRowLabel(title, help: subtitle)
         let verticalPadding = verticalPadding ?? style.verticalPadding
         super.init(frame: .zero)
         let titleLabel = NSTextField(labelWithString: title)

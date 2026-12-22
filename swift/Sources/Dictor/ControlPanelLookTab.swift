@@ -1,6 +1,22 @@
 import AppKit
 
 extension DictorControlPanelApp {
+    /// Цвета на экране — кружки; слово нужно тому, кто их слушает.
+    private func waveColorName(_ color: RecordingHUDAccentColor) -> String {
+        switch color {
+        case .coral: return t("Коралловый", "Coral")
+        case .graphite: return t("Графитовый", "Graphite")
+        case .red: return t("Красный", "Red")
+        case .orange: return t("Оранжевый", "Orange")
+        case .pink: return t("Розовый", "Pink")
+        case .purple: return t("Фиолетовый", "Purple")
+        case .blue: return t("Синий", "Blue")
+        case .cyan: return t("Голубой", "Cyan")
+        case .green: return t("Зелёный", "Green")
+        case .white: return t("Белый", "White")
+        }
+    }
+
     // MARK: Раздел «Капсула и свет» — подробности каждого индикатора
 
     func addIndicatorDetailRows(to root: NSStackView) {
@@ -88,7 +104,7 @@ extension DictorControlPanelApp {
         // Макет: кружки-свотчи 22px вместо пилюль с названиями.
         let swatches = SDColorSwatches(
             swatches: RecordingHUDAccentColor.allCases.map {
-                .init(value: $0.rawValue, color: $0.nsColor)
+                .init(value: $0.rawValue, color: $0.nsColor, name: waveColorName($0))
             },
             selected: settings.recordingHUDRecordingColor.rawValue
         )

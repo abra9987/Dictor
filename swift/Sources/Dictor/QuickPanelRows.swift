@@ -13,6 +13,7 @@ extension DictorQuickPanel {
         value.contentTintColor = SD.C.ink
         value.lineBreakMode = .byTruncatingTail
         value.toolTip = t("Изменить в настройках", "Change in settings")
+        value.setAccessibilityLabel("\(caption.stringValue): \(value.title)")
         value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         for view in [caption, value] {
@@ -35,6 +36,7 @@ extension DictorQuickPanel {
         let row = NSView()
         let caption = label(t("Микрофон", "Microphone"), size: 12, color: SD.C.graphite)
         let popup = NSPopUpButton()
+        popup.setAccessibilityLabel(caption.stringValue)
         popup.isBordered = false
         popup.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         fillMicrophonePopup(popup)

@@ -87,6 +87,11 @@ final class SDRecentEntryRowView: NSControl {
             self.copyButton.flashSymbol("checkmark")
         }
         openButton.onClick = { [weak self] in self?.sendRowAction(openAction) }
+        for button in [copyButton, openButton] {
+            // Прозрачная кнопка под фокусом — это кольцо вокруг пустоты.
+            button.onFocusChange = { [weak self] in self?.updateHoverState() }
+            button.setAccessibilityHelp(preview)
+        }
 
         actions.orientation = .horizontal
         actions.alignment = .centerY
@@ -136,8 +141,9 @@ final class SDRecentEntryRowView: NSControl {
     }
 
     private func updateHoverState() {
+        let isFocused = actions.arrangedSubviews.contains { ($0 as? SDPressControl)?.isFocused == true }
         actions.alphaValue =
-            (isHovered || SDRecentEntryRowView.previewForcesActionsVisible) ? 1 : 0
+            (isHovered || isFocused || SDRecentEntryRowView.previewForcesActionsVisible) ? 1 : 0
         restyle()
     }
 
@@ -173,7 +179,7 @@ final class SDRecentEntryRowView: NSControl {
 
 /// Кнопка с контуром в шапке детального просмотра (макет 6b):
 /// высота 30, радиус 8, рамка rgba(0,0,0,.13).
-final class SDSecondaryButton: NSControl {
+final class SDSecondaryButton: SDPressControl {
     private let background = NSView()
     private let titleLabel: NSTextField
     private var revertWorkItem: DispatchWorkItem?
@@ -262,19 +268,16 @@ final class SDSecondaryButton: NSControl {
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
 
-    override func mouseDown(with event: NSEvent) {
-        guard let action, let target else { return }
-        NSApp.sendAction(action, to: target, from: self)
-    }
+    override func accessibilityLabel() -> String? { titleLabel.stringValue }
 }
 
 // MARK: - Строка результата поиска (макет 6b)
 
 /// Карточка в средней колонке «Истории»: значок, мета, две строки текста
 /// с подсветкой совпадения. Выбранная — белая, с коралловым кольцом.
-final class SDHistoryResultRow: NSControl {
+final class SDHistoryResultRow: SDPressControl {
     let entryIndex: Int
-    private let isSelected: Bool
+    let isSelected: Bool
     private var isHovered = false {
         didSet { restyle() }
     }
@@ -312,6 +315,8 @@ final class SDHistoryResultRow: NSControl {
         super.init(frame: .zero)
         self.target = target
         self.action = action
+        setAccessibilitySelected(isSelected)
+        setAccessibilityLabel([text, meta, time].joined(separator: ", "))
         wantsLayer = true
         layer?.cornerRadius = 9
 
@@ -434,8 +439,19 @@ final class SDHistoryResultRow: NSControl {
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
 
-    override func mouseDown(with event: NSEvent) {
-        guard let action, let target else { return }
-        NSApp.sendAction(action, to: target, from: self)
+    /// Ставит список: чьё место в обходе по Tab занимает строка и куда ведёт
+    /// стрелка.
+    weak var table: NSTableView?
+    var onStep: ((Int) -> Void)?
+
+    override var focusRingRadius: CGFloat { 7 }
+    override var focusRingInset: CGFloat { 4 }
+    override var nextValidKeyView: NSView? { table?.nextValidKeyView ?? super.nextValidKeyView }
+    override var previousValidKeyView: NSView? { table?.previousValidKeyView ?? super.previousValidKeyView }
+
+    override func move(_ key: SDControlKey) -> Bool {
+        guard key == .up || key == .down, let step = key.step, let onStep else { return false }
+        onStep(step)
+        return true
     }
 }

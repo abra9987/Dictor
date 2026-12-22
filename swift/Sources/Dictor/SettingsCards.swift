@@ -164,16 +164,9 @@ final class SDMetricTile: NSView {
 ///
 /// Не SDPills: у тех выбранный сегмент — тёмная пилюля, и рядом с живым
 /// превью капсулы получались две конкурирующие чёрные плашки.
-final class SDSegmented: NSView {
-    private let values: [String]
-    private(set) var selectedValue: String
-    var onSelect: ((String) -> Void)?
-    private var buttons: [NSButton] = []
-
+final class SDSegmented: SDChoiceGroup, SDRowLabelled {
     init(titles: [String], values: [String], selected: String) {
-        self.values = values
-        self.selectedValue = selected
-        super.init(frame: .zero)
+        super.init(selected: selected)
         wantsLayer = true
         layer?.cornerRadius = 8
 
@@ -190,12 +183,10 @@ final class SDSegmented: NSView {
         ])
 
         for (title, value) in zip(titles, values) {
-            let button = NSButton(title: title, target: self,
-                                  action: #selector(segmentClicked(_:)))
+            let button = makeChoice(title: title, value: value, ringRadius: 6)
             button.isBordered = false
             button.wantsLayer = true
             button.layer?.cornerRadius = 6
-            button.identifier = NSUserInterfaceItemIdentifier(value)
             button.translatesAutoresizingMaskIntoConstraints = false
             button.heightAnchor.constraint(equalToConstant: 22).isActive = true
             let textWidth = ceil(title.size(withAttributes: [
@@ -203,26 +194,19 @@ final class SDSegmented: NSView {
             ]).width)
             button.widthAnchor.constraint(equalToConstant: max(28, textWidth + 26)).isActive = true
             stack.addArrangedSubview(button)
-            buttons.append(button)
         }
         restyle()
     }
 
     required init?(coder: NSCoder) { nil }
 
-    @objc private func segmentClicked(_ sender: NSButton) {
-        guard let value = sender.identifier?.rawValue else { return }
-        selectedValue = value
-        restyle()
-        onSelect?(value)
-    }
-
-    private func restyle() {
+    override func restyle() {
+        super.restyle()
         let dark = effectiveAppearance.isDark
         layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.07)
                                        : NSColor.black.withAlphaComponent(0.055)).cgColor
         for button in buttons {
-            let selected = button.identifier?.rawValue == selectedValue
+            let selected = button.isChosen
             button.font = .systemFont(ofSize: 12, weight: selected ? .semibold : .regular)
             if selected {
                 button.layer?.backgroundColor = (dark ? NSColor(hex: 0x3A3835) : .white).cgColor

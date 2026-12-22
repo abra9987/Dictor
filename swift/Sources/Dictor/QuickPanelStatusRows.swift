@@ -71,6 +71,7 @@ extension DictorQuickPanel {
         subtitle.preferredMaxLayoutWidth = Self.panelWidth - 32 - 36 - 12
 
         let toggle = SDToggle()
+        toggle.setAccessibilityLabel(t("Диктовка", "Dictation"))
         toggle.isOn = state.enabled
         // Во время обновления тумблер не нажимается: служба и так сейчас
         // сменится, а нажатие в этот момент только запутает.

@@ -201,7 +201,8 @@ extension DictorControlPanelApp {
                                           actionTitle: hint.actionTitle,
                                           target: self,
                                           action: hint.action,
-                                          dismissAction: #selector(dismissTodayHint(_:)))
+                                          dismissAction: #selector(dismissTodayHint(_:)),
+                                          dismissLabel: t("Скрыть подсказку", "Hide this tip"))
             column.addArrangedSubview(banner)
             column.setCustomSpacing(18, after: recentCard)
         }

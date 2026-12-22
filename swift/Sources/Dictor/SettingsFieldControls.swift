@@ -2,7 +2,7 @@ import AppKit
 
 // MARK: - Mono-степпер («120 ms»)
 
-final class SDStepperRow: NSView {
+final class SDStepperRow: NSView, SDRowLabelled {
     private let valueLabel = NSTextField(labelWithString: "")
     private var value: Int
     private let step: Int
@@ -15,7 +15,14 @@ final class SDStepperRow: NSView {
     var isEnabled = true {
         didSet {
             alphaValue = isEnabled ? 1 : 0.55
+            arrows.isEnabled = isEnabled
         }
+    }
+    private let arrows = SDStepperArrows()
+
+    func adoptRowLabel(_ title: String, help: String?) {
+        arrows.setAccessibilityLabel(title)
+        arrows.setAccessibilityHelp(help)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -30,7 +37,6 @@ final class SDStepperRow: NSView {
         super.init(frame: .zero)
         valueLabel.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
         valueLabel.textColor = SD.C.ink
-        let arrows = SDStepperArrows()
         arrows.onStep = { [weak self] delta in
             guard let self else { return }
             let next = max(self.range.lowerBound,
@@ -58,12 +64,40 @@ final class SDStepperRow: NSView {
 
     private func refreshLabel() {
         valueLabel.stringValue = "\(value) \(suffix)"
+        arrows.setAccessibilityValue(valueLabel.stringValue)
     }
 }
 
 /// Пара крошечных кнопок ▲▼ 18×11 из макета — вместо системного NSStepper.
-final class SDStepperArrows: NSView {
+final class SDStepperArrows: SDPressControl {
     var onStep: ((Int) -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityRole(.incrementor)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var focusRingRadius: CGFloat { 4 }
+
+    private func step(_ delta: Int) -> Bool {
+        guard isEnabled else { return false }
+        onStep?(delta)
+        needsDisplay = true
+        return true
+    }
+
+    override func move(_ key: SDControlKey) -> Bool {
+        switch key {
+        case .up: return step(1)
+        case .down: return step(-1)
+        case .left, .right, .press: return false
+        }
+    }
+
+    override func accessibilityPerformIncrement() -> Bool { step(1) }
+    override func accessibilityPerformDecrement() -> Bool { step(-1) }
 
     override var intrinsicContentSize: NSSize { NSSize(width: 18, height: 23) }
 
@@ -90,8 +124,7 @@ final class SDStepperArrows: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        onStep?(point.y >= bounds.midY ? 1 : -1)
-        needsDisplay = true
+        _ = step(point.y >= bounds.midY ? 1 : -1)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -102,8 +135,13 @@ final class SDStepperArrows: NSView {
 
 // MARK: - Кнопка-«поле» (микрофон и прочие выпадающие значения)
 
-final class SDFieldButton: NSView {
+final class SDFieldButton: NSView, SDRowLabelled {
     private let button: NSPopUpButton
+
+    func adoptRowLabel(_ title: String, help: String?) {
+        button.setAccessibilityLabel(title)
+        button.setAccessibilityHelp(help)
+    }
 
     init(popup: NSPopUpButton) {
         self.button = popup
@@ -166,10 +204,12 @@ func settingsGroupHeaderLabel(_ text: String) -> NSTextField {
 
 // MARK: - Свотчи цвета волны (кружки 22px, выбранный — с кольцом)
 
-final class SDColorSwatches: NSControl {
+final class SDColorSwatches: SDPressControl, SDRowLabelled {
     struct Swatch {
         let value: String
         let color: NSColor
+        /// Кружок без имени VoiceOver назвать нечем.
+        let name: String
     }
 
     private let swatches: [Swatch]
@@ -183,9 +223,42 @@ final class SDColorSwatches: NSControl {
         self.swatches = swatches
         self.selectedValue = selected
         super.init(frame: .zero)
+        setAccessibilityRole(.radioGroup)
+        setAccessibilityChildren(swatches.indices.map { SDSwatchElement(index: $0, swatches: self) })
     }
 
     required init?(coder: NSCoder) { nil }
+
+    private var selectedIndex: Int? { swatches.firstIndex { $0.value == selectedValue } }
+
+    func name(_ index: Int) -> String { swatches[index].name }
+    func isSelected(_ index: Int) -> Bool { index == selectedIndex }
+
+    @discardableResult
+    func select(_ index: Int) -> Bool {
+        guard isEnabled, swatches.indices.contains(index) else { return false }
+        selectedValue = swatches[index].value
+        needsDisplay = true
+        noteFocusRingMaskChanged()
+        onSelect?(selectedValue)
+        return true
+    }
+
+    override func press() -> Bool { false }
+
+    override func move(_ key: SDControlKey) -> Bool {
+        guard let step = key.step else { return false }
+        select((selectedIndex ?? -1) + step)
+        return true
+    }
+
+    override var focusRingMaskBounds: NSRect {
+        selectedIndex.map { circleRect($0).insetBy(dx: -3.5, dy: -3.5) } ?? bounds
+    }
+
+    override func drawFocusRingMask() {
+        if selectedIndex == nil { super.drawFocusRingMask() } else { NSBezierPath(ovalIn: focusRingMaskBounds).fill() }
+    }
 
     override var intrinsicContentSize: NSSize {
         NSSize(width: CGFloat(swatches.count) * diameter
@@ -214,7 +287,7 @@ final class SDColorSwatches: NSControl {
         }
     }
 
-    private func circleRect(_ index: Int) -> NSRect {
+    func circleRect(_ index: Int) -> NSRect {
         NSRect(x: CGFloat(index) * (diameter + gap),
                y: (bounds.height - diameter) / 2,
                width: diameter,
@@ -223,11 +296,9 @@ final class SDColorSwatches: NSControl {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        for (index, swatch) in swatches.enumerated()
+        for index in swatches.indices
         where circleRect(index).insetBy(dx: -3, dy: -3).contains(point) {
-            selectedValue = swatch.value
-            needsDisplay = true
-            onSelect?(swatch.value)
+            select(index)
             return
         }
     }
@@ -235,5 +306,34 @@ final class SDColorSwatches: NSControl {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+    }
+}
+
+/// Кружки — рисунок, а не виды: каждому нужен свой элемент для VoiceOver.
+final class SDSwatchElement: NSAccessibilityElement {
+    private let index: Int
+    private weak var swatches: SDColorSwatches?
+
+    @MainActor
+    init(index: Int, swatches: SDColorSwatches) {
+        self.index = index
+        self.swatches = swatches
+        super.init()
+        setAccessibilityRole(.radioButton)
+        setAccessibilityParent(swatches)
+        setAccessibilityLabel(swatches.name(index))
+    }
+
+    // VoiceOver спрашивает с главного потока, хотя класс об этом и не знает.
+    override func accessibilityFrameInParentSpace() -> NSRect {
+        MainActor.assumeIsolated { [swatches, index] in swatches?.circleRect(index) ?? .zero }
+    }
+
+    override func accessibilityValue() -> Any? {
+        NSNumber(value: MainActor.assumeIsolated { [swatches, index] in swatches?.isSelected(index) ?? false })
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        MainActor.assumeIsolated { [swatches, index] in swatches?.select(index) ?? false }
     }
 }

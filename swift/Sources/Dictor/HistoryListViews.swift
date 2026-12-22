@@ -14,7 +14,7 @@ import AppKit
 /// Строка остаётся тем же `SDHistoryResultRow`: таблица здесь только
 /// механизм, а не внешний вид — выделения, заголовка и сетки у неё нет.
 final class SDHistoryListView: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
-    private let table = NSTableView()
+    private let table = SDHistoryTable()
     private let rowCount: Int
     private let makeRow: (Int) -> SDHistoryResultRow
 
@@ -34,6 +34,7 @@ final class SDHistoryListView: NSScrollView, NSTableViewDataSource, NSTableViewD
         table.selectionHighlightStyle = .none
         table.gridStyleMask = []
         table.focusRingType = .none
+        table.tabStop = { [weak self] in self?.tabStop }
         table.allowsColumnResizing = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.intercellSpacing = NSSize(width: 0, height: 3)
@@ -91,6 +92,29 @@ final class SDHistoryListView: NSScrollView, NSTableViewDataSource, NSTableViewD
         }
     }
 
+    /// Tab заходит в список один раз: на выбранную запись, а если её
+    /// прокрутили за край — на первую видимую.
+    var tabStop: SDHistoryResultRow? {
+        let visible = table.rows(in: table.visibleRect)
+        let rows = (visible.location..<visible.location + visible.length).compactMap { resultRow($0) }
+        return rows.first(where: \.isSelected) ?? rows.first
+    }
+
+    private func resultRow(_ position: Int, makeIfNecessary: Bool = false) -> SDHistoryResultRow? {
+        table.view(atColumn: 0, row: position, makeIfNecessary: makeIfNecessary)?
+            .subviews.first as? SDHistoryResultRow
+    }
+
+    /// Стрелка открывает соседнюю запись — так же, как клик по ней.
+    private func step(from position: Int, by offset: Int) {
+        let next = position + offset
+        guard next >= 0, next < rowCount else { return }
+        table.scrollRowToVisible(next)
+        guard let row = resultRow(next, makeIfNecessary: true) else { return }
+        window?.makeFirstResponder(row)
+        row.press()
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int { rowCount }
 
     func tableView(_ tableView: NSTableView,
@@ -100,6 +124,8 @@ final class SDHistoryListView: NSScrollView, NSTableViewDataSource, NSTableViewD
         content.translatesAutoresizingMaskIntoConstraints = false
         // Поля по 8 pt с каждой стороны, как у прежней стопки строк.
         content.layoutWidth = (tableColumn?.width ?? contentView.bounds.width) - 16
+        content.table = table
+        content.onStep = { [weak self] step in self?.step(from: row, by: step) }
         let cell = NSView()
         cell.addSubview(content)
         NSLayoutConstraint.activate([
@@ -113,6 +139,23 @@ final class SDHistoryListView: NSScrollView, NSTableViewDataSource, NSTableViewD
     /// Выбранную запись рисует сама строка — белой карточкой с коралловым
     /// кольцом; выделение таблицы легло бы поверх второй рамкой.
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+}
+
+/// Tab знает только таблицу: её строки он в свой обход не берёт. А фокус
+/// таблицы без выделения не виден, поэтому она сразу отдаёт его строке.
+private final class SDHistoryTable: NSTableView {
+    var tabStop: () -> SDHistoryResultRow? = { nil }
+
+    /// Клик между строками фокус не забирает, как и клик по кнопке.
+    override var acceptsFirstResponder: Bool {
+        SDKeyboardAccess.isOn && NSApp?.currentEvent?.type != .leftMouseDown
+    }
+    override var canBecomeKeyView: Bool { SDKeyboardAccess.isOn && tabStop() != nil }
+
+    override func becomeFirstResponder() -> Bool {
+        guard let row = tabStop(), let window else { return super.becomeFirstResponder() }
+        return window.makeFirstResponder(row)
+    }
 }
 
 // MARK: - Полный текст диктовки

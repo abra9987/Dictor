@@ -96,7 +96,10 @@ final class SDDisclosureRow: NSView {
     let button: NSButton
 
     init(title: String, summary: String, isOpen: Bool) {
-        button = NSButton(title: "", target: nil, action: nil)
+        let button = SDRingButton(title: "", target: nil, action: nil)
+        button.ringInset = 4
+        button.ringRadius = 7
+        self.button = button
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 

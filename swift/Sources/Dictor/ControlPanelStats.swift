@@ -15,6 +15,7 @@ extension DictorControlPanelApp {
         let periodPills = SDPills(options: StatsPeriod.allCases.map {
             .init(title: $0.title(language), value: $0.rawValue)
         }, selected: statsPeriod.rawValue)
+        periodPills.setAccessibilityLabel(t("Период", "Period"))
         periodPills.onSelect = { [weak self] raw in
             guard let period = StatsPeriod(rawValue: raw) else { return }
             self?.statsPeriod = period

@@ -147,7 +147,7 @@ final class SDStreakDotsView: NSView {
 
 /// Коралловая кнопка в шапке раздела: высота 30, радиус 8,
 /// подпись 12.5/600 + моно-хоткей rgba(255,255,255,.72).
-final class SDPrimaryActionButton: NSControl {
+final class SDPrimaryActionButton: SDPressControl {
     private let background = NSView()
     private let titleLabel: NSTextField
     private var revertWorkItem: DispatchWorkItem?
@@ -218,10 +218,7 @@ final class SDPrimaryActionButton: NSControl {
         restyle()
     }
 
-    override func mouseDown(with event: NSEvent) {
-        guard let action, let target else { return }
-        NSApp.sendAction(action, to: target, from: self)
-    }
+    override func accessibilityLabel() -> String? { titleLabel.stringValue }
 }
 
 // MARK: - Кнопка-значок в строке списка
@@ -230,7 +227,7 @@ final class SDPrimaryActionButton: NSControl {
 /// «Копировать», но места занимает столько, что рядом помещается вторая.
 /// Значок без подписи молчит, поэтому tooltip здесь обязателен, а не «по
 /// возможности».
-final class SDRowIconButton: NSView {
+final class SDRowIconButton: SDPressControl {
     private let icon = NSImageView()
     private let symbolName: String
     private var revertWorkItem: DispatchWorkItem?
@@ -318,5 +315,11 @@ final class SDRowIconButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
-    override func mouseDown(with event: NSEvent) { onClick?() }
+
+    override var focusRingRadius: CGFloat { 6 }
+
+    override func press() -> Bool {
+        onClick?()
+        return onClick != nil
+    }
 }

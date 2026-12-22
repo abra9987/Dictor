@@ -452,6 +452,8 @@ extension DictorControlPanelApp {
                 remove.font = .systemFont(ofSize: 11)
                 remove.contentTintColor = SD.C.subtle
                 remove.tag = index
+                remove.setAccessibilityLabel(t("Удалить «\(correction.replacement)», слышится как «\(correction.source)»",
+                                               "Remove “\(correction.replacement)”, heard as “\(correction.source)”"))
 
                 let row = NSStackView(views: [word, badge, heard, NSView(), remove])
                 row.orientation = .horizontal

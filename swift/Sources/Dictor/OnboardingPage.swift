@@ -429,7 +429,7 @@ func onboardingSubtitleLabel(_ text: String) -> NSTextField {
 /// Тёмная кнопка из макета. `SDSolidButton` красится фирменным оранжевым,
 /// а главное действие онбординга по макету чернильное.
 @MainActor
-final class OnboardingPrimaryButton: NSButton {
+final class OnboardingPrimaryButton: SDRingButton {
     var isGhost = false { didSet { restyle() } }
 
     func restyle() {

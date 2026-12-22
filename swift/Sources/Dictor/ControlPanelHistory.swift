@@ -107,6 +107,7 @@ extension DictorControlPanelApp {
             clear.contentTintColor = SD.C.subtle
             clear.setButtonType(.momentaryChange)
             clear.toolTip = t("Очистить поиск", "Clear search")
+            clear.setAccessibilityLabel(clear.toolTip)
             clear.translatesAutoresizingMaskIntoConstraints = false
             searchBox.addSubview(clear)
             NSLayoutConstraint.activate([
@@ -128,6 +129,7 @@ extension DictorControlPanelApp {
             .init(title: t("Все", "All"), value: "all"),
             .init(title: t("Закреплённые", "Pinned"), value: "pinned"),
         ], selected: historyShowsPinnedOnly ? "pinned" : "all")
+        filters.setAccessibilityLabel(t("Какие диктовки показать", "Which dictations to show"))
         filters.onSelect = { [weak self] value in
             self?.historyShowsPinnedOnly = value == "pinned"
             self?.refresh(force: true)
