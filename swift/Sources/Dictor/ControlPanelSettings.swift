@@ -255,6 +255,10 @@ extension DictorControlPanelApp {
     @objc func recordDictationShortcutClicked(_ sender: NSButton) {
         guard serviceOperation == nil,
               let kind = ControlPanelShortcutKind(rawValue: sender.tag) else { return }
+        recordShortcut(kind)
+    }
+
+    func recordShortcut(_ kind: ControlPanelShortcutKind) {
         if let hotkeyRecorder {
             hotkeyRecorder.present(relativeTo: window)
             return
@@ -301,33 +305,103 @@ extension DictorControlPanelApp {
             guard let self else { return }
             self.hotkeyRecorder = nil
             guard let selected else { return }
-            var draft = self.settingsDraft ?? ControlPanelSettingsDraft(settings: self.settings)
-            switch kind {
-            case .dictation: draft.dictationHotkey = selected
-            case .alternateCompletion: draft.alternateCompletionHotkey = selected
-            }
-            self.settingsDraft = draft
-            Self.hotkeyNoticeKind = kind
-            // Если записали ровно то, что уже стояло, менять нечего —
-            // но молчать об этом нельзя.
-            let unchanged = draft == ControlPanelSettingsDraft(settings: self.settings)
-            self.hotkeyNotice = unchanged
-                ? self.t("Это сочетание уже стояло — \(selected.name). Ничего не изменилось.",
-                         "That combination was already set — \(selected.name). Nothing changed.")
-                : self.t("Новое сочетание: \(selected.name).",
-                         "New combination: \(selected.name).")
-            self.refreshSettingsWindow()
-            // Записанное сочетание применяется сразу: агент подхватывает
-            // хоткей только при старте, поэтому служба перезапускается сама.
-            if !unchanged {
-                self.scheduleSettingsApply(after: 0.15)
-            }
+            self.adoptRecordedShortcut(selected, kind: kind)
         }
         hotkeyRecorder = recorder
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self, weak recorder] in
             guard self?.hotkeyRecorder === recorder else { return }
             recorder?.present(relativeTo: self?.window)
         }
+    }
+
+    /// Записанное сочетание: применить или отказать вслух. Раньше негодное
+    /// сочетание оставалось в окне как выбранное, а служба его так и не
+    /// получала.
+    func adoptRecordedShortcut(_ selected: HotkeyChoice, kind: ControlPanelShortcutKind) {
+        let previous = settingsDraft ?? ControlPanelSettingsDraft(settings: settings)
+        var draft = previous
+        switch kind {
+        case .dictation: draft.dictationHotkey = selected
+        case .alternateCompletion:
+            draft.alternateCompletionHotkey = selected
+            // Сюда же ведёт включение второго сочетания, когда прежнее занято
+            // диктовкой: с годным сочетанием оно и включается.
+            draft.alternateCompletionEnabled = true
+        }
+        Self.hotkeyNoticeKind = kind
+        if let refusal = shortcutRefusal(draft, changed: kind) {
+            settingsDraft = previous
+            hotkeyNotice = refusal
+            refreshSettingsWindow()
+            return
+        }
+        settingsDraft = draft
+        // Если записали ровно то, что уже стояло, менять нечего —
+        // но молчать об этом нельзя.
+        let unchanged = draft == ControlPanelSettingsDraft(settings: settings)
+        hotkeyNotice = unchanged
+            ? t("Это сочетание уже стояло — \(selected.name). Ничего не изменилось.",
+                "That combination was already set — \(selected.name). Nothing changed.")
+            : t("Новое сочетание: \(selected.name).",
+                "New combination: \(selected.name).")
+        refreshSettingsWindow()
+        // Записанное сочетание применяется сразу: агент подхватывает
+        // хоткей только при старте, поэтому служба перезапускается сама.
+        if !unchanged {
+            scheduleSettingsApply(after: 0.15)
+        }
+    }
+
+    /// Почему черновик с новым сочетанием не годится — или `nil`. Называет
+    /// второе сочетание и место, где оно меняется: на экране его может не быть.
+    func shortcutRefusal(_ draft: ControlPanelSettingsDraft,
+                         changed kind: ControlPanelShortcutKind) -> String? {
+        guard draft.alternateCompletionEnabled else { return nil }
+        let dictation = draft.dictationHotkey, finish = draft.alternateCompletionHotkey
+        let overlaps = hotkeyIsModifierPrefix(dictation, of: finish)
+            || hotkeyIsModifierPrefix(finish, of: dictation)
+        guard overlaps || hotkeysConflict(dictation, finish) else { return nil }
+        func label(_ shortcut: HotkeyChoice) -> String {
+            keycapLabels(for: shortcut, language: language).joined(separator: " ")
+        }
+        let first = label(dictation), second = label(finish)
+        switch kind {
+        case .dictation:
+            return (overlaps
+                ? t("«\(first)» пересекается с сочетанием для завершения «\(second)».",
+                    "“\(first)” overlaps with the finish shortcut “\(second)”.")
+                : t("«\(first)» уже занято: завершает диктовку.",
+                    "“\(first)” is taken: it finishes dictation."))
+                + t(" Осталось прежнее. Второе сочетание меняется в «Тонкой настройке».",
+                    " The previous one stays. The second shortcut is in Fine-tuning.")
+        case .alternateCompletion:
+            return (overlaps
+                ? t("«\(second)» пересекается с сочетанием для диктовки «\(first)».",
+                    "“\(second)” overlaps with the dictation shortcut “\(first)”.")
+                : t("«\(second)» уже занято: начинает диктовку.",
+                    "“\(second)” is taken: it starts dictation."))
+                + t(" Для завершения нужно другое.", " Finishing needs a different one.")
+        }
+    }
+
+    /// Тумблер второго сочетания.
+    func setAlternateCompletion(enabled: Bool) {
+        var draft = settingsDraft ?? ControlPanelSettingsDraft(settings: settings)
+        draft.alternateCompletionEnabled = enabled
+        Self.hotkeyNoticeKind = .alternateCompletion
+        if let refusal = shortcutRefusal(draft, changed: .alternateCompletion) {
+            // Прежнее сочетание занято диктовкой. Тумблер остаётся выключен,
+            // и сразу открывается запись нового: строка с ним при выключенном
+            // тумблере скрыта, и сменить его было бы негде.
+            hotkeyNotice = refusal
+            refreshAfterToggle()
+            recordShortcut(.alternateCompletion)
+            return
+        }
+        settingsDraft = draft
+        hotkeyNotice = nil
+        scheduleSettingsApply(after: 0.15)
+        refreshAfterToggle()
     }
 
     /// Настройки применяются сами — кнопки «Сохранить» в макете нет.
@@ -343,32 +417,10 @@ extension DictorControlPanelApp {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    func settingsValidationMessage(_ draft: ControlPanelSettingsDraft) -> String? {
-        let shortcuts = draft.alternateCompletionEnabled
-            ? [draft.dictationHotkey, draft.alternateCompletionHotkey]
-            : [draft.dictationHotkey]
-        for firstIndex in shortcuts.indices {
-            for secondIndex in shortcuts.indices where secondIndex > firstIndex {
-                let first = shortcuts[firstIndex]
-                let second = shortcuts[secondIndex]
-                if hotkeysConflict(first, second) {
-                    return t("Сочетания для диктовки и завершения должны отличаться.",
-                             "Dictation and finish shortcuts must be different.")
-                }
-                if hotkeyIsModifierPrefix(first, of: second)
-                    || hotkeyIsModifierPrefix(second, of: first) {
-                    return t("Одна активная комбинация не должна быть частью другой.",
-                             "One active shortcut cannot be a prefix of another.")
-                }
-            }
-        }
-        return nil
-    }
-
     private func applySettingsDraft() {
         pendingSettingsApply = nil
         guard let draft = settingsDraft,
-              settingsValidationMessage(draft) == nil,
+              shortcutRefusal(draft, changed: .dictation) == nil,
               draft != ControlPanelSettingsDraft(settings: settings) else { return }
         applySettings(draft)
     }

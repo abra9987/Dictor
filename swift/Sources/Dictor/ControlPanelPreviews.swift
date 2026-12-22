@@ -105,11 +105,19 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
             .message(language: previewLanguage))),
         // Не вышла сама проверка: шапка молчит, причина — в строке «Версия».
         ("update-check-failed", panel.stateAfterFailedCheck(.network)),
+        // Не обновление, но кадр той же вкладки: отказ в занятом сочетании.
+        ("shortcut-refused", .notChecked),
     ]
     for (stateName, state) in updateStates {
     panel.settingsTab = stateName == "update-check-failed" ? "app" : "dictation"
     DictorControlPanelApp.openFolds = stateName == "update-check-failed" ? ["app"] : []
     panel.updateState = state
+    if stateName == "shortcut-refused" {
+        var draft = ControlPanelSettingsDraft(settings: Settings.shared)
+        draft.alternateCompletionEnabled = true
+        panel.settingsDraft = draft
+        panel.adoptRecordedShortcut(draft.alternateCompletionHotkey, kind: .dictation)
+    }
     for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                      ("dark", NSAppearance.Name.darkAqua)] {
         window.appearance = NSAppearance(named: appearanceName)
@@ -134,6 +142,8 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
     }
     }
     panel.updateState = .notChecked
+    panel.hotkeyNotice = nil
+    panel.settingsDraft = nil
 
     // И ещё одним — «Служба», пока распознаёт модель прошлой версии.
     panel.previewModelUpdateOverride = SpeechModelUpdateStatus(

@@ -114,6 +114,8 @@ enum DictorSelfTest {
             return runSuite("window-size", testWindowKeepsItsSize)
         case "settings-page":
             return runSuite("settings-page", testSettingsPage)
+        case "shortcut-conflict":
+            return runSuite("shortcut-conflict", testShortcutConflictIsRefusedAloud)
         case "settings-reachable":
             return runSuite("settings-reachable", testSettingsReachability)
         case "smart-insertion":
@@ -169,6 +171,7 @@ enum DictorSelfTest {
         try testLiveTextTiming()
         try testSpeechPause()
         try testOnboardingTeachesTheTriggerMode()
+        try testShortcutConflictIsRefusedAloud()
         try testBuiltInSpellings()
         try testLatinTermRestorations()
         try testClipboardPasteTransaction()

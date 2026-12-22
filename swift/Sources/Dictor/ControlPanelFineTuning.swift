@@ -66,14 +66,7 @@ extension DictorControlPanelApp {
         let altToggle = SDToggle()
         altToggle.isOn = draft.alternateCompletionEnabled
         altToggle.onToggle = { [weak self] enabled in
-            guard let self else { return }
-            var draft = self.settingsDraft ?? ControlPanelSettingsDraft(settings: self.settings)
-            draft.alternateCompletionEnabled = enabled
-            self.settingsDraft = draft
-            self.hotkeyNotice = self.settingsValidationMessage(draft)
-            Self.hotkeyNoticeKind = .alternateCompletion
-            self.scheduleSettingsApply(after: 0.15)
-            self.refreshAfterToggle()
+            self?.setAlternateCompletion(enabled: enabled)
         }
         rows.append(SDRowView(
             title: t("Отдельное сочетание для завершения", "Separate finish shortcut"),

@@ -230,5 +230,55 @@ extension DictorSelfTest {
                        "removing a word must keep the place in the dictionary")
         }
     }
+
+    /// Сочетание, которое занято вторым, не остаётся в окне как выбранное:
+    /// раньше служба его молча не получала, и человек жал клавишу впустую.
+    static func testShortcutConflictIsRefusedAloud() throws {
+        try MainActor.assumeIsolated {
+            let panel = DictorControlPanelApp()
+            let savedKind = DictorControlPanelApp.hotkeyNoticeKind
+            defer { DictorControlPanelApp.hotkeyNoticeKind = savedKind }
+            func choice(_ name: String) throws -> HotkeyChoice {
+                guard let found = MODIFIER_HOTKEY_CHOICES.first(where: { $0.name == name }) else {
+                    throw SelfTestFailure.failed("no shortcut named \(name)")
+                }
+                return found
+            }
+            let command = try choice("Right Command"), option = try choice("Right Option")
+            var draft = ControlPanelSettingsDraft(settings: Settings.shared)
+            draft.dictationHotkey = command
+            draft.alternateCompletionHotkey = option
+            draft.alternateCompletionEnabled = true
+            panel.settingsDraft = draft
+
+            for (selected, kind) in [(option, ControlPanelShortcutKind.dictation),
+                                     (command, .alternateCompletion)] {
+                panel.hotkeyNotice = nil
+                panel.adoptRecordedShortcut(selected, kind: kind)
+                try expect(panel.settingsDraft, equals: draft, "a refused shortcut must not stay selected")
+                try expect(panel.hotkeyNotice?.isEmpty ?? true, equals: false, "the refusal must be shown")
+                try expect(panel.pendingSettingsApply == nil, equals: true, "nothing to apply after a refusal")
+            }
+            // Клавиша-часть второго сочетания — тоже отказ.
+            var overlapping = draft
+            overlapping.alternateCompletionHotkey = HotkeyChoice(name: "Command D", keycode: 2, isModifier: false,
+                                                                 modifierFlag: nil,
+                                                                 requiredModifiers: .maskCommand)
+            try expect(panel.shortcutRefusal(overlapping, changed: .dictation) == nil, equals: false,
+                       "a shortcut that is part of the other one must be refused")
+            // Второе сочетание выключено — его клавиша свободна.
+            var off = draft
+            off.alternateCompletionEnabled = false
+            off.dictationHotkey = option
+            try expect(panel.shortcutRefusal(off, changed: .dictation) == nil, equals: true,
+                       "a switched-off shortcut must not block its key")
+
+            let shift = try choice("Right Shift")
+            panel.adoptRecordedShortcut(shift, kind: .alternateCompletion)
+            panel.pendingSettingsApply?.cancel()
+            try expect(panel.settingsDraft?.alternateCompletionHotkey, equals: shift,
+                       "a free shortcut is accepted")
+        }
+    }
 }
 #endif
