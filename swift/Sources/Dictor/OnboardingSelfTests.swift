@@ -1,0 +1,82 @@
+import AppKit
+
+#if DEBUG
+/// Кто слушает кнопки онбординга в тестах: настоящее окно перезапустило бы службу.
+@MainActor
+private final class OnboardingActionsProbe: OnboardingPageActions {
+    var calls: [String] = []
+    func onboardingStartTapped() { calls.append("start") }
+    func onboardingLanguagesChosen(_ languages: DictationLanguage) { calls.append("languages") }
+    func onboardingGrantTapped(_ permission: Permission) { calls.append("grant") }
+    func onboardingRetryModelTapped() { calls.append("retry") }
+    func onboardingSkipTapped() { calls.append("skip") }
+    func onboardingFinishTapped() { calls.append("finish") }
+}
+
+extension DictorSelfTest {
+    @MainActor
+    private static func visibleTexts(in view: NSView) -> [String] {
+        guard !view.isHidden else { return [] }
+        return ((view as? NSTextField).map { [$0.stringValue] } ?? [])
+            + view.subviews.flatMap { visibleTexts(in: $0) }
+    }
+
+    @MainActor
+    private static func visibleButton(titled title: String, in view: NSView) -> NSButton? {
+        guard !view.isHidden else { return nil }
+        if let button = view as? NSButton, button.title == title { return button }
+        for child in view.subviews {
+            if let found = visibleButton(titled: title, in: child) { return found }
+        }
+        return nil
+    }
+
+    /// Сорвавшаяся загрузка модели говорит об этом и даёт повторить: раньше
+    /// шаг молча стоял на 0 % и «ждал службу».
+    static func testOnboardingShowsModelFailure() throws {
+        try expect(onboardingModelFailed(status: "error", speechModelReady: false), equals: true,
+                   "an error without a model is a model failure")
+        try expect(onboardingModelFailed(status: "error", speechModelReady: true), equals: false,
+                   "an error with the model in place is about something else")
+        try expect(onboardingModelFailed(status: "loading", speechModelReady: false), equals: false,
+                   "loading is not a failure")
+        try expect(onboardingModelFailed(status: nil, speechModelReady: nil), equals: false,
+                   "no service state yet is not a failure")
+
+        try MainActor.assumeIsolated {
+            for (language, title, failure) in [(InterfaceLanguage.russian, "Повторить", "не удалось загрузить"),
+                                               (.english, "Try again", "couldn’t load the model")] {
+                let probe = OnboardingActionsProbe()
+                let page = OnboardingPageView(language: language, actions: probe)
+                page.frame = NSRect(origin: .zero, size: MAIN_WINDOW_SIZE)
+                guard let failed = troubledSnapshots(language: language).first(where: { $0.0 == .model })?.2 else {
+                    throw SelfTestFailure.failed("no snapshot of a failed model")
+                }
+                let downloading = previewSnapshot(for: .model, language: language, triggerMode: .toggle)
+                // Дважды туда и обратно: вид один на весь онбординг.
+                for _ in 0..<2 {
+                    page.apply(step: .model, snapshot: failed)
+                    page.layoutSubtreeIfNeeded()
+                    try expect(visibleTexts(in: page).contains(failure), equals: true,
+                               "a failed load must be named, \(language)")
+                    guard let retry = visibleButton(titled: title, in: page) else {
+                        throw SelfTestFailure.failed("no way to retry a failed load, \(language)")
+                    }
+                    let centre = retry.convert(NSPoint(x: retry.bounds.midX, y: retry.bounds.midY), to: page)
+                    try expect(page.hitTest(centre) === retry, equals: true,
+                               "a click on the retry button does not reach it, \(language)")
+                    probe.calls = []
+                    _ = retry.target?.perform(retry.action, with: retry)
+                    try expect(probe.calls, equals: ["retry"], "the retry button must ask for a retry")
+
+                    page.apply(step: .model, snapshot: downloading)
+                    try expect(visibleTexts(in: page).contains(failure), equals: false,
+                               "a running download must not look failed, \(language)")
+                    try expect(visibleButton(titled: title, in: page) == nil, equals: true,
+                               "a running download needs no retry, \(language)")
+                }
+            }
+        }
+    }
+}
+#endif

@@ -203,7 +203,9 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     /// на шаге пробы это уносило бы поле ввода вместе с фокусом раз в тик.
     func applyOnboarding() {
         guard let flow = onboardingFlow, let page = onboardingPage else { return }
-        let snapshot = flow.currentSnapshot()
+        var snapshot = flow.currentSnapshot()
+        // Служба перезапускается, а в файле состояния ещё прошлая ошибка.
+        if serviceOperation != nil { snapshot.modelFailed = false }
         flow.advance(with: snapshot)
         page.apply(step: flow.step, snapshot: snapshot)
     }
@@ -515,6 +517,11 @@ extension DictorControlPanelApp: OnboardingPageActions {
     func onboardingGrantTapped(_ permission: Permission) {
         Permissions.request(permission)
         applyOnboarding()
+    }
+
+    func onboardingRetryModelTapped() {
+        log("onboarding: speech model retry requested")
+        beginServiceOperation(.restarting)
     }
 
     func onboardingSkipTapped() {

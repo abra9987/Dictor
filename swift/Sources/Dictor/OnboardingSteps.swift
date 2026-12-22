@@ -435,6 +435,8 @@ final class OnboardingModelStepView: OnboardingStepView {
     private let percentLabel = NSTextField(labelWithString: "0%")
     private let bar = OnboardingProgressBarView()
     private let stateLabel = NSTextField(labelWithString: "")
+    /// Появляется, только когда загрузка сорвалась.
+    private var retryButton: NSButton?
 
     override init(language: InterfaceLanguage, actions: OnboardingPageActions?) {
         super.init(language: language, actions: actions)
@@ -508,18 +510,33 @@ final class OnboardingModelStepView: OnboardingStepView {
         bodyStack.addArrangedSubview(aside)
         aside.widthAnchor.constraint(equalTo: bodyStack.widthAnchor).isActive = true
 
-        setFoot(note: t("Окно можно закрыть — глиф в меню-баре покажет прогресс",
-                        "You can close this window — the menu bar glyph shows progress"),
-                button: nil)
+        let retry = onboardingButton(t("Повторить", "Try again"),
+                                     target: self, action: #selector(retryTapped))
+        retry.isHidden = true
+        retryButton = retry
+        setFoot(note: "", button: retry)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func retryTapped() { actions?.onboardingRetryModelTapped() }
 
     override func apply(_ snapshot: OnboardingSnapshot) {
         let fraction = snapshot.modelReady ? 1 : (snapshot.downloadFraction ?? 0)
         percentLabel.stringValue = "\(Int((fraction * 100).rounded()))%"
         bar.fraction = CGFloat(fraction)
-        if snapshot.modelReady {
+        // Вид живёт весь онбординг: обе ветки обязаны вернуть и цвет, и кнопку.
+        let failed = snapshot.modelFailed && !snapshot.modelReady
+        stateLabel.textColor = failed ? SD.C.danger : SD.C.graphite
+        retryButton?.isHidden = !failed
+        footNote.stringValue = failed
+            ? t("Проверьте интернет и свободное место на диске, затем нажмите «Повторить»",
+                "Check the internet connection and free disk space, then press Try again")
+            : t("Окно можно закрыть — глиф в меню-баре покажет прогресс",
+                "You can close this window — the menu bar glyph shows progress")
+        if failed {
+            stateLabel.stringValue = t("не удалось загрузить", "couldn’t load the model")
+        } else if snapshot.modelReady {
             stateLabel.stringValue = t("готово", "done")
         } else if snapshot.downloadFraction == nil {
             stateLabel.stringValue = t("ждём службу…", "waiting for the service…")

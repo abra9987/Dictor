@@ -29,6 +29,13 @@ struct OnboardingSnapshot {
     /// Держать клавишу или нажать дважды: первый запуск учит тому, как она
     /// настроена.
     var triggerMode: TriggerMode
+    /// Служба сообщила об ошибке, а модели так и нет: ждать больше нечего.
+    var modelFailed = false
+}
+
+/// «error» служба пишет и о микрофоне, и о хоткее; о модели — только пока её нет.
+func onboardingModelFailed(status: String?, speechModelReady: Bool?) -> Bool {
+    status == "error" && speechModelReady == false
 }
 
 @MainActor
@@ -99,7 +106,9 @@ final class OnboardingFlow {
             dictatedText: practiced ? entries.first?.text : nil,
             practiceDone: practiced,
             language: settings.interfaceLanguage,
-            triggerMode: settings.triggerMode
+            triggerMode: settings.triggerMode,
+            modelFailed: onboardingModelFailed(status: runtime?.status,
+                                               speechModelReady: runtime?.speechModelReady)
         )
     }
 
@@ -157,13 +166,16 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
                                      ("dark", NSAppearance.Name.darkAqua)] {
         window.appearance = NSAppearance(named: appearanceName)
         // Режим клавиши меняет слова на двух шагах; «-hold» — второй из них.
-        let frames = OnboardingStep.allCases.map { ($0, TriggerMode.toggle) }
-            + [(OnboardingStep.welcome, .hold), (.practice, .hold)]
-        for (step, mode) in frames {
+        // И состояния, до которых дело доходит, только когда что-то сломалось.
+        let frames = OnboardingStep.allCases.map {
+            ($0, "", previewSnapshot(for: $0, language: language, triggerMode: .toggle))
+        } + [OnboardingStep.welcome, .practice].map {
+            ($0, "-hold", previewSnapshot(for: $0, language: language, triggerMode: .hold))
+        } + troubledSnapshots(language: language)
+        for (step, variant, snapshot) in frames {
             let page = OnboardingPageView(language: language, actions: nil)
             window.contentView = page
-            page.apply(step: step, snapshot: previewSnapshot(for: step, language: language,
-                                                             triggerMode: mode))
+            page.apply(step: step, snapshot: snapshot)
             window.layoutIfNeeded()
 
             guard let view = window.contentView,
@@ -172,13 +184,22 @@ func exportOnboardingPreviews(to directory: URL, language: InterfaceLanguage = .
             }
             view.cacheDisplay(in: view.bounds, to: rep)
             guard let data = rep.representation(using: .png, properties: [:]) else { continue }
-            let name = "onboarding-\(step.rawValue + 1)\(mode == .hold ? "-hold" : "")-\(suffix).png"
+            let name = "onboarding-\(step.rawValue + 1)\(variant)-\(suffix).png"
             try data.write(to: directory.appendingPathComponent(name))
             exported += 1
         }
     }
     window.contentView = nil
     log("onboarding previews exported: \(exported) → \(directory.path)")
+}
+
+/// Шаги, на которых что-то пошло не так, — для снимков и для проверки ширины.
+@MainActor
+func troubledSnapshots(language: InterfaceLanguage) -> [(OnboardingStep, String, OnboardingSnapshot)] {
+    var failed = previewSnapshot(for: .model, language: language, triggerMode: .toggle)
+    failed.downloadFraction = nil
+    failed.modelFailed = true
+    return [(.model, "-failed", failed)]
 }
 
 @MainActor

@@ -283,6 +283,7 @@ extension DictorSelfTest {
                                                      language: InterfaceLanguage) -> [OnboardingSnapshot] {
         [previewSnapshot(for: step, language: language, triggerMode: .toggle),
          previewSnapshot(for: step, language: language, triggerMode: .hold)]
+            + troubledSnapshots(language: language).filter { $0.0 == step }.map { $0.2 }
     }
 
     @MainActor
