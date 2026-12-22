@@ -107,10 +107,22 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
         ("update-check-failed", panel.stateAfterFailedCheck(.network)),
         // Не обновление, но кадр той же вкладки: отказ в занятом сочетании.
         ("shortcut-refused", .notChecked),
+        // И «История и приватность», когда записи для диагностики выключены,
+        // а файлы остались: папка — своя, не настоящая.
+        ("samples-left", .notChecked),
     ]
+    let openFold = ["update-check-failed": "app", "samples-left": "history"]
+    let samplesFolder = fileManager.temporaryDirectory
+        .appendingPathComponent("dictor-preview-samples-\(UUID().uuidString)", isDirectory: true)
+    try fileManager.createDirectory(at: samplesFolder, withIntermediateDirectories: true)
+    defer { try? fileManager.removeItem(at: samplesFolder) }
+    for index in 0..<200 {
+        try Data().write(to: samplesFolder.appendingPathComponent("\(index).wav"))
+    }
     for (stateName, state) in updateStates {
-    panel.settingsTab = stateName == "update-check-failed" ? "app" : "dictation"
-    DictorControlPanelApp.openFolds = stateName == "update-check-failed" ? ["app"] : []
+    panel.settingsTab = openFold[stateName] == nil ? "dictation" : "app"
+    DictorControlPanelApp.openFolds = Set([openFold[stateName]].compactMap { $0 })
+    panel.diagnosticSamplesFolder = stateName == "samples-left" ? samplesFolder : nil
     panel.updateState = state
     if stateName == "shortcut-refused" {
         var draft = ControlPanelSettingsDraft(settings: Settings.shared)

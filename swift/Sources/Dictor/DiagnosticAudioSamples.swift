@@ -1,5 +1,5 @@
+import AppKit
 import FluidAudio
-import Foundation
 
 // Записи диктовок для разбора ошибок распознавания.
 //
@@ -10,8 +10,12 @@ import Foundation
 // diagnostic_audio_samples_v1 -int 100`) служба хранит последние N записей —
 // ровно то, что получила модель (16 кГц, моно), — и рядом JSON: сырой текст
 // модели, текст после правок, вставленный текст, режим микрофона.
-// По умолчанию выключено. Пока включено, раздел «Что уходит с этого Mac» в «Общем» говорит об
-// этом вместо «удаляется»: факт там не имеет права врать.
+// По умолчанию выключено. Пока записи есть — включены они или остались после
+// выключения, — раздел «Что уходит с этого Mac» говорит об этом вместо
+// «удаляется»: факт там не имеет права врать.
+//
+// Сами по себе файлы не стираются и после выключения: их собирали нарочно, и
+// вернуть их нельзя. Убирает их только «Стереть историю…», предупредив.
 
 enum DiagnosticAudioSamples {
     static let defaultsKey = "diagnostic_audio_samples_v1"
@@ -19,7 +23,7 @@ enum DiagnosticAudioSamples {
     static let maximumCount = 1000
 
     /// Сколько записей хранить; 0 — выключено.
-    static func keptCount(defaults: UserDefaults = .standard) -> Int {
+    static func keptCount(defaults: UserDefaults = Settings.shared.defaults) -> Int {
         min(max(defaults.integer(forKey: defaultsKey), 0), maximumCount)
     }
 
@@ -29,6 +33,60 @@ enum DiagnosticAudioSamples {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         return url
+    }
+
+    /// Папка для окна: посмотреть, что в ней, и стереть. В отличие от
+    /// `directory()`, не создаёт её. Самотестам и снимкам экранов настоящая
+    /// папка не достаётся вовсе — в ней записи человека.
+    static func storedFolder(
+        arguments: [String] = Array(CommandLine.arguments.dropFirst())
+    ) -> URL? {
+        guard !Settings.usesScratchStore(arguments: arguments) else { return nil }
+        return (try? dictorApplicationSupportDirectory())?
+            .appendingPathComponent(directoryName, isDirectory: true)
+    }
+
+    /// Имена записей без расширения. Текст лежит в JSON, поэтому запись без
+    /// звука — тоже запись.
+    private static func storedNames(in folder: URL) -> Set<String> {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return Set(files.filter { $0.hasSuffix(".wav") || $0.hasSuffix(".json") }
+            .map { ($0 as NSString).deletingPathExtension })
+    }
+
+    static func storedCount(in folder: URL?) -> Int {
+        folder.map { storedNames(in: $0).count } ?? 0
+    }
+
+    static func removeAll(in folder: URL?) {
+        guard let folder else { return }
+        prune(folder, keep: 0)
+        let left = storedCount(in: folder)
+        log(left == 0 ? "diagnostic audio samples erased"
+                      : "diagnostic audio samples: \(left) could not be erased")
+    }
+
+    /// Строка «Аудио после распознавания»: подпись и ответ.
+    static func retentionFact(keptCount: Int, storedCount: Int,
+                              language: InterfaceLanguage) -> (subtitle: String, value: String) {
+        func t(_ russian: String, _ english: String) -> String {
+            localizedText(russian, english, language: language)
+        }
+        let kept = t("хранятся", "kept")
+        if keptCount > 0 {
+            return (t("Включены записи для диагностики: звук и текст последних \(keptCount) диктовок лежат в Application Support/Dictor/AudioSamples",
+                      "Diagnostic recordings are on: the sound and text of the latest \(keptCount) dictations are kept in Application Support/Dictor/AudioSamples"),
+                    kept)
+        }
+        if storedCount > 0 {
+            let recordings = "\(storedCount) \(pluralizeRU(storedCount, "прежняя запись", "прежние записи", "прежних записей"))"
+            return (t("Записи для диагностики выключены, но в Application Support/Dictor/AudioSamples лежит \(recordings) — звук и текст. Убрать: «Стереть историю…»",
+                      "Diagnostic recordings are off, but \(storedCount == 1 ? "1 earlier one is" : "\(storedCount) earlier ones are") still in Application Support/Dictor/AudioSamples, sound and text. To remove: “Erase history…”"),
+                    kept)
+        }
+        return (t("На время обработки на диске живёт страховочный журнал. При сбое он остаётся, чтобы вернуть диктовку",
+                  "A crash-recovery journal lives on disk while a dictation is handled. After a failure it stays so the dictation can be recovered"),
+                t("удаляется", "deleted"))
     }
 
     struct Metadata: Codable, Equatable {
@@ -89,11 +147,7 @@ enum DiagnosticAudioSamples {
     /// Имена начинаются с даты, поэтому порядок по имени — порядок по
     /// времени.
     static func prune(_ folder: URL, keep: Int) {
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        let bases = Set(files.filter { $0.hasSuffix(".wav") || $0.hasSuffix(".json") }
-            .map { ($0 as NSString).deletingPathExtension })
-            .sorted()
-        for base in bases.dropLast(keep) {
+        for base in storedNames(in: folder).sorted().dropLast(keep) {
             for ext in ["wav", "json"] {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(base + "." + ext))
             }
@@ -162,6 +216,76 @@ extension DictorSelfTest {
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
         let metadata = try decoder.decode(DiagnosticAudioSamples.Metadata.self, from: json)
         try expect(metadata.inputChannels, equals: 3, "metadata keeps the microphone channel count")
+
+        try testDiagnosticSamplesAreErasedOnlyAloud(in: folder, stored: 3)
+    }
+
+    /// Записи с текстами переживают выключение, и окно это признаёт; стирает
+    /// их «Стереть историю», назвав в предупреждении.
+    private static func testDiagnosticSamplesAreErasedOnlyAloud(in folder: URL, stored: Int) throws {
+        let missing = folder.appendingPathComponent("no-such-folder", isDirectory: true)
+        try expect(DiagnosticAudioSamples.storedCount(in: missing), equals: 0,
+                   "a folder that was never created holds nothing")
+        DiagnosticAudioSamples.removeAll(in: missing)
+        try expect(FileManager.default.fileExists(atPath: missing.path), equals: false,
+                   "looking at the recordings must not create the folder")
+        try expect(DiagnosticAudioSamples.storedCount(in: folder), equals: stored,
+                   "a recording and its text count once")
+        // Настоящая папка человека не достаётся ни тесту, ни снимку экрана.
+        try expect(DiagnosticAudioSamples.storedFolder(), equals: nil,
+                   "a self-test must not see the person's own recordings")
+        try expect(DiagnosticAudioSamples.storedFolder(arguments: [])?.lastPathComponent,
+                   equals: DiagnosticAudioSamples.directoryName, "the window sees the real folder")
+
+        for language in [InterfaceLanguage.russian, .english] {
+            let gone = DiagnosticAudioSamples.retentionFact(keptCount: 0, storedCount: 0, language: language)
+            let left = DiagnosticAudioSamples.retentionFact(keptCount: 0, storedCount: stored, language: language)
+            let on = DiagnosticAudioSamples.retentionFact(keptCount: 5, storedCount: 0, language: language)
+            try expect(left.value == gone.value, equals: false,
+                       "switched off with files left, the window must not say «deleted»")
+            try expect(left.value, equals: on.value, "what is on disk is «kept»")
+            try expect(left.subtitle.contains("\(stored) ") && left.subtitle.contains("AudioSamples"), equals: true,
+                       "the fact names how many recordings are left and where")
+        }
+
+        try MainActor.assumeIsolated {
+            let settings = Settings.shared
+            let savedEntries = settings.recentTranscriptEntries
+            let savedPins = settings.pinnedTranscripts
+            defer {
+                settings.recentTranscriptEntries = savedEntries
+                settings.pinnedTranscripts = savedPins
+            }
+            let panel = DictorControlPanelApp()
+            @MainActor func announces(_ alert: NSAlert) -> Bool {
+                alert.informativeText.contains(panel.t("записи для диагностики", "diagnostic recordings"))
+            }
+            @MainActor func fill() {
+                settings.recentTranscriptEntries = [TranscriptHistoryEntry(text: "запись")]
+                settings.pinnedTranscripts = ["запись"]
+            }
+
+            panel.diagnosticSamplesFolder = missing
+            try expect(announces(panel.makeEraseHistoryAlert(recordings: 0)), equals: false,
+                       "with no recordings the warning does not mention them")
+            // О записях не предупредили — их не трогают.
+            panel.diagnosticSamplesFolder = folder
+            fill()
+            panel.eraseHistory(withRecordings: false)
+            try expect(DiagnosticAudioSamples.storedCount(in: folder), equals: stored,
+                       "recordings the warning did not name must survive")
+            try expect(settings.recentTranscriptEntries.isEmpty && settings.pinnedTranscripts.isEmpty,
+                       equals: true, "the history itself is erased")
+
+            try expect(announces(panel.makeEraseHistoryAlert(recordings: stored)), equals: true,
+                       "the warning names the recordings it is about to erase")
+            fill()
+            panel.eraseHistory(withRecordings: true)
+            try expect(try FileManager.default.contentsOfDirectory(atPath: folder.path), equals: [],
+                       "the confirmed erase leaves neither sound nor text behind")
+            try expect(settings.recentTranscriptEntries.isEmpty, equals: true,
+                       "the history itself is erased")
+        }
     }
 }
 #endif

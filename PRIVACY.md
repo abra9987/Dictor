@@ -19,6 +19,14 @@ Dictor is designed for local dictation.
   they do record the name of the app each dictation was inserted into.
 - Pending audio is kept only as a crash-recovery safeguard and is removed after
   it has been handled.
+- There is one exception, off by default and with no switch in the window:
+  `defaults write com.raul.dictor diagnostic_audio_samples_v1 -int N`, meant for
+  investigating recognition errors. While it is set, the sound and the text of
+  the latest N dictations are kept in
+  `~/Library/Application Support/Dictor/AudioSamples`, also with history turned
+  off. Setting it back to 0 stops the recording but does not delete the files;
+  the Privacy section says how many are left, and "Erase history…" removes
+  them, naming them in its warning.
 - The speech model is cached by FluidAudio under
   `~/Library/Application Support/FluidAudio/Models`.
 

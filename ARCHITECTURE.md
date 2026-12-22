@@ -204,7 +204,7 @@ diagnostics" row on Main and the "text wasn't inserted" banner.
 | Service status for the window, panel PID, dictionary sync file | `~/Library/Application Support/Dictor/` |
 | Log | `~/Library/Logs/Dictor.log`; rotated to `Dictor.log.1` past 8 MB; launchd captures the agent's raw stderr (runtime crashes, not app log lines) into `~/Library/Logs/Dictor-agent.launchd.log` |
 | Speech model (~630 MB, downloaded once) | `~/Library/Application Support/FluidAudio/Models/` |
-| Audio | nowhere after the text exists; during recording, a crash-recovery journal that is deleted as soon as the dictation is handled. Only when `diagnostic_audio_samples_v1` is set: the latest N recordings in `~/Library/Application Support/Dictor/AudioSamples/` (`DiagnosticAudioSamples`), and the Privacy tab says so |
+| Audio | nowhere after the text exists; during recording, a crash-recovery journal that is deleted as soon as the dictation is handled. Only when `diagnostic_audio_samples_v1` is set: the latest N recordings in `~/Library/Application Support/Dictor/AudioSamples/` (`DiagnosticAudioSamples`), and the Privacy tab says so. They outlive the setting; only "Erase history…" deletes them, and its warning names them |
 
 ## Updates
 

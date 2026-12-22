@@ -133,6 +133,8 @@ final class DictorControlPanelApp: NSObject, NSApplicationDelegate, NSWindowDele
     /// Что сказать после записи сочетания — иначе тишина читается как «не сработало».
     var hotkeyNotice: String?
     var historyShowsPinnedOnly = false
+    /// Записи для диагностики. Самотест и снимок подставляют свою папку.
+    var diagnosticSamplesFolder = DiagnosticAudioSamples.storedFolder()
 
     var language: InterfaceLanguage { settings.interfaceLanguage }
 

@@ -209,15 +209,13 @@ extension DictorControlPanelApp {
                 : t("нет", "none"))
         // Записи для диагностики включаются только вручную, но факт обязан
         // сказать правду и тогда.
-        let keptSamples = DiagnosticAudioSamples.keptCount()
+        let retention = DiagnosticAudioSamples.retentionFact(
+            keptCount: DiagnosticAudioSamples.keptCount(),
+            storedCount: DiagnosticAudioSamples.storedCount(in: diagnosticSamplesFolder),
+            language: language)
         let audioFact = privacyFactRow(
             title: t("Аудио после распознавания", "Audio after transcription"),
-            subtitle: keptSamples > 0
-                ? t("Включены записи для диагностики: последние \(keptSamples) лежат в Application Support/Dictor/AudioSamples",
-                    "Diagnostic recordings are on: the latest \(keptSamples) are kept in Application Support/Dictor/AudioSamples")
-                : t("На время обработки на диске живёт страховочный журнал. При сбое он остаётся, чтобы вернуть диктовку",
-                        "A crash-recovery journal lives on disk while a dictation is handled. After a failure it stays so the dictation can be recovered"),
-            value: keptSamples > 0 ? t("хранятся", "kept") : t("удаляется", "deleted"))
+            subtitle: retention.subtitle, value: retention.value)
         let notificationsFact = privacyFactRow(
             title: t("Системные уведомления", "System notifications"),
             subtitle: t("Приложение не показывает баннеров — ни разу, ни при ошибке",
@@ -273,18 +271,40 @@ extension DictorControlPanelApp {
     }
 
     @objc private func eraseHistoryFromPanel(_ sender: NSButton) {
+        let recordings = DiagnosticAudioSamples.storedCount(in: diagnosticSamplesFolder)
+        guard makeEraseHistoryAlert(recordings: recordings).runModal() == .alertSecondButtonReturn
+        else { return }
+        eraseHistory(withRecordings: recordings > 0)
+    }
+
+    func makeEraseHistoryAlert(recordings: Int) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = t("Стереть всю историю диктовок?", "Erase all dictation history?")
         alert.informativeText = t("Действие необратимо: сотрутся и закреплённые. Модель и настройки не затрагиваются.",
                                   "This cannot be undone; pinned dictations are erased too. The model and settings stay intact.")
+        if recordings > 0 {
+            // В этих файлах те же тексты: стереть историю, промолчав о них,
+            // значило бы стереть её наполовину.
+            alert.informativeText += "\n\n" + t(
+                "Сотрутся и записи для диагностики — звук и текст последних диктовок (\(recordings)).",
+                "The diagnostic recordings — sound and text of recent dictations (\(recordings)) — are erased too.")
+        }
         alert.addButton(withTitle: t("Отмена", "Cancel"))
         alert.addButton(withTitle: t("Стереть", "Erase"))
-        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        return alert
+    }
+
+    /// То, что происходит после «Стереть». Записи для диагностики — только
+    /// если предупреждение их назвало.
+    func eraseHistory(withRecordings: Bool) {
         settings.recentTranscriptEntries = []
         // Пины — полные тексты диктовок в том же plist; «стереть всю
         // историю», оставив их, было бы обратимым ровно наполовину.
         settings.pinnedTranscripts = []
+        if withRecordings {
+            DiagnosticAudioSamples.removeAll(in: diagnosticSamplesFolder)
+        }
         refresh(force: true)
     }
 }
