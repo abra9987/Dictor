@@ -101,6 +101,13 @@ func correctionSyncFileMayExist(at url: URL) -> Bool {
     return !isMissing(url.path) || !isMissing(placeholder.path)
 }
 
+/// По чему одну и ту же ошибку записи узнают при повторе. Полный текст не
+/// годится: в нём адрес вложенной ошибки, новый на каждую попытку.
+func correctionSyncErrorKey(_ error: Error) -> String {
+    let error = error as NSError
+    return "\(error.domain) \(error.code)"
+}
+
 struct CorrectionSyncState {
     enum LoadOutcome: Equatable {
         case applied(needsWriteBack: Bool, conflicts: Int)

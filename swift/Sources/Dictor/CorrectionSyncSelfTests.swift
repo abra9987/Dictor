@@ -121,10 +121,14 @@ extension DictorSelfTest {
             var (a, b, url) = try pair([word("a")])
             a.words.append(word("b"))
             try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
-            var failed = false
-            do { try a.send() } catch { failed = true }
+            var failures: [String] = []
+            for _ in 0..<3 {
+                do { try a.send() } catch { failures.append(correctionSyncErrorKey(error)) }
+            }
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-            try expect(failed, equals: true, "the folder really refused the write")
+            try expect(failures.count, equals: 3, "the folder really refused the write")
+            // Повтор идёт раз в 4 с: одна и та же ошибка — одна строка в логе.
+            try expect(Set(failures).count, equals: 1, "a repeated failure must be recognised as the same one")
             var alone = a
             b.words.append(word("c"))
             try b.send()
@@ -250,6 +254,17 @@ extension DictorSelfTest {
                        "an unreadable dictionary must not look like a deletion of every word")
             try expect(stored, equals: a.words, "it is restored from the file")
         }
+
+        func refusal(_ code: Int) -> NSError {
+            NSError(domain: NSCocoaErrorDomain, code: code,
+                    userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 13)])
+        }
+        try expect("\(refusal(513))" != "\(refusal(513))", equals: true,
+                   "the full text differs every time, so it cannot be the key")
+        try expect(correctionSyncErrorKey(refusal(513)), equals: correctionSyncErrorKey(refusal(513)),
+                   "the same refusal is the same error whatever is nested in it")
+        try expect(correctionSyncErrorKey(refusal(513)) != correctionSyncErrorKey(refusal(640)), equals: true,
+                   "a full disk after a refusal is news")
 
         // Писать, не читая, можно только в файл, которого точно нет.
         let missing = directory.appendingPathComponent("missing.\(CORRECTIONS_FILE_EXTENSION)")

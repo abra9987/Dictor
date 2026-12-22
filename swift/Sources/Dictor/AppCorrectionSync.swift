@@ -328,8 +328,9 @@ extension DictorApp {
                 return false
             }
         } catch {
-            if lastCorrectionSyncWriteError != "\(error)" {
-                lastCorrectionSyncWriteError = "\(error)"
+            let errorKey = correctionSyncErrorKey(error)
+            if lastCorrectionSyncWriteError != errorKey {
+                lastCorrectionSyncWriteError = errorKey
                 log("correction sync write failed, will retry: \(error)")
             }
             if presentErrors {
