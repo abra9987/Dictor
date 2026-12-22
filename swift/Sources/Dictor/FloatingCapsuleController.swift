@@ -101,10 +101,12 @@ final class FloatingCapsuleController {
             case .dictate: self.delegate?.floatingCapsuleDidRequestDictation()
             case .history: self.delegate?.floatingCapsuleDidRequestHistory()
             case .menu:
-                let frame = self.panel?.frame ?? .zero
+                // Меню — у того конца капсулы, где «⋯».
+                let capsule = (self.panel?.frame ?? .zero)
+                    .insetBy(dx: FloatingCapsuleMetrics.shadowInset, dy: FloatingCapsuleMetrics.shadowInset)
                 self.delegate?.floatingCapsuleDidRequestMenu(
-                    at: NSPoint(x: frame.maxX - FloatingCapsuleMetrics.shadowInset,
-                                y: frame.minY + FloatingCapsuleMetrics.shadowInset))
+                    at: NSPoint(x: self.view?.actionsMirrored == true ? capsule.minX : capsule.maxX,
+                                y: capsule.minY))
             }
         }
         self.view = view
@@ -142,10 +144,10 @@ final class FloatingCapsuleController {
         view.state = newState
         let center = restCenter ?? NSPoint(x: panel.frame.midX, y: panel.frame.midY)
         if let screen = screen(at: center) {
-            let frame = FloatingCapsuleMetrics.frame(growingFrom: center,
-                                                     restSize: view.windowSize(for: .idle),
-                                                     size: view.windowSize(for: newState),
-                                                     visibleFrame: screen.visibleFrame)
+            let (frame, mirrored) = FloatingCapsuleMetrics.placement(
+                growingFrom: center, restSize: view.windowSize(for: .idle),
+                size: view.windowSize(for: newState), visibleFrame: screen.visibleFrame)
+            view.actionsMirrored = mirrored
             // Всегда через animator: обычный setFrame посреди анимации
             // отменяется её концом, а нулевая длительность — нет.
             NSAnimationContext.runAnimationGroup { context in

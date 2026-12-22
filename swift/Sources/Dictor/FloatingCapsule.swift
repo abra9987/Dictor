@@ -169,8 +169,12 @@ enum FloatingCapsuleMetrics {
     /// на 45 pt, и «⋯» с «Историей» было не нажать. Место в покое всегда
     /// остаётся внутри раскрытой капсулы — иначе курсор на нём оказывался бы
     /// снаружи, и капсула мигала бы между состояниями.
-    static func frame(growingFrom center: NSPoint, restSize: NSSize,
-                      size: NSSize, visibleFrame: NSRect) -> NSRect {
+    ///
+    /// `mirrored`: у правого края капсула раскрывается влево, и под курсором
+    /// вместо «Диктовать» оказывались «История» и «⋯». Поэтому там ряд
+    /// зеркальный — первый клик по капсуле всегда диктовка.
+    static func placement(growingFrom center: NSPoint, restSize: NSSize, size: NSSize,
+                          visibleFrame: NSRect) -> (frame: NSRect, mirrored: Bool) {
         func centered(_ size: NSSize, on center: NSPoint) -> NSPoint {
             NSPoint(x: center.x - size.width / 2, y: center.y - size.height / 2)
         }
@@ -180,8 +184,10 @@ enum FloatingCapsuleMetrics {
         let limits = visibleFrame.insetBy(dx: snapMargin, dy: snapMargin)
             .union(rest.insetBy(dx: shadowInset, dy: shadowInset))
         let origin = centered(size, on: NSPoint(x: rest.midX, y: rest.midY))
-        return NSRect(origin: clampedOrigin(origin, windowSize: size, visibleFrame: limits),
-                      size: size)
+        let frame = NSRect(origin: clampedOrigin(origin, windowSize: size, visibleFrame: limits),
+                           size: size)
+        // Полпункта — на округление: посреди экрана ряд обычный.
+        return (frame, rest.midX > frame.midX + 0.5)
     }
 }
 
@@ -201,6 +207,9 @@ final class FloatingCapsuleView: NSView {
     var level: Float = 0 { didSet { if state == .recording { needsDisplay = true } } }
     var phase: CGFloat = 0 { didSet { if state == .recording { needsDisplay = true } } }
     var elapsedSeconds: Int = 0 { didSet { if state == .recording { needsDisplay = true } } }
+
+    /// Ряд действий справа налево — см. `FloatingCapsuleMetrics.placement`.
+    var actionsMirrored = false { didSet { if actionsMirrored != oldValue { needsDisplay = true } } }
 
     /// Прямоугольники действий, посчитанные при отрисовке: клик проверяется
     /// по ним же, поэтому нарисованное и нажимаемое не могут разъехаться.
@@ -385,32 +394,45 @@ final class FloatingCapsuleView: NSView {
              color: NSColor(hex: 0xF2F1EE, alpha: 0.75))
     }
 
+    /// Ряд действий. Зеркальный отсчитывается от правого края: он у капсулы
+    /// неподвижен, и «Диктовать» стоит под курсором, пока она раскрывается.
     private func drawHover(in rect: NSRect) {
         let g = geometry
-        var x = rect.minX + g.hoverLeadingPadding
-        x += drawWave(at: x, in: rect, bars: 5, height: g.hoverWaveHeight,
-                      color: SD.C.voiceDark, live: false)
-        x += g.hoverGap
+        let dictateWidth = waveWidth(bars: 5, height: g.hoverWaveHeight) + g.hoverGap
+            + measure(dictateTitle, font: dictateFont)
+        let historyWidth = measure(historyTitle, font: historyFont)
+        let ellipsisWidth = measure("⋯", font: ellipsisFont)
 
-        let dictateWidth = draw(dictateTitle, at: x, in: rect, font: dictateFont,
-                                color: NSColor(hex: 0xF2F1EE))
-        dictateRect = NSRect(x: rect.minX, y: rect.minY,
-                             width: x + dictateWidth - rect.minX + g.hoverGap / 2,
-                             height: rect.height)
-        x += dictateWidth + g.hoverGap
+        let dictateX, dividerX, historyX, ellipsisX: CGFloat
+        if actionsMirrored {
+            dictateX = rect.maxX - g.hoverLeadingPadding - dictateWidth
+            dividerX = dictateX - g.hoverGap - 1
+            historyX = dividerX - g.hoverGap - historyWidth
+            ellipsisX = historyX - g.hoverGap - ellipsisWidth
+        } else {
+            dictateX = rect.minX + g.hoverLeadingPadding
+            dividerX = dictateX + dictateWidth + g.hoverGap
+            historyX = dividerX + 1 + g.hoverGap
+            ellipsisX = historyX + historyWidth + g.hoverGap
+        }
 
-        drawDivider(at: x, in: rect)
-        x += 1 + g.hoverGap
+        let waveEnd = dictateX + drawWave(at: dictateX, in: rect, bars: 5, height: g.hoverWaveHeight,
+                                          color: SD.C.voiceDark, live: false)
+        draw(dictateTitle, at: waveEnd + g.hoverGap, in: rect, font: dictateFont,
+             color: NSColor(hex: 0xF2F1EE))
+        drawDivider(at: dividerX, in: rect)
+        draw(historyTitle, at: historyX, in: rect, font: historyFont,
+             color: NSColor(hex: 0xA3A09A))
+        draw("⋯", at: ellipsisX, in: rect, font: ellipsisFont, color: NSColor(hex: 0xA3A09A))
 
-        let historyWidth = draw(historyTitle, at: x, in: rect, font: historyFont,
-                                color: NSColor(hex: 0xA3A09A))
-        historyRect = NSRect(x: x - g.hoverGap / 2, y: rect.minY,
+        // «Диктовать» — от своего края капсулы до разделителя.
+        dictateRect = actionsMirrored
+            ? NSRect(x: dividerX + 1, y: rect.minY, width: rect.maxX - dividerX - 1, height: rect.height)
+            : NSRect(x: rect.minX, y: rect.minY, width: dividerX - rect.minX, height: rect.height)
+        historyRect = NSRect(x: historyX - g.hoverGap / 2, y: rect.minY,
                              width: historyWidth + g.hoverGap, height: rect.height)
-        x += historyWidth + g.hoverGap
-
-        let ellipsisWidth = draw("⋯", at: x, in: rect, font: ellipsisFont,
-                                 color: NSColor(hex: 0xA3A09A))
-        menuRect = NSRect(x: x - g.hoverGap / 2, y: rect.minY,
+        // «⋯» узкая: лишние 6 pt — к своему краю капсулы.
+        menuRect = NSRect(x: ellipsisX - g.hoverGap / 2 - (actionsMirrored ? 6 : 0), y: rect.minY,
                           width: ellipsisWidth + g.hoverGap + 6, height: rect.height)
     }
 
@@ -602,16 +624,18 @@ func exportFloatingCapsulePreviews(to directory: URL,
                                    language: InterfaceLanguage = .russian,
                                    size: RecordingHUDSize = .large) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let states: [(String, FloatingCapsuleState)] = [
-        ("1-idle", .idle), ("2-hover", .hover), ("3-recording", .recording),
+    let states: [(String, FloatingCapsuleState, mirrored: Bool)] = [
+        ("1-idle", .idle, false), ("2-hover", .hover, false),
+        ("2-hover-right-edge", .hover, true), ("3-recording", .recording, false),
     ]
     var exported = 0
-    for (name, state) in states {
+    for (name, state, mirrored) in states {
         let view = FloatingCapsuleView(frame: .zero)
         view.language = language
         view.geometry = FloatingCapsuleGeometry(size: size)
         view.hotkeyTitle = language == .english ? "⌘ ⌥" : "⌘ ⌥"
         view.state = state
+        view.actionsMirrored = mirrored
         view.level = 0.72
         view.phase = 1.1
         view.elapsedSeconds = 14

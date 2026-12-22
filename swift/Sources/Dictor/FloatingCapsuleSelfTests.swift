@@ -104,6 +104,74 @@ extension DictorSelfTest {
         }
         try testFloatingCapsuleClicks()
         try testFloatingCapsuleGrowsInsideScreen()
+        try testRestingPlaceIsDictate()
+    }
+
+    /// Где бы капсула ни стояла, клик по ней без прицеливания — диктовка:
+    /// место в покое после раскрытия лежит под «Диктовать», а «История» и
+    /// «⋯» остаются в стороне.
+    static func testRestingPlaceIsDictate() throws {
+        try MainActor.assumeIsolated {
+            let m = FloatingCapsuleMetrics.self
+            let visible = NSRect(x: -1920, y: -200, width: 1920, height: 1055)
+            for size in RecordingHUDSize.allCases {
+                for language in [InterfaceLanguage.russian, .english] {
+                    let view = FloatingCapsuleView(frame: .zero)
+                    view.hotkeyTitle = "⌘ ⌥"
+                    view.language = language
+                    view.geometry = FloatingCapsuleGeometry(size: size)
+                    view.state = .hover
+                    let rest = view.windowSize(for: .idle)
+                    let corner = m.defaultOrigin(restSize: rest, visibleFrame: visible)
+                    let leftmost = visible.minX - m.shadowInset
+                    let rightmost = visible.maxX - rest.width + m.shadowInset
+                    // Прилипшая, вплотную к краю, посередине и на полпути:
+                    // там капсула раскрывается не ровно в одну сторону.
+                    let places = [("the default corner", corner.x),
+                                  ("the left margin", leftmost + m.snapMargin),
+                                  ("the left edge", leftmost), ("the right edge", rightmost),
+                                  ("near the left", leftmost + 50), ("near the right", rightmost - 50),
+                                  ("the middle", visible.midX)]
+                    for (place, x) in places {
+                        let center = NSPoint(x: x + rest.width / 2, y: corner.y + rest.height / 2)
+                        let open = m.placement(growingFrom: center, restSize: rest,
+                                               size: view.windowSize(for: .hover), visibleFrame: visible)
+                        // Клик может прийти и посреди анимации.
+                        for progress in [CGFloat(0.3), 0.7, 1] {
+                            let width = rest.width + (open.frame.width - rest.width) * progress
+                            let height = rest.height + (open.frame.height - rest.height) * progress
+                            let window = NSRect(x: x + (open.frame.minX - x) * progress,
+                                                y: corner.y + (open.frame.minY - corner.y) * progress,
+                                                width: width, height: height)
+                            view.frame = NSRect(origin: .zero, size: window.size)
+                            view.actionsMirrored = open.mirrored
+                            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                                throw SelfTestFailure.failed("the capsule could not be drawn")
+                            }
+                            view.cacheDisplay(in: view.bounds, to: rep)
+                            let point = NSPoint(x: center.x - window.minX, y: center.y - window.minY)
+                            try expect(view.action(at: point), equals: .dictate,
+                                       "\(size.rawValue) \(language): the resting place at \(place) must dictate, opened by \(progress)")
+                        }
+                    }
+                    // Зеркальный ряд — полный: оба других действия на месте.
+                    view.frame = NSRect(origin: .zero, size: view.windowSize(for: .hover))
+                    view.actionsMirrored = true
+                    guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                        throw SelfTestFailure.failed("the capsule could not be drawn")
+                    }
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    var actions: [FloatingCapsuleAction] = []
+                    for x in stride(from: CGFloat(0), to: view.bounds.width, by: 1) {
+                        guard let action = view.action(at: NSPoint(x: x, y: view.bounds.midY)),
+                              actions.last != action else { continue }
+                        actions.append(action)
+                    }
+                    try expect(actions, equals: [.menu, .history, .dictate],
+                               "\(size.rawValue) \(language): the mirrored row keeps all three actions")
+                }
+            }
+        }
     }
 
     /// Нажатия по капсуле: запись кончается кликом, дрожь руки клик не
@@ -263,10 +331,10 @@ extension DictorSelfTest {
                         window.insetBy(dx: m.shadowInset, dy: m.shadowInset)
                     }
                     @MainActor func grown(_ state: FloatingCapsuleState, from origin: NSPoint) -> NSRect {
-                        m.frame(growingFrom: NSPoint(x: origin.x + rest.width / 2,
-                                                     y: origin.y + rest.height / 2),
-                                restSize: rest, size: view.windowSize(for: state),
-                                visibleFrame: visible)
+                        m.placement(growingFrom: NSPoint(x: origin.x + rest.width / 2,
+                                                         y: origin.y + rest.height / 2),
+                                    restSize: rest, size: view.windowSize(for: state),
+                                    visibleFrame: visible).frame
                     }
 
                     let places: [(String, NSPoint)] = [
