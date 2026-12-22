@@ -72,23 +72,14 @@ extension DictorApp {
         // !isRecording, !isBusy), и копия агента могла устареть — окно могло
         // успеть стереть историю или удалить запись.
         settings.refreshFromDisk()
-        let onDisk = settings.recentTranscriptEntries
-        let next = limitedTranscriptHistoryArchive([entry] + onDisk,
-                                                   pinned: Set(settings.pinnedTranscripts))
-        guard next != onDisk, !settings.storedHistoryIsUnreadable() else { return }
-        persistHistoryArchive(next)
+        guard let archive = settings.prependTranscriptEntry(entry) else { return }
+        // И отпечаток байтов — иначе наблюдатель настроек примет собственную
+        // запись за внешнюю и перечитает архив впустую.
+        history = archive
+        lastSeenHistoryArchiveData = settings.recentTranscriptEntriesStoredData
         if rebuildMenuAfterPersisting {
             rebuildMenu()
         }
-    }
-
-    /// Единственная точка, где агент пишет архив истории. Обновляет и кэш, и
-    /// отпечаток байтов — иначе наблюдатель настроек примет собственную запись
-    /// за внешнюю и перечитает архив впустую.
-    private func persistHistoryArchive(_ entries: [TranscriptHistoryEntry]) {
-        history = entries
-        settings.recentTranscriptEntries = entries
-        lastSeenHistoryArchiveData = settings.recentTranscriptEntriesStoredData
     }
 
     @objc func historyClicked(_ sender: NSMenuItem) {

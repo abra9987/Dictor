@@ -147,6 +147,48 @@ extension Settings {
         }
     }
 
+    /// Новая диктовка в начало архива. Возвращает архив, который теперь лежит
+    /// в хранилище, или `nil`, если записать не вышло.
+    ///
+    /// Перекодировать ради одной записи все остальные — это десятки
+    /// миллисекунд на главном потоке после каждой диктовки. Дописывается
+    /// только к байтам, которые мы сами только что разобрали; во всех прочих
+    /// случаях — пусто, предел достигнут, байты незнакомые или их успело
+    /// сменить окно — архив пишется целиком.
+    func prependTranscriptEntry(_ entry: TranscriptHistoryEntry) -> [TranscriptHistoryEntry]? {
+        let text = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let added = TranscriptHistoryEntry(
+            text: text,
+            transcriptionDurationSeconds: entry.transcriptionDurationSeconds,
+            asrTiming: entry.asrTiming,
+            createdAt: entry.createdAt)
+        // Чтение проверяет байты и кладёт разобранный вид в кэш.
+        _ = recentTranscriptEntries
+        historyCacheLock.lock()
+        let cached = historyCache
+        historyCacheLock.unlock()
+        guard let cached,
+              cached.entries.count < TRANSCRIPT_HISTORY_ARCHIVE_MAX_ENTRIES,
+              let data = historyArchiveData(prepending: added, to: cached.data),
+              // Последняя сверка — с диска и прямо перед записью: удалённое
+              // или стёртое в окне не должно вернуться.
+              refreshFromDisk(), recentTranscriptEntriesStoredData == cached.data else {
+            recentTranscriptEntries = [added] + recentTranscriptEntries
+            return storedHistoryIsUnreadable() ? nil : recentTranscriptEntries
+        }
+        defaults.set(data, forKey: Self.keyRecentTranscriptEntries)
+        // Как и в обычной записи: рядом с архивом строкового зеркала нет.
+        if defaults.object(forKey: Self.keyRecentTranscriptHistory) != nil {
+            defaults.removeObject(forKey: Self.keyRecentTranscriptHistory)
+        }
+        let entries = [added] + cached.entries
+        historyCacheLock.lock()
+        historyCache = (data, cached.pinned, entries)
+        historyCacheLock.unlock()
+        return entries
+    }
+
     var dailyDictationUsage: [DailyDictationUsage] {
         get {
             guard let data = defaults.data(forKey: Self.keyDailyDictationUsage),

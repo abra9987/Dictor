@@ -77,6 +77,23 @@ func limitedTranscriptHistoryArchive(_ entries: [TranscriptHistoryEntry],
     return kept
 }
 
+/// Архив с новой записью впереди — без перекодирования остальных.
+///
+/// Архив — JSON-массив, новые записи первыми, и диктовка только добавляет
+/// одну в начало. `nil` — байты не похожи на непустой компактный массив,
+/// значит, писать надо обычным путём. Что байты вообще разбираются, проверяет
+/// вызывающий: по скобкам на краях этого не видно.
+func historyArchiveData(prepending entry: TranscriptHistoryEntry, to old: Data) -> Data? {
+    guard old.starts(with: Data("[{".utf8)), old.suffix(2) == Data("}]".utf8),
+          let encoded = try? JSONEncoder().encode(entry) else { return nil }
+    var data = Data(capacity: encoded.count + old.count + 1)
+    data.append(contentsOf: "[".utf8)
+    data.append(encoded)
+    data.append(contentsOf: ",".utf8)
+    data.append(old.dropFirst())
+    return data
+}
+
 func transcriptHistoryArchive(_ entries: [TranscriptHistoryEntry],
                               removing index: Int) -> [TranscriptHistoryEntry] {
     guard entries.indices.contains(index) else { return entries }
