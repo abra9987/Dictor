@@ -8,6 +8,10 @@ import Foundation
 // только она отличает «слово удалили на другом Mac» от «слово добавили здесь».
 // Раньше база жила в памяти, и после каждого запуска одна сторона целиком
 // затирала другую. Базы нет — берётся объединение.
+//
+// Что это правило не покрывает: два Mac правили словарь без связи друг с
+// другом, и облако положило файл одного поверх файла другого. База тут уже
+// новая, поэтому слово из затёртого файла выглядит удалённым на другом Mac.
 
 /// База, пережившая перезапуск. Путь хранится вместе с ней: база одного файла
 /// для другого — выдумка, по которой слияние удалило бы чужие слова.
@@ -127,6 +131,10 @@ struct CorrectionSyncState {
     /// Что лежало в файле с этим отпечатком. `nil` — неизвестно, и это не то
     /// же самое, что пустой список.
     private(set) var baseline: [TranscriptCorrection]?
+    /// Словарь, каким служба видела его в последний раз. Отличает правку из
+    /// окна от списка, который сюда положила сама синхронизация: без отметки
+    /// полученное из файла тут же уходило обратно в файл.
+    private(set) var seen: [TranscriptCorrection]?
 
     init(path: String = "", stored: CorrectionSyncBaseline? = nil) {
         self.path = path
@@ -137,6 +145,19 @@ struct CorrectionSyncState {
 
     var storedBaseline: CorrectionSyncBaseline? {
         baseline.map { CorrectionSyncBaseline(path: path, corrections: $0) }
+    }
+
+    mutating func markSeen(_ corrections: [TranscriptCorrection]) {
+        if seen != corrections { seen = corrections }
+    }
+
+    /// Тик наблюдателя настроек: словарь изменил кто-то кроме службы, и его
+    /// пора отправить в файл. Отметка ставится до записи: запись может слить
+    /// словарь с файлом и тогда отметит уже слитый список.
+    mutating func noticesEdit(in current: [TranscriptCorrection]) -> Bool {
+        let isEdit = seen != nil && seen != current
+        markSeen(current)
+        return isEdit
     }
 
     /// Правка, которая до файла не дошла: запись не удалась или служба
@@ -151,16 +172,17 @@ struct CorrectionSyncState {
     ///
     /// Базой становится содержимое файла, а не итог слияния: если обратная
     /// запись не удастся, свои слова так и останутся «не отправленными».
+    /// `store` сохраняет словарь и возвращает его таким, каким он сохранился.
     mutating func apply(loaded remote: [TranscriptCorrection],
                         fingerprint: CorrectionSyncFileFingerprint,
                         local: [TranscriptCorrection]?,
-                        store: ([TranscriptCorrection]) throws -> Void) throws -> LoadOutcome {
+                        store: ([TranscriptCorrection]) throws -> [TranscriptCorrection]) throws -> LoadOutcome {
         switch reconciledCorrectionsForSync(base: local == nil ? nil : baseline,
                                             local: local ?? [], remote: remote) {
         case .overLimit(let count):
             return .overLimit(count)
         case .merged(let corrections, let needsWriteBack, let conflicts):
-            if corrections != local { try store(corrections) }
+            if corrections != local { markSeen(try store(corrections)) }
             self.fingerprint = fingerprint
             baseline = normalizedTranscriptCorrections(remote)
             return .applied(needsWriteBack: needsWriteBack, conflicts: conflicts)
@@ -174,7 +196,7 @@ struct CorrectionSyncState {
                         readFingerprint: (URL) -> CorrectionSyncFileFingerprint? = {
                             correctionSyncFingerprint(for: $0)
                         },
-                        store: ([TranscriptCorrection]) throws -> Void) throws -> WriteOutcome {
+                        store: ([TranscriptCorrection]) throws -> [TranscriptCorrection]) throws -> WriteOutcome {
         var corrections = normalizedTranscriptCorrections(local)
         switch correctionSyncWritePlan(fileMayExist: correctionSyncFileMayExist(at: url),
                                        known: fingerprint,
@@ -195,7 +217,7 @@ struct CorrectionSyncState {
             }
             if merge.corrections != corrections {
                 corrections = merge.corrections
-                try store(corrections)
+                markSeen(try store(corrections))
             }
         case .writeDirectly:
             break

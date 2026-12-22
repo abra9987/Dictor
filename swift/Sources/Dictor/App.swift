@@ -212,11 +212,6 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// «человек поменял в окне» от «ничего не изменилось»: без сравнения
     /// перезапуск аудиовхода случался бы раз в секунду.
     var lastSeenInputDevice: String?
-    /// Сюда попадает каждый новый словарь — из окна, из файла синхронизации,
-    /// из открытого файла, поэтому правила для него собираются здесь.
-    var lastSeenCorrections: [TranscriptCorrection]? {
-        didSet { if oldValue != lastSeenCorrections { warmUpCorrectionRules() } }
-    }
     var lastSeenCorrectionSyncFilePath: String?
     /// Байты архива истории, какими агент видел их в последний раз. Обновляется
     /// и собственными записями (addToHistory), и наблюдателем — чтобы
@@ -224,7 +219,11 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var lastSeenHistoryArchiveData: Data?
     var lastAppliedHotkeySignature = ""
     /// Что известно о файле синхронизации словаря (CorrectionSyncState.swift).
-    var correctionSync = CorrectionSyncState()
+    /// Сюда попадает каждый новый словарь — из окна, из файла синхронизации,
+    /// из открытого файла, поэтому правила для него собираются здесь.
+    var correctionSync = CorrectionSyncState() {
+        didSet { if oldValue.seen != correctionSync.seen { warmUpCorrectionRules() } }
+    }
     /// Последняя записанная в лог ошибка записи (correctionSyncErrorKey): повтор идёт раз в 4 с, и без
     /// этого недоступная папка заполнила бы лог.
     var lastCorrectionSyncWriteError: String?

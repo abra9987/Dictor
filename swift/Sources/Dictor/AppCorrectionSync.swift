@@ -84,7 +84,7 @@ extension DictorApp {
             rebuildMenu()
             return
         }
-        lastSeenCorrections = settings.transcriptCorrections
+        correctionSync.markSeen(settings.transcriptCorrections)
         writeCorrectionsToSyncFile(presentErrors: false)
         rebuildMenu()
     }
@@ -98,13 +98,12 @@ extension DictorApp {
         return URL(fileURLWithPath: path)
     }
 
-    /// Словарь, полученный из файла или слиянием с ним. Отметка — тут же:
-    /// без неё следующий тик принимал его за правку из окна и переписывал
-    /// файл, в котором ничего не изменилось.
-    private func storeSyncedCorrections(_ corrections: [TranscriptCorrection]) throws {
+    /// Словарь, полученный из файла или слиянием с ним. Возвращается таким,
+    /// каким сохранился: с этим списком и сверится следующий тик настроек.
+    private func storeSyncedCorrections(_ corrections: [TranscriptCorrection]) throws -> [TranscriptCorrection] {
         if let error = settings.storeTranscriptCorrections(corrections) { throw error }
-        lastSeenCorrections = settings.transcriptCorrections
         rebuildMenu()
+        return settings.transcriptCorrections
     }
 
     private func rememberCorrectionSyncBaseline() {

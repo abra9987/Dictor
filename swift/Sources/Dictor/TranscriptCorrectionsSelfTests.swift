@@ -634,6 +634,31 @@ extension DictorSelfTest {
                    "the last edit must win over earlier warm-ups")
         try expect(TranscriptCorrector.apply(to: "открой тазбар", corrections: edited).appliedCount,
                    equals: 1, "the prepared rules are the working ones")
+
+        // Собирает их сама служба, как только видит новый словарь. Подмена
+        // словаря видна только процессу самотеста.
+        try MainActor.assumeIsolated {
+            let app = DictorApp()
+            let defaults = app.settings.defaults
+            let domain = UserDefaults.argumentDomain
+            let saved = defaults.volatileDomain(forName: domain)
+            let user = [TranscriptCorrection(source: "прогрев\(UUID().uuidString)", replacement: "Warm")]
+            var overridden = saved
+            overridden[Settings.keyTranscriptCorrections] = try JSONEncoder().encode(user)
+            defaults.removeVolatileDomain(forName: domain)
+            defaults.setVolatileDomain(overridden, forName: domain)
+            defer {
+                defaults.removeVolatileDomain(forName: domain)
+                defaults.setVolatileDomain(saved, forName: domain)
+            }
+            let rules = app.settings.dictationTranscriptCorrections
+            try expect(rules.contains(user[0]), equals: true, "the service sees the substituted dictionary")
+            try expect(TranscriptCorrector.isWarm(for: rules), equals: false, "nobody has built its rules yet")
+            _ = app.correctionSync.noticesEdit(in: app.settings.transcriptCorrections)
+            TranscriptCorrector.waitForWarmUp()
+            try expect(TranscriptCorrector.isWarm(for: rules), equals: true,
+                       "a new dictionary must be prepared before the dictation asks for it")
+        }
     }
 
     /// «Поделиться словарём»: файл собирается тем же форматом, что экспорт, и

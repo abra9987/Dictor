@@ -149,17 +149,12 @@ extension DictorApp {
         let syncPath = settings.transcriptCorrectionsSyncFile
         if let previousPath = lastSeenCorrectionSyncFilePath, previousPath != syncPath {
             log("correction sync file changed outside the agent: reconnecting")
-            lastSeenCorrections = corrections
             startCorrectionSyncIfConfigured()
         }
         lastSeenCorrectionSyncFilePath = syncPath
 
-        // Отметка ставится до записи: запись может слить словарь с файлом и
-        // сохранить уже другой список — тогда она ставит отметку сама, и
-        // следующий тик не примет его за правку из окна.
-        let previousCorrections = lastSeenCorrections
-        lastSeenCorrections = corrections
-        if let previousCorrections, previousCorrections != corrections {
+        // После смены файла состояние новое, и этот тик только запоминает словарь.
+        if correctionSync.noticesEdit(in: corrections) {
             log("corrections changed outside the agent: writing the sync file")
             writeCorrectionsToSyncFile(presentErrors: false)
         }

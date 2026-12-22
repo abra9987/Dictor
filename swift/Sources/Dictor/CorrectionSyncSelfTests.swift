@@ -35,7 +35,7 @@ extension DictorSelfTest {
             let remote = try TranscriptCorrectionsTransfer.read(from: url)
             var stored = words
             let outcome = try sync.apply(loaded: remote, fingerprint: fingerprint,
-                                         local: words, store: { stored = $0 })
+                                         local: words, store: { stored = $0; return $0 })
             words = stored
             switch outcome {
             case .applied(let needsWriteBack, _): if needsWriteBack { try send() }
@@ -43,10 +43,17 @@ extension DictorSelfTest {
             }
         }
 
+        /// Тик наблюдателя настроек. `true` — служба увидела правку и пишет файл.
+        mutating func tick() throws -> Bool {
+            guard sync.noticesEdit(in: words) else { return false }
+            try send()
+            return true
+        }
+
         @discardableResult
         mutating func send() throws -> CorrectionSyncState.WriteOutcome {
             var stored = words
-            let outcome = try sync.write(local: words, to: url, store: { stored = $0 })
+            let outcome = try sync.write(local: words, to: url, store: { stored = $0; return $0 })
             words = stored
             return outcome
         }
@@ -109,7 +116,7 @@ extension DictorSelfTest {
             var reads = 0
             let outcome = try a.sync.write(local: a.words, to: url,
                                            readFingerprint: { reads += 1; return correctionSyncFingerprint(for: $0) },
-                                           store: { _ in })
+                                           store: { $0 })
             try expect(outcome, equals: .reconcileFirst, "the background scan reads the file first")
             try expect(reads, equals: 0, "the first edit must not open the unread file on the main thread")
             try a.scan()
@@ -153,7 +160,7 @@ extension DictorSelfTest {
             try b.send()
             var stored = a.words
             let fingerprint = correctionSyncFingerprint(for: url)!
-            _ = try a.sync.apply(loaded: b.words, fingerprint: fingerprint, local: a.words, store: { stored = $0 })
+            _ = try a.sync.apply(loaded: b.words, fingerprint: fingerprint, local: a.words, store: { stored = $0; return $0 })
             a.words = stored
             try expect(a.sync.hasUnsentChanges(local: a.words), equals: true,
                        "until the write-back succeeds the word counts as unsent")
@@ -209,6 +216,27 @@ extension DictorSelfTest {
             try expect(a.sources, equals: ["a", "b", "c"], "and it did arrive")
         }
 
+        // То же с тиком настроек, который и писал файл обратно: полученное —
+        // не правка из окна, а настоящая правка в файл уходит.
+        do {
+            var (a, b, url) = try pair([word("a")])
+            try expect(try a.tick(), equals: false, "the first tick only remembers the dictionary")
+            b.words.append(word("b"))
+            try b.send()
+            try a.scan()
+            try expect(a.sources, equals: ["a", "b"], "the other Mac's word arrived")
+            try expect(try a.tick(), equals: false, "a word received from the file is not an edit made here")
+            // Обе стороны сразу: запись сливает словарь с файлом и сохраняет
+            // уже другой список — и он не правка.
+            b.words.append(word("c"))
+            try b.send()
+            a.words.append(word("d"))
+            try expect(try a.tick(), equals: true, "an edit made in the window goes out")
+            try expect(a.sources, equals: ["a", "b", "c", "d"], "joined with the other Mac's word")
+            try expect(try file(url), equals: a.sources, "the file has both")
+            try expect(try a.tick(), equals: false, "the joined dictionary is not one more edit")
+        }
+
         // Больше предела вместе: не трогаем ни словарь, ни файл.
         do {
             let full = (0..<MAX_TRANSCRIPT_CORRECTIONS).map { word("w\($0)") }
@@ -249,7 +277,7 @@ extension DictorSelfTest {
             try a.restart()
             var stored: [TranscriptCorrection] = []
             let outcome = try a.sync.apply(loaded: a.words, fingerprint: correctionSyncFingerprint(for: url)!,
-                                           local: nil, store: { stored = $0 })
+                                           local: nil, store: { stored = $0; return $0 })
             try expect(outcome, equals: .applied(needsWriteBack: false, conflicts: 0),
                        "an unreadable dictionary must not look like a deletion of every word")
             try expect(stored, equals: a.words, "it is restored from the file")

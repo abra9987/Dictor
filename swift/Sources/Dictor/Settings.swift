@@ -46,7 +46,7 @@ final class Settings: @unchecked Sendable {
     static let keyUpdateReminderPausedUntil = "update_reminder_paused_until"
     static let keyLastSeenVersion = "last_seen_version"
     static let keySkippedVersions = "skipped_versions"
-    private static let keyTranscriptCorrections = "transcript_corrections"
+    static let keyTranscriptCorrections = "transcript_corrections"
     private static let keyTranscriptCorrectionsSyncFile = "transcript_corrections_sync_file"
     private static let keyDictationLanguage = "dictation_language"
     private static let keySpeechModelProfile = "speech_model_profile"
