@@ -56,7 +56,7 @@ extension DictorApp {
             log("recording start failed: \(error.localizedDescription)")
             // Служба готова, а микрофон пропал уже после запуска: наушники
             // убрали в кейс. Один звук ошибки причину не называл.
-            if availableAudioInputDevices().isEmpty {
+            if startFailureMayMeanNoMicrophone(error), availableAudioInputDevices().isEmpty {
                 log("recording start failed: no input devices on this Mac")
                 signalDictationFailure(message: noMicrophoneDictationMessage(language: settings.interfaceLanguage))
                 return

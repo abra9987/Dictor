@@ -412,7 +412,9 @@ extension DictorApp {
             stopAudioEngineImmediately()
         }
 
-        let inputDevicesAtFailure = availableAudioInputDevices()
+        // Для сбоя модели или клавиш ответ не нужен, а спрашивать CoreAudio
+        // с главного потока — риск застрять на секунды.
+        let inputDevicesAtFailure = stage == .audioInput ? availableAudioInputDevices() : []
         let isMissingInput = isMissingAudioInputFailure(stage: stage,
                                                         inputDevices: inputDevicesAtFailure)
         let detail = isMissingInput

@@ -35,6 +35,13 @@ func shouldRetryAudioStartup(inputDevices: [AudioInputDevice]) -> Bool {
     !inputDevices.isEmpty
 }
 
+/// Спрашивать ли список устройств после неудачного нажатия. CoreAudio не
+/// ответил в срок — тот же вопрос с главного потока повис бы вместе с ним, и
+/// отпускание клавиши ждало бы. Вход тогда поднимет страж записи.
+func startFailureMayMeanNoMicrophone(_ error: Error) -> Bool {
+    (error as? AudioInputOpenError) != .stillOpening
+}
+
 /// Подробность для меню и диагностики — по-английски, как и
 /// остальные протокольные строки сбоя. Человеку окно показывает перевод из
 /// `serviceStatusPresentation(.noMicrophone)`.
@@ -186,6 +193,14 @@ extension DictorSelfTest {
                    "retrying without any input only delays the answer")
         try expect(shouldRetryAudioStartup(inputDevices: [microphone]), equals: true,
                    "a present device keeps the CoreAudio retries")
+
+        // Нажатие, на котором вход не открылся.
+        try expect(startFailureMayMeanNoMicrophone(AudioInputOpenError.stillOpening), equals: false,
+                   "CoreAudio that just ran out its deadline is not asked again on the main thread")
+        try expect(startFailureMayMeanNoMicrophone(AudioInputOpenError.noInput), equals: true,
+                   "no input at all must still reach the «no microphone» message")
+        try expect(startFailureMayMeanNoMicrophone(NSError(domain: "com.apple.coreaudio.avfaudio", code: -10868)),
+                   equals: true, "-10868 is what a Mac without a microphone answers")
 
         // Автозапуск при подключении.
         try expect(shouldRestartAfterInputDevicesChanged(failureIsMissingInput: true,
