@@ -217,6 +217,37 @@ class Live(unittest.TestCase):
         self.assertEqual(feedback._in_flight, set())
         self.assertEqual(self.post({"kind": "idea", "text": "после"}, proxy_saw="203.0.113.80")[0], 200)
 
+    def test_two_large_bodies_are_parsed_one_after_another(self):
+        self.assertLessEqual(feedback.MAX_BODIES, 2)
+        guard, running, peak = threading.Lock(), [0], [0]
+        original = feedback.store
+
+        def watched(payload, ip_hash):
+            with guard:
+                running[0] += 1
+                peak[0] = max(peak[0], running[0])
+            time.sleep(0.3)                            # второй за это время успевает дойти
+            try:
+                return original(payload, ip_hash)
+            finally:
+                with guard:
+                    running[0] -= 1
+
+        feedback.store = watched
+        codes = []
+        try:
+            raw = json.dumps({"kind": "idea", "text": "\U0001F600" + "a" * 1_000_000}, ensure_ascii=False).encode()
+            senders = [threading.Thread(target=lambda ip=ip: codes.append(self.post(None, proxy_saw=ip, raw=raw)[0]))
+                       for ip in ("203.0.113.90", "203.0.113.91")]
+            for sender in senders:
+                sender.start()
+            for sender in senders:
+                sender.join()
+        finally:
+            feedback.store = original
+        self.assertEqual(codes, [200, 200])
+        self.assertEqual(peak[0], 1)
+
     def test_honest_text_of_any_kind_is_accepted(self):
         self.assertEqual(self.post({"kind": "idea", "text": "," * 8000})[0], 200)
         # Кириллица без \u-последовательностей, как её шлёт приложение.

@@ -61,7 +61,11 @@ PER_IP_DAY_MAX = 30
 GLOBAL_DAY_MAX = 300
 MAX_TOTAL_ATTACHMENTS = int(os.environ.get("FEEDBACK_MAX_TOTAL", str(1024 * 1024 * 1024)))
 MAX_CONNECTIONS = 24                 # контейнеру разрешено 64 потока
-MAX_BODIES = 4                       # одновременно разбираемых тел: до ~35 МБ памяти на каждое
+# Одновременно принимаемых тел. Чтение стоит до ~27 МБ на тело, а разбор — до
+# ~125 МБ: один эмодзи в 12 МБ текста, и Python держит каждую букву в четырёх
+# байтах. Два таких разбора сразу заняли 279 МБ при 256 МБ у контейнера, по
+# одному (_parse_lock) — 182 МБ. Мерено на Mac, Python 3.12.
+MAX_BODIES = 2
 READ_IDLE_SECONDS = float(os.environ.get("FEEDBACK_READ_IDLE", "20"))
 READ_CHUNK = 64 * 1024
 # Срок на всё тело считается от объявленного размера: минута плюс время
@@ -71,6 +75,7 @@ READ_MIN_BYTES_PER_SECOND = 4 * 1024
 
 _lock = threading.Lock()
 _store_lock = threading.Lock()
+_parse_lock = threading.Lock()
 _hits: dict[str, list[float]] = {}
 _connections = threading.BoundedSemaphore(MAX_CONNECTIONS)
 _bodies = threading.BoundedSemaphore(MAX_BODIES)
@@ -230,6 +235,22 @@ def store(payload: dict, ip_hash: str) -> int:
     return report_id
 
 
+def accept(body: bytes, ip_hash: str) -> tuple[int, str]:
+    """Разбор и запись. Разобранный отчёт живёт только здесь, под замком:
+    следующий начинают разбирать, когда память этого уже свободна."""
+    with _parse_lock:
+        return _accept(body, ip_hash)
+
+
+def _accept(body: bytes, ip_hash: str) -> tuple[int, str]:
+    if too_dense(body):
+        raise ValueError("structure")
+    payload = json.loads(body)
+    if not isinstance(payload, dict):
+        raise ValueError("payload")
+    return store(payload, ip_hash), payload["kind"]
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "dictor-feedback"
     sys_version = ""
@@ -286,13 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                 sys.stderr.write("body read gave up after %d of the announced bytes\n" % length)
                 return
             try:
-                if too_dense(body):
-                    raise ValueError("structure")
-                payload = json.loads(body)
-                del body
-                if not isinstance(payload, dict):
-                    raise ValueError("payload")
-                report_id = store(payload, ip_hash)
+                report_id, kind = accept(body, ip_hash)
             except StorageFull:
                 sys.stderr.write("storage full: report with an archive refused\n")
                 return self.reply(507, {"error": "storage full, send without the archive"})
@@ -302,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
             _bodies.release()
             with _lock:
                 _in_flight.discard(ip_hash)
-        sys.stderr.write("report %d stored (%s)\n" % (report_id, payload.get("kind")))
+        sys.stderr.write("report %d stored (%s)\n" % (report_id, kind))
         self.reply(200, {"id": report_id})
 
 
