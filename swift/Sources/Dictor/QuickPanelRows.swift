@@ -108,6 +108,8 @@ extension DictorQuickPanel {
         copyButton.cell?.representedObject = entry.text
         pasteButton.cell?.representedObject = entry.text
         row.hoverViews = [copyButton, pasteButton]
+        row.describeForVoiceOver(([entry.text] + parts).joined(separator: ", "),
+                                 actions: [copyButton, pasteButton])
 
         for view in [text, meta, copyButton, pasteButton] {
             view.translatesAutoresizingMaskIntoConstraints = false

@@ -44,13 +44,18 @@ struct QuickPanelState {
     var serviceStatus: ServiceStatusKind
 }
 
+/// Панель закрывает только Esc; остальные нажатия — чужие, их не трогаем.
+func quickPanelCloses(onKeyCode keyCode: UInt16) -> Bool {
+    keyCode == UInt16(ESCAPE_KEYCODE)
+}
+
 @MainActor
 final class DictorQuickPanel: NSPanel {
     weak var quickDelegate: QuickPanelDelegate?
     var state: QuickPanelState
     private let contentStack = NSStackView()
     private var waveView: QuickPanelWaveView?
-    private var outsideClickMonitor: Any?
+    private var outsideMonitors: [Any] = []
     /// Пересборка, отложенная до конца хода тумблера (см. apply(state:)).
     private var pendingRebuild: DispatchWorkItem?
     private var copyResetWorkItem: DispatchWorkItem?
@@ -99,33 +104,40 @@ final class DictorQuickPanel: NSPanel {
         setFrameOrigin(NSPoint(x: x, y: y))
         orderFrontRegardless()
         waveView?.startAnimating()
-        installOutsideClickMonitor()
+        installOutsideMonitors()
     }
 
     override func close() {
         waveView?.stopAnimating()
-        removeOutsideClickMonitor()
+        removeOutsideMonitors()
         super.close()
     }
 
-    override func cancelOperation(_ sender: Any?) {
-        close()
+    /// Панель не становится ключевой: иначе «Вставить снова» увёл бы курсор
+    /// из поля прямо перед вставкой. Поэтому нажатия приходят не ей, и Esc,
+    /// как и клик мимо, видно только глобальному монитору. Живёт он, пока
+    /// панель на экране, и отдаёт дальше один код клавиши.
+    private func installOutsideMonitors() {
+        removeOutsideMonitors()
+        outsideMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                Task { @MainActor in self?.close() }
+            },
+            NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let keyCode = event.keyCode
+                guard quickPanelCloses(onKeyCode: keyCode) else { return }
+                Task { @MainActor in self?.outsideKeyPressed(keyCode) }
+            },
+        ].compactMap { $0 }
     }
 
-    private func installOutsideClickMonitor() {
-        removeOutsideClickMonitor()
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown]
-        ) { [weak self] _ in
-            Task { @MainActor in self?.close() }
-        }
+    private func removeOutsideMonitors() {
+        outsideMonitors.forEach(NSEvent.removeMonitor)
+        outsideMonitors = []
     }
 
-    private func removeOutsideClickMonitor() {
-        if let monitor = outsideClickMonitor {
-            NSEvent.removeMonitor(monitor)
-            outsideClickMonitor = nil
-        }
+    func outsideKeyPressed(_ keyCode: UInt16) {
+        if quickPanelCloses(onKeyCode: keyCode) { close() }
     }
 
     func apply(state: QuickPanelState) {

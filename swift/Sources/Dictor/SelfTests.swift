@@ -66,6 +66,8 @@ enum DictorSelfTest {
             return runSuite("empty-states", testEmptyStatesNameTheirReason)
         case "today-actions":
             return runSuite("today-actions", testTodayRecentRowActions)
+        case "quick-panel":
+            return runSuite("quick-panel", testQuickPanelWithoutMouse)
         case "floating-capsule":
             return runSuite("floating-capsule", testFloatingCapsuleGeometry)
         case "edge-glow":
@@ -193,6 +195,7 @@ enum DictorSelfTest {
         try testHistoryListVirtualization()
         try testTodayRecentRowActions()
         try testEmptyStatesNameTheirReason()
+        try testQuickPanelWithoutMouse()
         try testFloatingCapsuleGeometry()
         try testEdgeGlow()
         try testGhostText()

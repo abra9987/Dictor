@@ -111,6 +111,24 @@ final class QuickPanelHoverRow: NSView {
     }
     private var trackingArea: NSTrackingArea?
 
+    /// Кнопок без указателя мыши на строке нет, и VoiceOver их не видит:
+    /// ему те же действия отдаёт сама строка. Показывать кнопки всегда
+    /// нельзя — невидимое «Вставить снова» приняло бы чужой клик.
+    func describeForVoiceOver(_ label: String, actions: [NSButton]) {
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(label)
+        setAccessibilityChildren([])
+        setAccessibilityCustomActions(actions.map { button in
+            NSAccessibilityCustomAction(name: button.title) { [weak button] in
+                MainActor.assumeIsolated {
+                    guard let button else { return false }
+                    return button.sendAction(button.action, to: button.target)
+                }
+            }
+        })
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let trackingArea { removeTrackingArea(trackingArea) }
