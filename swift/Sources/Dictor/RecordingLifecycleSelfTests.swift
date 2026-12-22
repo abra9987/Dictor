@@ -247,6 +247,20 @@ extension DictorSelfTest {
             "system audio mute marker parsing should ignore missing pids"
         )
 
+        // Звук возвращается тому выходу, который заглушили, а не тому, что
+        // выбран к концу записи.
+        func unmuteTarget(_ muted: String?, _ current: String?, connected: Bool = true) -> SystemAudioUnmuteTarget {
+            systemAudioUnmuteTarget(mutedUID: muted, defaultUID: current, mutedIsConnected: connected)
+        }
+        try expect(unmuteTarget("speakers", "speakers"), equals: .defaultOutput,
+                   "the usual recording unmutes the usual way")
+        try expect(unmuteTarget("speakers", "airpods"), equals: .mutedDevice,
+                   "headphones put on mid-recording must not leave the speakers muted")
+        try expect(unmuteTarget("airpods", "speakers", connected: false), equals: .whenItReturns,
+                   "headphones taken off while muted are unmuted when they return")
+        try expect(unmuteTarget(nil, "speakers"), equals: .defaultOutput,
+                   "a mute left by a crashed service is undone the usual way")
+
         let script = systemAudioMuteWatchdogScript()
         for fragment in [
             #"PID="$1""#,

@@ -41,6 +41,7 @@ final class AudioRouteLog: @unchecked Sendable {
                                                          mElement: kAudioObjectPropertyElementMain)
                 let block: AudioObjectPropertyListenerBlock = { _, _ in
                     if selector == kAudioHardwarePropertyDefaultInputDevice { onDefaultInputChange?() }
+                    if selector == kAudioHardwarePropertyDevices { SystemAudio.unmuteReturnedOutputs() }
                     // Снимок — на другой очереди. При переключении Bluetooth
                     // он идёт секунды, и смена входа, пришедшая за сменой
                     // списка устройств, всё это время ждала бы его, а страж

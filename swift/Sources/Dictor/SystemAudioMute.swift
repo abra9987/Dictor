@@ -10,6 +10,7 @@ import FluidAudio
 import IOKit
 import QuartzCore
 import ServiceManagement
+import os
 import UniformTypeIdentifiers
 
 // MARK: - System audio mute
@@ -87,7 +88,19 @@ enum SystemAudio {
 
     static func isMuted() -> Bool { mutedState() == true }
 
+    /// Что заглушили мы и где звук ещё не вернули. AppleScript действует на
+    /// выход, который выбран сейчас, а он посреди записи меняется: надели
+    /// наушники — и «включить звук» уходило им, а динамики оставались немыми.
+    private struct MutedOutputs {
+        var current: String?
+        /// Устройство отключилось заглушённым: звук вернём, когда появится.
+        var owed: Set<String> = []
+    }
+    private static let mutedOutputs = OSAllocatedUnfairLock(initialState: MutedOutputs())
+
     static func mute() -> SystemAudioMuteCommandOutcome {
+        let output = SystemAudioOutput.defaultUID()
+        mutedOutputs.withLock { $0.current = output }
         guard let script = NSAppleScript(source: "set volume with output muted") else {
             return systemAudioMuteCommandOutcome(commandSucceeded: false, verifiedMuted: nil)
         }
@@ -99,6 +112,38 @@ enum SystemAudio {
 
     @discardableResult
     static func unmute() -> Bool {
+        let muted = mutedOutputs.withLock { $0.current }
+        let device = muted.flatMap(SystemAudioOutput.device(uid:))
+        switch systemAudioUnmuteTarget(mutedUID: muted,
+                                       defaultUID: SystemAudioOutput.defaultUID(),
+                                       mutedIsConnected: device != nil) {
+        case .defaultOutput:
+            guard unmuteDefaultOutput() else { return false }
+        case .mutedDevice:
+            guard let device, SystemAudioOutput.unmute(device) else { return false }
+            log("output changed during the recording: unmuted the device that was muted")
+        case .whenItReturns:
+            if let muted { mutedOutputs.withLock { _ = $0.owed.insert(muted) } }
+            log("the muted output is gone: it will be unmuted when it comes back")
+        }
+        mutedOutputs.withLock { $0.current = nil }
+        return true
+    }
+
+    /// Список выходов сменился: вернулись ли наушники, отключённые немыми.
+    static func unmuteReturnedOutputs() {
+        guard mutedOutputs.withLock({ !$0.owed.isEmpty }) else { return }
+        queue.async {
+            for uid in mutedOutputs.withLock({ $0.owed }) {
+                guard let device = SystemAudioOutput.device(uid: uid),
+                      SystemAudioOutput.unmute(device) else { continue }
+                mutedOutputs.withLock { _ = $0.owed.remove(uid) }
+                log("the muted output came back: unmuted")
+            }
+        }
+    }
+
+    private static func unmuteDefaultOutput() -> Bool {
         var err: NSDictionary?
         _ = NSAppleScript(source: "set volume without output muted")?.executeAndReturnError(&err)
         // A failed verification counts as "not unmuted": the caller
@@ -128,6 +173,53 @@ enum SystemAudio {
             let unmuted = unmute()
             Task { @MainActor in completion(unmuted) }
         }
+    }
+}
+
+enum SystemAudioUnmuteTarget: Equatable {
+    case defaultOutput
+    case mutedDevice
+    case whenItReturns
+}
+
+/// Кому возвращать звук. Новый выход не трогаем: заглушали не его, а если он
+/// без звука, так решил человек.
+func systemAudioUnmuteTarget(mutedUID: String?, defaultUID: String?,
+                             mutedIsConnected: Bool) -> SystemAudioUnmuteTarget {
+    guard let mutedUID, let defaultUID, mutedUID != defaultUID else { return .defaultOutput }
+    return mutedIsConnected ? .mutedDevice : .whenItReturns
+}
+
+/// Выход по его UID: номер устройства при переподключении меняется.
+private enum SystemAudioOutput {
+    static func defaultUID() -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil,
+                                         &size, &device) == noErr, device != 0 else { return nil }
+        return audioObjectStringProperty(device, selector: kAudioDevicePropertyDeviceUID)
+    }
+
+    static func device(uid: String) -> AudioDeviceID? {
+        audioDeviceIDs().first {
+            audioObjectStringProperty($0, selector: kAudioDevicePropertyDeviceUID) == uid
+        }
+    }
+
+    /// true — устройство точно со звуком.
+    static func unmute(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
+                                                 mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var muted: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectSetPropertyData(device, &address, 0, nil, size, &muted) == noErr,
+              AudioObjectGetPropertyData(device, &address, 0, nil, &size, &muted) == noErr
+        else { return false }
+        return muted == 0
     }
 }
 

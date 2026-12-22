@@ -104,7 +104,8 @@ func isDefaultAggregateAudioInputDevice(_ device: AudioInputDevice) -> Bool {
         || isDefaultAggregateAudioInputPreference(device.name)
 }
 
-func availableAudioInputDevices() -> [AudioInputDevice] {
+/// Все устройства CoreAudio, входы и выходы вместе.
+func audioDeviceIDs() -> [AudioDeviceID] {
     var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                              mScope: kAudioObjectPropertyScopeGlobal,
                                              mElement: kAudioObjectPropertyElementMain)
@@ -118,7 +119,11 @@ func availableAudioInputDevices() -> [AudioInputDevice] {
     guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject),
                                      &address, 0, nil, &size, &ids) == noErr else { return [] }
 
-    return ids.compactMap { id in
+    return ids
+}
+
+func availableAudioInputDevices() -> [AudioInputDevice] {
+    audioDeviceIDs().compactMap { id in
         guard audioDeviceHasInputChannels(id),
               let uid = audioObjectStringProperty(id, selector: kAudioDevicePropertyDeviceUID),
               let name = audioObjectStringProperty(id, selector: kAudioObjectPropertyName) else {
