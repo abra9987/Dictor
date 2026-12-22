@@ -246,6 +246,7 @@ enum StatsCalculator {
                                     language: InterfaceLanguage,
                                     calendar: Calendar) -> String {
         let formatter = DateFormatter()
+        formatter.timeZone = calendar.timeZone
         formatter.locale = Locale(identifier: language == .russian ? "ru_RU" : "en_US")
         switch period {
         case .week:
@@ -258,6 +259,8 @@ enum StatsCalculator {
             guard calendar.isDate(start, equalTo: end, toGranularity: .month) else {
                 return "\(short(start)) – \(short(end))"
             }
+            // В понедельник неделя — пока один день, а не «21–21 дек».
+            guard !calendar.isDate(start, inSameDayAs: end) else { return short(end) }
             return "\(calendar.component(.day, from: start))–\(short(end))"
         case .month:
             formatter.dateFormat = "LLLL yyyy"

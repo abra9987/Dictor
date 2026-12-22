@@ -119,11 +119,13 @@ extension DictorSelfTest {
             let settings = Settings.shared
             let savedCorrections = settings.transcriptCorrections
             let savedEntries = settings.recentTranscriptEntries
+            let savedUsage = settings.dailyDictationUsage
             let savedLanguage = settings.interfaceLanguage
             let savedFolds = DictorControlPanelApp.openFolds
             let savedEditor = DictorControlPanelApp.languageEditor
             defer {
                 settings.transcriptCorrections = savedCorrections
+                settings.dailyDictationUsage = savedUsage
                 settings.recentTranscriptEntries = savedEntries
                 settings.interfaceLanguage = savedLanguage
                 DictorControlPanelApp.openFolds = savedFolds
@@ -136,6 +138,9 @@ extension DictorSelfTest {
                 text: String(repeating: "Длинная диктовка для проверки окна. ", count: 200),
                 createdAt: Date())]
 
+            let dayFormatter = DateFormatter()
+            dayFormatter.locale = Locale(identifier: "en_US_POSIX")
+            dayFormatter.dateFormat = "yyyy-MM-dd"
             let panel = DictorControlPanelApp()
             let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000),
                                                       size: MAIN_WINDOW_SIZE),
@@ -166,9 +171,19 @@ extension DictorSelfTest {
                     try check("\(section), \(language)")
                 }
                 panel.mainSection = .stats
-                for period in StatsPeriod.allCases {
-                    panel.statsPeriod = period
-                    try check("stats \(period), \(language)")
+                // Пусто, мало (длинная сноска) и много (длинные числа с приростом).
+                for characters in [0, 1_000, 400_000] {
+                    settings.dailyDictationUsage = characters == 0 ? [] : (0..<400).map { back in
+                        let date = Calendar.current.date(byAdding: .day, value: -back, to: Date()) ?? Date()
+                        return DailyDictationUsage(day: dayFormatter.string(from: date),
+                                                   dictationCount: 40,
+                                                   characterCount: back < 32 ? characters : characters / 9,
+                                                   audioSeconds: Double(characters) / 15, asrSeconds: 1)
+                    }
+                    for period in StatsPeriod.allCases {
+                        panel.statsPeriod = period
+                        try check("stats \(period) at \(characters), \(language)")
+                    }
                 }
                 panel.mainSection = .settings
                 for tab in ["dictation", "app", "service"] {

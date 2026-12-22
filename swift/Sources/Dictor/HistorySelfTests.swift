@@ -260,6 +260,17 @@ extension DictorSelfTest {
         var statsCalendar = Calendar(identifier: .gregorian)
         statsCalendar.timeZone = TimeZone(identifier: "UTC")!
         let marchEnd = statsCalendar.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 12))!
+        // Подпись недели: один день, внутри месяца, на стыке месяцев.
+        for (day, title) in [(30, "30 мар"), (31, "30–31 мар"), (32, "30 мар – 1 апр")] {
+            let now = statsCalendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: 12))!
+            var weekCalendar = statsCalendar
+            weekCalendar.firstWeekday = 2
+            let week = StatsCalculator.summary(period: .week, usage: [], entries: [],
+                                               language: .russian, calendar: weekCalendar, now: now)
+            try expect(week.periodTitle.replacingOccurrences(of: "марта", with: "мар")
+                                       .replacingOccurrences(of: "апреля", with: "апр"),
+                       equals: title, "the week caption stays short")
+        }
         let marchSummary = StatsCalculator.summary(
             period: .month,
             usage: [DailyDictationUsage(day: "2026-03-01", dictationCount: 3, characterCount: 5_800),
