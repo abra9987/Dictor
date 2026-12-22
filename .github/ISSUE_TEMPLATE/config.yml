@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/abra9987/Dictor#install
     about: >
       Usually the app was launched from the disk image rather than from
-      Applications. Settings → Advanced → Permissions → Check and repair
-      diagnoses this.
+      Applications. Settings → Main → Status and diagnostics → Check and
+      repair diagnoses this.

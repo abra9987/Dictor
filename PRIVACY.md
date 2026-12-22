@@ -82,14 +82,15 @@ write a report and press Send.
 
 ## Reporting a problem or an idea
 
-"Report a Problem or Idea…" (in the menu-bar menu and in Settings) opens a
-small form: problem or idea, your text, an optional way to reach you, and a
-checkbox "Attach the log and diagnostics" (ticked for a problem, unticked for
-an idea). Nothing leaves until you press Send. Then it goes over HTTPS to
+"Report a Problem or Idea…" in the menu-bar menu, or "Write to the author" in
+Settings → Main → Status and diagnostics, opens a small form: problem or idea,
+your text, an optional way to reach you, and a checkbox "Attach the log and
+diagnostics" (ticked for a problem, unticked for an idea). Nothing leaves until you press Send. Then it goes over HTTPS to
 `https://dictor.raulgumerov.com/api/feedback`, a server run by the developer:
 
-- always: your text, what you typed to be reached at, and the Dictor and macOS
-  versions;
+- always: your text, whether it is a problem or an idea, what you typed to be
+  reached at, the Dictor version and build, the macOS version, and the language
+  of the interface;
 - only with the checkbox: a zip archive with the diagnostics report, the tail
   of the app's own log (no dictated text, by construction), crash reports for
   Dictor from `~/Library/Logs/DiagnosticReports` and samples of the app's

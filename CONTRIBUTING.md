@@ -23,20 +23,21 @@ reach your dictation history, whether the binary is bare or packed as an app.
 The other debug tools (`--transcribe-file`, `--time-main-window` and the like)
 read the real settings on purpose.
 
-Three suites are deliberately outside `all` and have to be run by name:
+Four suites are deliberately outside `all` and have to be run by name:
 
 | Suite | Why it is separate |
 |---|---|
 | `insertion-target-live` | probes the accessibility API of whatever app is in front |
 | `clipboard-paste-live` | uses the real clipboard and a second process to read it |
 | `corrections-cost` | prints a measurement, asserts nothing |
+| `audio-live` | turns on the real microphone |
 
 ## Screens
 
 Every screen is verified by rendering it, not by eye:
 
 ```bash
-swift/.build/debug/Dictor --export-settings-preview   /tmp/shots   # 16 PNG
+swift/.build/debug/Dictor --export-settings-preview   /tmp/shots
 swift/.build/debug/Dictor --export-history-preview    /tmp/shots ru
 swift/.build/debug/Dictor --export-onboarding-preview /tmp/shots
 swift/.build/debug/Dictor --export-popover-preview    /tmp/shots ru

@@ -66,9 +66,8 @@ jobs:
       - name: Build (debug)
         run: swift build -c debug --package-path swift
 
-      # Самотестов 44, в `all` входит 41. Три остальных требуют живой машины:
-      # два трогают систему (универсальный доступ, общий буфер обмена), третий
-      # печатает замер и ничего не проверяет. Они перечислены в CONTRIBUTING.md.
+      # Вне `all` четыре набора: им нужна живая машина или они ничего не
+      # проверяют. Какие и почему — в CONTRIBUTING.md.
       - name: Self-tests
         run: swift/.build/debug/Dictor --self-test all
 

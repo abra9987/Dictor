@@ -104,7 +104,8 @@ click after checking the archive against its checksum and signature.
   searchable, with the matches highlighted.
 - **A personal dictionary** — fix a word the model mishears once, and it stays
   fixed. Add words straight from your own transcripts.
-- **Filler word removal** — "uh", "um" and friends never reach the text.
+- **Filler word removal** — turn it on, and "uh", "um" and friends never reach
+  the text.
 - **Statistics that inform rather than nag.**
 - **Updates itself** from its own channel, verifying the download by SHA-256 and
   by code signature before replacing anything.
