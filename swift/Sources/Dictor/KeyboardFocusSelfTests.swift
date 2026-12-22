@@ -209,6 +209,18 @@ extension DictorSelfTest {
             try expect(settings.recentTranscriptEntries.first?.text, equals: "Новая",
                        "a held Space must not delete one entry after another")
 
+            // «×» исчезает вместе с запросом — фокус уходит в поле поиска.
+            panel.mainHistorySearch = "Новая"
+            panel.refresh(force: true)
+            guard let clear = keyboardTestViews(NSButton.self, in: window.contentView ?? NSView())
+                .first(where: { $0.action == Selector(("clearMainHistorySearch:")) }) else {
+                throw SelfTestFailure.failed("a search has no clear button")
+            }
+            window.makeFirstResponder(clear)
+            clear.performClick(nil)
+            try expect((window.firstResponder as? NSTextView)?.delegate === panel.mainHistorySearchField,
+                       equals: true, "clearing the search must put the focus into the search field")
+
             // Ничего не выбрано — справа всегда новейшая, и она сменилась.
             try open(nil)
             dictate("Ещё новее")

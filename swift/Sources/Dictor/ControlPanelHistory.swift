@@ -479,9 +479,12 @@ extension DictorControlPanelApp {
     }
 
     @objc private func clearMainHistorySearch(_ sender: NSButton) {
+        // «×» исчезает вместе с запросом: фокус отдаём полю поиска.
+        let hadFocus = window?.firstResponder === sender
         mainHistorySearch = ""
         mainHistorySearchField?.stringValue = ""
         refresh(force: true)
+        if hadFocus { window?.makeFirstResponder(mainHistorySearchField) }
     }
 
     private func deleteMainHistoryEntry(at renderedIndex: Int) {
