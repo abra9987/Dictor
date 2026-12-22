@@ -72,7 +72,9 @@ is watching people rather than watching a download page.
 
 Those logs are not kept. An hourly job reduces them to per-day counts —
 downloads per version, page views, number of distinct addresses — and stores
-only those numbers; no address is written to the summary. The container's own
+those numbers. For automated visitors (search robots, scanners, command-line
+tools) it also keeps the five most frequent program names of each day. No
+address is written to the summary. The container's own
 log holds at most 30 MB and rotates away on its own.
 
 Nothing in this comes from the app on its own. It reports nothing unless you
