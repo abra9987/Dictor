@@ -252,9 +252,7 @@ extension DictorApp {
     }
 
     @objc func permissionReadinessTimerFired(_ timer: Timer) {
-        // Капсула ещё говорит, что текст в буфере обмена, а проверка её
-        // спрятала бы. Вспышка держится до 4 с, проверит следующий тик.
-        guard errorFlashWorkItem == nil else { return }
+        guard !permissionCheckMustWait(errorFlashActive: errorFlashWorkItem != nil) else { return }
         guard isCoreRuntimeReady else {
             let missing = missingPermissions()
             guard !missing.isEmpty else {
@@ -283,6 +281,12 @@ extension DictorApp {
 
         completeReadinessIfPossible(reason: "permission monitor")
     }
+}
+
+/// Капсула ещё говорит, что текст в буфере обмена, а проверка разрешений её
+/// спрятала бы. Вспышка держится до 4 с, проверит следующий тик.
+func permissionCheckMustWait(errorFlashActive: Bool) -> Bool {
+    errorFlashActive
 }
 
 /// Сборка на диске другая, чем у работающей службы. Пустая или нечитаемая

@@ -101,21 +101,12 @@ extension DictorSelfTest {
             try expect(shownMenuBarState(state, paused: true), equals: state,
                        "a pause must not hide \(state)")
         }
-        var noticeSurvivedTick = false
-        // Пока капсула говорит, куда делся текст, слежение за разрешениями
-        // ничего не трогает: любая его ветка прячет капсулу или меняет
-        // один из двух признаков ниже.
-        MainActor.assumeIsolated {
-            let app = DictorApp()
-            let timer = Timer(timeInterval: 60, repeats: true) { _ in }
-            app.permissionReadinessTimer = timer
-            app.errorFlashWorkItem = DispatchWorkItem {}
-            app.permissionReadinessTimerFired(timer)
-            noticeSurvivedTick = app.permissionReadinessTimer === timer
-                && app.lastPermissionReadinessMissingKey == nil
-        }
-        try expect(noticeSurvivedTick, equals: true,
+        // Решение, а не сам тик на DictorApp: сломанная проверка дошла бы до
+        // файла состояния работающей службы и переписала его.
+        try expect(permissionCheckMustWait(errorFlashActive: true), equals: true,
                    "the permission check must wait until the clipboard notice is over")
+        try expect(permissionCheckMustWait(errorFlashActive: false), equals: false,
+                   "without a notice the permission check must go on")
         try expect(
             previousExitNoticeAction(previousRunWasActive: false),
             equals: .none,
