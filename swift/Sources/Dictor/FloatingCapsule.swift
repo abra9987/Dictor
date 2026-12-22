@@ -509,32 +509,46 @@ final class FloatingCapsuleView: NSView {
     override func mouseEntered(with event: NSEvent) { onHoverChange?(true) }
     override func mouseExited(with event: NSEvent) { onHoverChange?(false) }
 
-    private var dragStart: NSPoint?
-    private var didDrag = false
+    /// Где курсор на экране. Не `locationInWindow`: окно под неподвижной
+    /// мышью само едет, пока капсула раскрывается, и клик в эти 180 мс
+    /// выглядел перетаскиванием. Подменяется в самотесте.
+    var cursorOnScreen: () -> NSPoint = { NSEvent.mouseLocation }
+    /// Где нажали — в координатах экрана.
+    private var pressedAt: NSPoint?
+    /// За какое место окна держат капсулу; есть только во время перетаскивания.
+    private var grabOffset: NSPoint?
 
     override func mouseDown(with event: NSEvent) {
-        dragStart = event.locationInWindow
-        didDrag = false
+        pressedAt = cursorOnScreen()
+        grabOffset = nil
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let dragStart, let window else { return }
-        // Порог — только для начала: дальше капсула идёт за мышью и назад,
-        // к точке, где её взяли.
-        guard didDrag || FloatingCapsuleMetrics.isDrag(from: dragStart, to: event.locationInWindow)
-        else { return }
-        if !didDrag { onDragStarted?() }
-        didDrag = true
+        guard let pressedAt, let window else { return }
+        let cursor = cursorOnScreen()
+        if grabOffset == nil {
+            // Порог — только для начала: дальше капсула идёт за мышью и
+            // назад, к точке, где её взяли.
+            guard FloatingCapsuleMetrics.isDrag(from: pressedAt, to: cursor) else { return }
+            onDragStarted?()
+            // За что держат, известно только теперь: начало перетаскивания
+            // доигрывает анимацию, и окно уже не там, где его нажали.
+            grabOffset = NSPoint(x: pressedAt.x - window.frame.minX,
+                                 y: pressedAt.y - window.frame.minY)
+        }
+        guard let grabOffset else { return }
         // Тащим за любую точку капсулы: положение окна = где сейчас курсор
         // минус то, за какое место его взяли.
-        let cursor = NSEvent.mouseLocation
-        window.setFrameOrigin(NSPoint(x: cursor.x - dragStart.x, y: cursor.y - dragStart.y))
+        window.setFrameOrigin(NSPoint(x: cursor.x - grabOffset.x, y: cursor.y - grabOffset.y))
         onDragMoved?()
     }
 
     override func mouseUp(with event: NSEvent) {
-        defer { dragStart = nil }
-        if didDrag {
+        defer {
+            pressedAt = nil
+            grabOffset = nil
+        }
+        if grabOffset != nil {
             onDragEnded?()
             return
         }

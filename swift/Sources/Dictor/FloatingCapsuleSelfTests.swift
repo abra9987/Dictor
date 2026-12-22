@@ -121,6 +121,9 @@ extension DictorSelfTest {
             var dragsEnded = 0
             view.onAction = { actions.append($0) }
             view.onDragEnded = { dragsEnded += 1 }
+            // Курсор свой: настоящим сейчас двигает человек за компьютером.
+            var cursor = NSPoint.zero
+            view.cursorOnScreen = { cursor }
 
             @MainActor func enter(_ state: FloatingCapsuleState) throws {
                 view.state = state
@@ -131,7 +134,9 @@ extension DictorSelfTest {
                 }
                 view.cacheDisplay(in: view.bounds, to: rep)
             }
+            /// `point` — в координатах окна, как их сообщает система.
             @MainActor func mouse(_ type: NSEvent.EventType, _ point: NSPoint, clicks: Int) throws -> NSEvent {
+                cursor = window.convertPoint(toScreen: point)
                 guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                                                      timestamp: 0, windowNumber: window.windowNumber,
                                                      context: nil, eventNumber: 0,
@@ -172,6 +177,33 @@ extension DictorSelfTest {
             try enter(.idle)
             try expect(try click(NSPoint(x: view.bounds.midX, y: view.bounds.midY)), equals: [],
                        "the resting capsule shows no actions and performs none")
+
+            // Капсула раскрывается: окно едет под рукой, а рука стоит.
+            try enter(.hover)
+            actions = []
+            let press = NSPoint(x: dictate.x + 40, y: dictate.y)
+            let opening = window.frame.origin
+            view.mouseDown(with: try mouse(.leftMouseDown, press, clicks: 1))
+            window.setFrameOrigin(NSPoint(x: opening.x + 40, y: opening.y))
+            let landed = NSPoint(x: press.x - 39, y: press.y)
+            view.mouseDragged(with: try mouse(.leftMouseDragged, landed, clicks: 1))
+            view.mouseUp(with: try mouse(.leftMouseUp, landed, clicks: 1))
+            try expect(actions, equals: [.dictate],
+                       "a click while the capsule is still opening must not be lost")
+            try expect(dragsEnded, equals: 0, "the window's own movement is not a drag")
+
+            // Настоящее перетаскивание, начатое посреди раскрытия: капсула
+            // проходит ровно столько, сколько рука.
+            window.setFrameOrigin(opening)
+            let opened = NSPoint(x: opening.x - 30, y: opening.y)
+            view.onDragStarted = { window.setFrameOrigin(opened) }
+            view.mouseDown(with: try mouse(.leftMouseDown, press, clicks: 1))
+            let pulled = NSPoint(x: press.x + 10, y: press.y)
+            view.mouseDragged(with: try mouse(.leftMouseDragged, pulled, clicks: 1))
+            try expect(window.frame.origin, equals: NSPoint(x: opened.x + 10, y: opened.y),
+                       "a drag begun during the opening must not make the capsule jump")
+            view.mouseUp(with: try mouse(.leftMouseUp, pulled, clicks: 1))
+            try expect(dragsEnded, equals: 1, "a real drag must end by parking the capsule")
 
             let start = NSPoint(x: 100, y: 40)
             try expect(FloatingCapsuleMetrics.isDrag(from: start, to: NSPoint(x: 102, y: 41)),
