@@ -44,7 +44,7 @@ Eight links, `handleRelease` in `AppDictation.swift` being the spine:
    `[Float]` in, one string out; there is no streaming.
 4. **`RecordingLifecycle.processedDictationText`** — the single place where text
    is transformed: model repair, then the dictionary (the user's entries, 239
-   built-in spellings, 74 Latin-script restorations), then filler-word removal.
+   built-in spellings, 73 Latin-script restorations), then filler-word removal.
    The order is an invariant: an explicit user correction must win.
 5. **`SmartInsertion`** — two rules that fit the text to the place it lands
    in: a dictation that continues a sentence starts lowercase and gets a space

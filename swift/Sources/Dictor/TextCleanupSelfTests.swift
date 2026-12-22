@@ -403,6 +403,13 @@ extension DictorSelfTest {
                    "«графа не» is a phrase, not Grafana")
         try expect(run("эта графа нами заполнена"), equals: "эта графа нами заполнена",
                    "«графа нами» is a phrase, not Grafana")
+        for phrase in ["брюки из эластика", "это кот Лины", "Кот Лину поцарапал", "пришёл граф Аня"] {
+            try expect(run(phrase), equals: phrase, "ordinary Russian must not turn into a product name")
+        }
+        try expect(run("пишу на котлине, открой графану"), equals: "пишу на Kotlin, открой Grafana",
+                   "the same names in one piece keep working")
+        try expect(run("ищу через эластик сёрч"), equals: "ищу через Elasticsearch",
+                   "the full name of Elasticsearch still works, split or not")
         try expect(run("дайте нам пай"), equals: "дайте нам пай",
                    "«нам пай» is a phrase, not NumPy")
         try expect(run("но ушен он рано"), equals: "но ушен он рано",
