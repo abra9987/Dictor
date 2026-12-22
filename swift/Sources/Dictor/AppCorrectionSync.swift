@@ -291,7 +291,7 @@ extension DictorApp {
                 if needsWriteBack { writeCorrectionsToSyncFile(presentErrors: false) }
             }
         } catch {
-            log("correction sync read failed: \(error)")
+            log("correction sync read failed: \(errorCodeForLog(error))")
         }
     }
 
@@ -338,7 +338,7 @@ extension DictorApp {
                 return false
             }
         } catch {
-            let errorKey = correctionSyncErrorKey(error)
+            let errorKey = errorCodeForLog(error)
             if lastCorrectionSyncWriteError != errorKey {
                 lastCorrectionSyncWriteError = errorKey
                 log("correction sync write failed, will retry: \(errorCodeForLog(error))")

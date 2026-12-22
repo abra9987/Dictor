@@ -24,7 +24,7 @@ extension DictorSelfTest {
             _ = NSApplication.shared
             let receiver = Receiver()
             let panel = DictorQuickPanel(state: QuickPanelState(
-                enabled: true, language: .russian, microphoneName: "", devices: [],
+                enabled: true, language: .russian, selectedMicrophoneUID: "", microphoneFailure: nil, devices: [],
                 recent: [TranscriptHistoryEntry(text: "первая диктовка", createdAt: Date())],
                 historyKeepingEnabled: true, interfaceLanguage: .russian,
                 availableUpdateVersion: nil, installedVersion: "0",

@@ -261,7 +261,7 @@ extension DictorSelfTest {
                 try check(page, "onboarding \(step)")
             }
             let quick = DictorQuickPanel(state: QuickPanelState(
-                enabled: true, language: .russian, microphoneName: "", devices: [],
+                enabled: true, language: .russian, selectedMicrophoneUID: "", microphoneFailure: nil, devices: [],
                 recent: [TranscriptHistoryEntry(text: "первая диктовка", createdAt: Date())],
                 historyKeepingEnabled: true, interfaceLanguage: .russian,
                 availableUpdateVersion: "9.9.9", installedVersion: "0",

@@ -224,7 +224,7 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     var correctionSync = CorrectionSyncState() {
         didSet { if oldValue.seen != correctionSync.seen { warmUpCorrectionRules() } }
     }
-    /// Последняя записанная в лог ошибка записи (correctionSyncErrorKey): повтор идёт раз в 4 с, и без
+    /// Последняя записанная в лог ошибка записи (errorCodeForLog): повтор идёт раз в 4 с, и без
     /// этого недоступная папка заполнила бы лог.
     var lastCorrectionSyncWriteError: String?
     /// Serial queue for the periodic sync-file scan (validate + hash

@@ -130,7 +130,7 @@ extension DictorSelfTest {
             try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
             var failures: [String] = []
             for _ in 0..<3 {
-                do { try a.send() } catch { failures.append(correctionSyncErrorKey(error)) }
+                do { try a.send() } catch { failures.append(errorCodeForLog(error)) }
             }
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
             try expect(failures.count, equals: 3, "the folder really refused the write")
@@ -291,9 +291,9 @@ extension DictorSelfTest {
         let first = refusal(513), second = refusal(513)
         try expect("\(first)" != "\(second)", equals: true,
                    "the full text differs every time, so it cannot be the key")
-        try expect(correctionSyncErrorKey(first), equals: correctionSyncErrorKey(second),
+        try expect(errorCodeForLog(first), equals: errorCodeForLog(second),
                    "the same refusal is the same error whatever is nested in it")
-        try expect(correctionSyncErrorKey(refusal(513)) != correctionSyncErrorKey(refusal(640)), equals: true,
+        try expect(errorCodeForLog(refusal(513)) != errorCodeForLog(refusal(640)), equals: true,
                    "a full disk after a refusal is news")
 
         // Писать, не читая, можно только в файл, которого точно нет.
