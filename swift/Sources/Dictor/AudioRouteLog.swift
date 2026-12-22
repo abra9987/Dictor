@@ -40,9 +40,12 @@ final class AudioRouteLog: @unchecked Sendable {
                                                          mScope: kAudioObjectPropertyScopeGlobal,
                                                          mElement: kAudioObjectPropertyElementMain)
                 let block: AudioObjectPropertyListenerBlock = { _, _ in
-                    // Раньше снимка: при переключении Bluetooth он медленный.
                     if selector == kAudioHardwarePropertyDefaultInputDevice { onDefaultInputChange?() }
-                    log("audio route: \(name) changed; \(AudioRouteLog.snapshot())")
+                    // Снимок — на другой очереди. При переключении Bluetooth
+                    // он идёт секунды, и смена входа, пришедшая за сменой
+                    // списка устройств, всё это время ждала бы его, а страж
+                    // записи о ней не знал.
+                    AudioRouteLog.logSnapshot("audio route: \(name) changed")
                 }
                 let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject),
                                                                  &address, queue, block)
