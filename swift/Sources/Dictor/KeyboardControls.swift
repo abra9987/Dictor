@@ -115,7 +115,9 @@ class SDPressControl: NSControl {
 
     override func accessibilityPerformPress() -> Bool {
         // Нажатие может пересобрать окно, а место в нём возвращает фокус.
-        if canBecomeKeyView { window?.makeFirstResponder(self) }
+        // Не canBecomeKeyView: закрытый раздел Tab обходит, а после нажатия
+        // он открыт и фокус удержит.
+        if acceptsFirstResponder, !isHiddenOrHasHiddenAncestor { window?.makeFirstResponder(self) }
         return press()
     }
 }
@@ -126,9 +128,25 @@ class SDRingButton: NSButton {
     var ringRadius: CGFloat = 8
     /// То же, что `focusRingInset` у `SDPressControl`.
     var ringInset: CGFloat = 0
+    private var isClicked = false
 
     override var canBecomeKeyView: Bool {
         isEnabled && SDKeyboardAccess.isOn && !isHiddenOrHasHiddenAncestor
+    }
+
+    // Клик фокус не забирает, а нажатие VoiceOver — забирает, как у
+    // `SDPressControl`. Оно приходит ячейке, минуя кнопку, и видно только здесь.
+    override func mouseDown(with event: NSEvent) {
+        isClicked = true
+        defer { isClicked = false }
+        super.mouseDown(with: event)
+    }
+
+    override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+        if !isClicked, SDKeyboardAccess.isOn, !isHiddenOrHasHiddenAncestor, window?.firstResponder !== self {
+            window?.makeFirstResponder(self)
+        }
+        return super.sendAction(action, to: target)
     }
 
     override var focusRingMaskBounds: NSRect { bounds.insetBy(dx: ringInset, dy: ringInset) }

@@ -117,6 +117,23 @@ extension DictorSelfTest {
                            "VoiceOver must hear which pill is chosen")
             }
 
+            window.makeFirstResponder(nil)
+            let middle = pills.buttons[1]
+            let point = middle.convert(NSPoint(x: middle.bounds.midX, y: middle.bounds.midY), to: nil)
+            @MainActor func click(_ type: NSEvent.EventType) throws -> NSEvent {
+                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                     clickCount: 1, pressure: 1) else {
+                    throw SelfTestFailure.failed("no mouse event")
+                }
+                return event
+            }
+            // Кнопка ждёт отпускания мыши в своём цикле: оно уже в очереди.
+            NSApp.postEvent(try click(.leftMouseUp), atStart: true)
+            middle.mouseDown(with: try click(.leftMouseDown))
+            try expect(chosen.last, equals: "b", "a click must choose the pill")
+            try expect(window.firstResponder === window, equals: true, "a click must not take the focus")
+
             // Степпер и кружки цвета.
             let stepper = SDStepperRow(value: 20, step: 20, range: 0...40, suffix: "ms")
             var values: [Int] = []

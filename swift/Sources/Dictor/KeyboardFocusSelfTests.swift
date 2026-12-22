@@ -112,6 +112,31 @@ extension DictorSelfTest {
             try expect((window.firstResponder as? SDSidebarItemView)?.section, equals: .stats,
                        "the focus must stay in the sidebar")
 
+            // Нажатие VoiceOver: фокуса на контроле не было, а место в окне
+            // после пересборки остаётся за ним.
+            @MainActor func content<T: NSView>(_ type: T.Type) -> [T] {
+                keyboardTestViews(type, in: window.contentView ?? NSView())
+            }
+            window.makeFirstResponder(nil)
+            for section in [MainWindowSection.history, .settings] {
+                _ = content(SDSidebarItemView.self).first { $0.section == section }?.accessibilityPerformPress()
+                try expect(panel.mainSection, equals: section, "VoiceOver must open the section")
+                try expect((window.firstResponder as? SDSidebarItemView)?.section, equals: section,
+                           "a section opened by VoiceOver must keep its place")
+            }
+            for id in ["dictation", "app"] {
+                window.makeFirstResponder(nil)
+                guard let tab = content(SDTabButton.self).first(where: { $0.identifier?.rawValue == id }),
+                      let element = NSAccessibility.unignoredDescendant(of: tab) as? NSAccessibilityProtocol else {
+                    throw SelfTestFailure.failed("the settings have no tab \(id)")
+                }
+                _ = element.accessibilityPerformPress()
+                let now = window.firstResponder as? SDTabButton
+                try expect(panel.settingsTab, equals: id, "VoiceOver must open the settings tab")
+                try expect(now !== tab && now?.identifier?.rawValue == id, equals: true,
+                           "a tab opened by VoiceOver must keep its place")
+            }
+
             // Контрола больше нет: фокус ничей, но Tab продолжает работать.
             panel.mainSection = .history
             rebuild()
