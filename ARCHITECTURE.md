@@ -286,6 +286,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `SettingsAdvanced.swift`, `ControlPanelFineTuning.swift` | the Fine-tuning tab: seven folds from `SETTINGS_FOLDS`, each closed until clicked; rows marked `fold:` in the registry live there; open state is per window session, never stored in `Settings` |
 | `Statistics.swift`, `StatisticsCharts.swift` | what the Statistics section shows, and its charts |
 | `UpdateCheck.swift`, `UpdateWindow.swift`, `UpdateHelperScript.swift` | the updater; the helper script that replaces the app, and the private files it writes |
+| `UpdateIdleWait.swift` | when an update may take the service down: it waits for the dictation in progress, for both install paths |
 | `UpdateDownload.swift` | fetching the archive over a bad link: a stall (not slowness) breaks the connection, the next attempt resumes with `Range`/`If-Range`, progress in bytes for both install paths |
 | `ModelIntegrity.swift` | the two model descriptions with their manifests, per-file SHA-256 verification, cache paths, disk space |
 | `SpeechModelUpdate.swift` | background download of the current model while the previous one works, and the decision when to switch |

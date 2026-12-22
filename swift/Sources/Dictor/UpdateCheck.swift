@@ -382,6 +382,43 @@ enum DictorUpdateInstaller {
     }
 }
 
+/// Единственный вход в установку — и для меню-бара, и для окна. Сначала ждёт
+/// конца диктовки, если она идёт (`mayStart`), и только потом снимает службу:
+/// `launchPreparedDictorUpdate` закрыт, чтобы это ожидание нельзя было обойти.
+///
+/// Между последней проверкой и запуском нет ни одного `await` — нажатие
+/// клавиши в этот промежуток не попадёт.
+@MainActor
+func installPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
+                                 language: InterfaceLanguage,
+                                 mayStart: () -> Bool,
+                                 onWaiting: () -> Void,
+                                 pollSeconds: TimeInterval = 0.5,
+                                 limitSeconds: TimeInterval = UPDATE_IDLE_WAIT_LIMIT_SECONDS,
+                                 launch: ((PreparedDictorUpdate, InterfaceLanguage) throws -> Void)? = nil)
+    async throws {
+    let startedAt = ProcessInfo.processInfo.systemUptime
+    var waiting = false
+    while !mayStart(), ProcessInfo.processInfo.systemUptime - startedAt < limitSeconds {
+        if !waiting {
+            waiting = true
+            log("update: v\(prepared.version) is ready, waiting for the dictation to end")
+            onWaiting()
+        }
+        do {
+            try await Task.sleep(nanoseconds: UInt64(pollSeconds * 1_000_000_000))
+        } catch {
+            try? FileManager.default.removeItem(at: prepared.workDirectory)
+            throw error
+        }
+    }
+    if let launch {
+        try launch(prepared, language)
+    } else {
+        try launchPreparedDictorUpdate(prepared, language: language)
+    }
+}
+
 /// Запускает подготовленное обновление: окно прогресса плюс helper-скрипт,
 /// который ждёт смерти вызывающего процесса и подменяет бандл.
 ///
@@ -394,10 +431,10 @@ enum DictorUpdateInstaller {
 /// **Вызывающий обязан завершиться сразу после успешного возврата.** Скрипт
 /// ждёт смерти переданного pid и только тогда трогает бандл; живой процесс
 /// держит установку на месте до таймаута, после чего получает SIGTERM.
-func launchPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
-                                language: InterfaceLanguage,
-                                pid: pid_t = getpid(),
-                                appURL: URL = Bundle.main.bundleURL) throws {
+private func launchPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
+                                        language: InterfaceLanguage,
+                                        pid: pid_t = getpid(),
+                                        appURL: URL = Bundle.main.bundleURL) throws {
     let statePath = try createPrivateUpdateProgressStateFile()
     let helperLog = try openPrivateUpdateHelperLog()
     let backupURL = appURL.deletingLastPathComponent()

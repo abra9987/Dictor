@@ -11,6 +11,7 @@ extension DictorSelfTest {
         try testDirectUpdateReplacement()
         try testUpdateSurvivesAFailedOpen()
         try testUpdateProgressState()
+        try testUpdateWaitsForDictation()
     }
 
     private static func testDirectUpdateManifest() throws {

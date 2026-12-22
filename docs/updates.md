@@ -97,6 +97,11 @@ Now (`UpdateDownload.swift`):
 
 ## The replacement
 
+Nothing is replaced while someone is speaking. Once the archive is verified,
+both install paths go through `installPreparedDictorUpdate`, which waits until
+the service is neither recording nor transcribing, says so, and gives up
+waiting after 22 minutes — two more than the longest recording.
+
 The app cannot replace the bundle it is executing from, so a helper script
 does it. The script:
 

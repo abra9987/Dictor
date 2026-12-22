@@ -89,9 +89,11 @@ if grep -rniI "$upstream_owner" swift/Sources scripts >/dev/null; then
 fi
 
 # Установку обновления зовёт и меню-бар, и окно. Пока она была написана
-# внутри ControlPanel, из агента до неё было не дотянуться.
-grep -q 'func launchPreparedDictorUpdate' swift/Sources/Dictor/UpdateCheck.swift
-grep -q 'launchPreparedDictorUpdate(prepared' swift/Sources/Dictor/AppUpdates.swift
+# внутри ControlPanel, из агента до неё было не дотянуться. Сам запуск закрыт
+# в своём файле: вход один, и он сначала ждёт конца идущей диктовки.
+grep -q 'private func launchPreparedDictorUpdate' swift/Sources/Dictor/UpdateCheck.swift
+grep -q 'await installPreparedDictorUpdate(' swift/Sources/Dictor/AppUpdates.swift
+grep -q 'await installPreparedDictorUpdate(' swift/Sources/Dictor/ControlPanelUpdates.swift
 
 # Сбой установки обязан попасть в журнал из обоих путей — иначе отчёт о
 # проблеме молчит. Так было до 1.11.3: при открытом окне обновления сбой не

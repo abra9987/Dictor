@@ -284,24 +284,32 @@ extension DictorApp {
                           language: settings.interfaceLanguage))
         updateInstallTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            let downloading = UpdateDownloadProgressGate()
+            defer { downloading.close() }
             do {
                 let manifest = try await DictorUpdateInstaller.fetchManifest(
                     expectedVersion: version)
                 let prepared = try await DictorUpdateInstaller.prepare(manifest: manifest) {
                     [weak self] progress in
                     Task { @MainActor in
-                        // Прогресс, доехавший после сбоя, не должен затереть
-                        // текст ошибки.
-                        guard let self, self.installingUpdateVersion == version else { return }
+                        guard let self, downloading.isOpen else { return }
                         self.updateAvailableWindow?.showProgress(
                             updateDownloadPhaseText(progress,
                                                     language: self.settings.interfaceLanguage,
                                                     capitalized: true))
                     }
                 }
+                downloading.close()
                 // Скрипт ждёт смерти этого процесса, чтобы заменить бандл, и
                 // сам снимает службу. Уходим с дороги сразу после запуска.
-                try launchPreparedDictorUpdate(prepared, language: self.settings.interfaceLanguage)
+                try await installPreparedDictorUpdate(
+                    prepared, language: self.settings.interfaceLanguage,
+                    mayStart: { updateMayStart(recording: self.isRecording,
+                                               transcribing: self.isBusy, serviceAlive: true) },
+                    onWaiting: {
+                        self.updateAvailableWindow?.showProgress(updateWaitingPhaseText(
+                            language: self.settings.interfaceLanguage, capitalized: true))
+                    })
                 log("update: helper started, quitting for v\(version)")
                 self.updateInstallTask = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

@@ -140,7 +140,7 @@ extension DictorControlPanelApp {
     }
 
     /// Установка из окна. Путь тот же, что у «Update now…» в меню-баре, —
-    /// `launchPreparedDictorUpdate`; отличается только тем, что ход работы
+    /// `installPreparedDictorUpdate`; отличается только тем, что ход работы
     /// видно прямо в строке настроек, а не в пункте меню.
     private func beginInAppUpdate(for release: DictorRelease) {
         guard updateTask == nil else { return }
@@ -152,6 +152,8 @@ extension DictorControlPanelApp {
         refresh(force: true)
         updateTask = Task { [weak self] in
             guard let self else { return }
+            let downloading = UpdateDownloadProgressGate()
+            defer { downloading.close() }
             do {
                 let manifest = try await DictorUpdateInstaller.fetchManifest(
                     expectedVersion: version)
@@ -163,14 +165,7 @@ extension DictorControlPanelApp {
                 let prepared = try await DictorUpdateInstaller.prepare(manifest: manifest) {
                     [weak self] progress in
                     Task { @MainActor in
-                        // Только пока идёт скачивание этой версии: опоздавший
-                        // прогресс не должен затереть «архив проверен» или ошибку.
-                        guard let self, self.updateTask != nil,
-                              case .preparing(let target, let current) = self.updateState,
-                              target == version,
-                              current != self.t("архив проверен, ставлю…",
-                                                "archive verified, installing…")
-                        else { return }
+                        guard let self, downloading.isOpen else { return }
                         let phase = updateDownloadPhaseText(progress, language: self.language,
                                                             capitalized: false)
                         guard self.updateState != .preparing(version: version, phase: phase)
@@ -183,14 +178,22 @@ extension DictorControlPanelApp {
                     try? FileManager.default.removeItem(at: prepared.workDirectory)
                     return
                 }
+                downloading.close()
+                // Скрипт ждёт смерти этого процесса, чтобы подменить бандл.
+                // Уходим с дороги сразу после запуска.
+                try await installPreparedDictorUpdate(
+                    prepared, language: self.language,
+                    mayStart: { updateMayStart(service: AgentRuntimeStateStore.read()) },
+                    onWaiting: {
+                        self.updateState = .preparing(version: version, phase: updateWaitingPhaseText(
+                            language: self.language, capitalized: false))
+                        self.refresh(force: true)
+                    })
                 self.updateState = .preparing(
                     version: version,
                     phase: self.t("архив проверен, ставлю…",
                                   "archive verified, installing…"))
                 self.refresh(force: true)
-                // Скрипт ждёт смерти этого процесса, чтобы подменить бандл.
-                // Уходим с дороги сразу после запуска.
-                try launchPreparedDictorUpdate(prepared, language: self.language)
                 self.updateTask = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     NSApp.terminate(nil)
