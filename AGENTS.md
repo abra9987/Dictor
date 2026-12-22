@@ -13,9 +13,8 @@ swift/.build/debug/Dictor --self-test all
 ```
 
 Both must pass. `check.sh` compiles nothing, so build first if you touched
-Swift, or the self-tests run the previous binary. `--self-test all` writes to
-the real preferences domain — see [CONTRIBUTING.md](CONTRIBUTING.md) before
-running it on a machine whose dictation history matters.
+Swift, or the self-tests run the previous binary. Self-tests and screen exports
+use a scratch settings store, never the real dictation history.
 
 ## Rules that are not negotiable
 

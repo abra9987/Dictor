@@ -26,6 +26,8 @@ enum DictorSelfTest {
             return runSuite("paste", testPasteSuffixFormatting)
         case "history":
             return runSuite("history", testRecentTranscriptLimit)
+        case "settings-store":
+            return runSuite("settings-store", testSettingsStore)
         case "statistics":
             return runSuite("statistics", testDictationUsageStatistics)
         case "corrections":
@@ -152,6 +154,7 @@ enum DictorSelfTest {
         try testReadiness()
         try testPasteSuffixFormatting()
         try testRecentTranscriptLimit()
+        try testSettingsStore()
         try testDictationUsageStatistics()
         try testTranscriptCorrections()
         try testFillerWordRemoval()

@@ -65,10 +65,37 @@ final class Settings: @unchecked Sendable {
     let historyCacheLock = NSLock()
     var historyCache: (data: Data, pinned: [String], entries: [TranscriptHistoryEntry])?
 
-    static let shared = Settings()
+    static let shared = Settings(defaults: storeForThisProcess())
 
-    init() {
-        self.defaults = .standard
+    /// Хранилище не чистится здесь намеренно: второй экземпляр на том же
+    /// хранилище — это «окно рядом со службой», и он обязан видеть то же.
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    static let scratchStoreName = "com.raul.dictor.selftest"
+
+    /// Самотесты и снимки экранов подменяют историю и словарь образцами.
+    /// Из собранного .app это были бы настоящие настройки: прерванный запуск
+    /// оставлял вместо архива образцы, а диктовка, пришедшая в эту минуту,
+    /// затиралась при возврате. Остальные отладочные ключи читают настоящие
+    /// настройки нарочно.
+    static func usesScratchStore(arguments: [String]) -> Bool {
+        guard let first = arguments.first else { return false }
+        return first == "--self-test" || first.hasPrefix("--export-")
+    }
+
+    private static func storeForThisProcess() -> UserDefaults {
+        guard usesScratchStore(arguments: Array(CommandLine.arguments.dropFirst())) else {
+            return .standard
+        }
+        guard let scratch = UserDefaults(suiteName: scratchStoreName) else {
+            // Молча вернуться к настоящим настройкам здесь нельзя: ради этого
+            // хранилище и отдельное.
+            preconditionFailure("no scratch store for \(scratchStoreName)")
+        }
+        scratch.removePersistentDomain(forName: scratchStoreName)
+        return scratch
     }
 
     @discardableResult

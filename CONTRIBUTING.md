@@ -17,13 +17,11 @@ swift/.build/debug/Dictor --self-test all
 signing pin, the site markup and a set of grep rules. If you edited Swift, build
 first, or the self-tests run yesterday's binary.
 
-⚠️ **`--self-test all` writes to the real preferences domain.** One suite swaps
-the dictation history for fixtures and restores it in a `defer`; if it dies
-half-way, your history dies with it. Take a copy first:
-
-```bash
-defaults export com.raul.dictor ~/dictor-settings-backup.plist
-```
+`--self-test` and the `--export-*` flags run on a scratch settings store,
+`com.raul.dictor.selftest`, emptied at every start: the samples they write never
+reach your dictation history, whether the binary is bare or packed as an app.
+The other debug tools (`--transcribe-file`, `--time-main-window` and the like)
+read the real settings on purpose.
 
 Three suites are deliberately outside `all` and have to be run by name:
 
@@ -47,6 +45,9 @@ swift/.build/debug/Dictor --export-status-preview     /tmp/shots
 swift/.build/debug/Dictor --export-capsule-preview    /tmp/shots ru
 swift/.build/debug/Dictor --export-hud-animation      /tmp/shots ru
 ```
+
+Without a language argument a screen is rendered in the default language, not in
+the one chosen in your copy of the app.
 
 The loop is: render → look at the PNG → fix → render again. Check the pixel
 width of what you rendered, not only how it looks: a label that refuses to wrap
