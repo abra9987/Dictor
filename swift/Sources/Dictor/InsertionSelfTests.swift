@@ -101,6 +101,7 @@ extension DictorSelfTest {
             ("App crashed.", "app crashed."), ("Data shows it.", "data shows it."),
             ("Next.js упал.", nil), ("Python не собирается.", nil),
             ("Windows не ставится.", nil), ("Notion daily.", nil), ("Notion", nil),
+            ("Python3 не собирается.", nil), ("Windows11 не ставится.", nil),
         ] as [(String, String?)] {
             let words = SmartInsertion.protectedWords(in: builtIn, user: [], startingText: text)
             try expect(SmartInsertion.lowercasingFirstWord(text, lexicons: english, protectedWords: words),

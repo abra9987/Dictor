@@ -257,8 +257,8 @@ enum SmartInsertion {
         }
         for name in corrections.lazy.map(\.replacement)
         where name.first?.isUppercase == true && text.hasPrefix(name) {
-            let next = text.dropFirst(name.count).first
-            if next.map({ $0.isLetter || $0.isNumber }) ?? false { continue }
+            // Цифра вплотную — версия того же продукта: «Python3», «Windows11».
+            if text.dropFirst(name.count).first?.isLetter == true { continue }
             words.insert(String(name.prefix(while: \.isLetter)))
         }
         return words
