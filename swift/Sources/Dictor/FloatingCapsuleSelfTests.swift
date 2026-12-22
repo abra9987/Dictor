@@ -102,6 +102,100 @@ extension DictorSelfTest {
                        equals: RecordingHUDSize.compact.capsuleHeight + FloatingCapsuleMetrics.shadowInset * 2,
                        "the window follows the geometry height")
         }
+        try testFloatingCapsuleClicks()
+    }
+
+    /// Нажатия по капсуле: запись кончается кликом, дрожь руки клик не
+    /// отменяет, двойной щелчок не начинает и не кончает запись разом.
+    static func testFloatingCapsuleClicks() throws {
+        try MainActor.assumeIsolated {
+            let view = FloatingCapsuleView(frame: .zero)
+            view.hotkeyTitle = "⌘ ⌥"
+            // Окно никогда не показывается: оно нужно только событиям мыши.
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 120),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView?.addSubview(view)
+            var actions: [FloatingCapsuleAction] = []
+            var dragsEnded = 0
+            view.onAction = { actions.append($0) }
+            view.onDragEnded = { dragsEnded += 1 }
+
+            @MainActor func enter(_ state: FloatingCapsuleState) throws {
+                view.state = state
+                view.frame = NSRect(origin: .zero, size: view.windowSize(for: state))
+                // Области нажатий считаются при отрисовке.
+                guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                    throw SelfTestFailure.failed("the capsule could not be drawn")
+                }
+                view.cacheDisplay(in: view.bounds, to: rep)
+            }
+            @MainActor func mouse(_ type: NSEvent.EventType, _ point: NSPoint, clicks: Int) throws -> NSEvent {
+                guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                     timestamp: 0, windowNumber: window.windowNumber,
+                                                     context: nil, eventNumber: 0,
+                                                     clickCount: clicks, pressure: 1) else {
+                    throw SelfTestFailure.failed("no synthetic mouse event")
+                }
+                return event
+            }
+            @MainActor func click(_ point: NSPoint, clicks: Int = 1, jitter: CGFloat = 0) throws
+                -> [FloatingCapsuleAction] {
+                actions = []
+                let end = NSPoint(x: point.x + jitter, y: point.y)
+                view.mouseDown(with: try mouse(.leftMouseDown, point, clicks: clicks))
+                if jitter > 0 {
+                    view.mouseDragged(with: try mouse(.leftMouseDragged, end, clicks: clicks))
+                }
+                view.mouseUp(with: try mouse(.leftMouseUp, end, clicks: clicks))
+                return actions
+            }
+
+            try enter(.recording)
+            let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+            try expect(try click(center), equals: [.dictate],
+                       "a click on the capsule must finish the recording it shows")
+            try expect(try click(NSPoint(x: 4, y: 4)), equals: [],
+                       "the shadow around the capsule is not a button")
+            try expect(try click(center, jitter: 2), equals: [.dictate],
+                       "a trembling hand must still finish the recording")
+            try expect(try click(center, clicks: 2), equals: [],
+                       "the second click of a double-click must not stop what the first started")
+
+            try enter(.hover)
+            let dictate = NSPoint(x: FloatingCapsuleMetrics.shadowInset + 24, y: view.bounds.midY)
+            try expect(try click(dictate, jitter: 2), equals: [.dictate],
+                       "a trembling hand must still start dictation")
+            try expect(dragsEnded, equals: 0, "a click must not rewrite the capsule's place")
+
+            try enter(.idle)
+            try expect(try click(NSPoint(x: view.bounds.midX, y: view.bounds.midY)), equals: [],
+                       "the resting capsule shows no actions and performs none")
+
+            let start = NSPoint(x: 100, y: 40)
+            try expect(FloatingCapsuleMetrics.isDrag(from: start, to: NSPoint(x: 102, y: 41)),
+                       equals: false, "two points of movement are a click")
+            try expect(FloatingCapsuleMetrics.isDrag(from: start, to: NSPoint(x: 100, y: 50)),
+                       equals: true, "ten points of movement are a drag")
+        }
+
+        // Начали клавишей, закончили капсулой: служба сбрасывает
+        // переключатель, и следующее нажатие начинает запись, а не пропадает.
+        var toggle = HotkeyTransitionState()
+        let key = hotkeyChoice(forKeycode: 96)
+        func press(isRecording: Bool) -> [HotkeyTransitionAction] {
+            defer {
+                _ = toggle.transition(for: event(.keyUp, keycode: key.keycode), hotkey: key,
+                                      triggerMode: .toggle, isRecording: isRecording)
+            }
+            return toggle.transition(for: event(.keyDown, keycode: key.keycode), hotkey: key,
+                                     triggerMode: .toggle, isRecording: isRecording,
+                                     canStartRecording: !isRecording).actions
+        }
+        try expect(press(isRecording: false), equals: [.press], "the hotkey starts")
+        toggle.resetToggleState()
+        try expect(press(isRecording: false), equals: [.press],
+                   "after a click on the capsule the next press must start a new recording")
     }
 }
 #endif

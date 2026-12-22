@@ -487,6 +487,9 @@ extension DictorApp: FloatingCapsuleDelegate {
     /// хоткей: удерживать мышь на кнопке всю диктовку никто не станет.
     func floatingCapsuleDidRequestDictation() {
         if isRecording {
+            // Запись могла начать клавиша: без сброса её следующее нажатие
+            // стало бы «стопом» уже законченной записи и пропало.
+            hotkey.resetToggleState()
             handleRelease()
         } else {
             handlePress()

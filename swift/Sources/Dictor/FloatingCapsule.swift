@@ -5,7 +5,8 @@ import AppKit
 //
 //   покой (30)     — маленькая, полупрозрачная, показывает только хоткей;
 //   наведение (40) — открываются действия: диктовать, история, меню;
-//   запись (44)    — растёт под голос, таймер и «Esc — отменить».
+//   запись (44)    — растёт под голос, таймер и чем кончить: клик по капсуле
+//                    вставляет текст, Esc отменяет.
 //
 // В макете это сказано прямо: «Один и тот же объект меняет размер — не
 // появляется новое окно». Поэтому переход между состояниями — анимация
@@ -102,6 +103,14 @@ enum FloatingCapsuleMetrics {
     static let snapDistance: CGFloat = 48
     /// …и встаёт на таком отступе от него.
     static let snapMargin: CGFloat = 16
+    /// Сдвиг мыши с зажатой кнопкой, с которого начинается перетаскивание.
+    static let dragThreshold: CGFloat = 4
+
+    /// Рука на кнопке почти всегда чуть сдвигается: меньше порога — это
+    /// нажатие, а не перетаскивание.
+    static func isDrag(from start: NSPoint, to point: NSPoint) -> Bool {
+        hypot(point.x - start.x, point.y - start.y) >= dragThreshold
+    }
 
     /// Держим капсулу в пределах видимой области экрана. Упираться в край
     /// должна сама капсула, а не прозрачное поле под тень вокруг неё, —
@@ -196,7 +205,7 @@ final class FloatingCapsuleView: NSView {
         case .recording:
             let wave = waveWidth(bars: 7, height: g.recordingWaveHeight)
             let timer = measure(timerText, font: timerFont)
-            let hint = measure(cancelHint, font: hintFont)
+            let hint = measure(finishHint, font: hintFont)
             return g.recordingPadding * 2 + wave + g.recordingGap + timer
                 + g.recordingGap + 1 + g.recordingGap + hint
         }
@@ -210,8 +219,11 @@ final class FloatingCapsuleView: NSView {
 
     private var dictateTitle: String { localizedText("Диктовать", "Dictate", language: language) }
     private var historyTitle: String { localizedText("История", "History", language: language) }
-    private var cancelHint: String {
-        localizedText("Esc — отменить", "Esc to cancel", language: language)
+    /// Оба выхода из записи. Раньше здесь был один Esc, и начавший мышью
+    /// нажимал его — а он текст не вставляет.
+    private var finishHint: String {
+        localizedText("Клик — готово · Esc — отменить", "Click to finish · Esc to cancel",
+                      language: language)
     }
     private var timerText: String {
         String(format: "%d:%02d", elapsedSeconds / 60, elapsedSeconds % 60)
@@ -373,7 +385,7 @@ final class FloatingCapsuleView: NSView {
         x += g.recordingGap
         drawDivider(at: x, in: rect)
         x += 1 + g.recordingGap
-        draw(cancelHint, at: x, in: rect, font: hintFont,
+        draw(finishHint, at: x, in: rect, font: hintFont,
              color: NSColor(hex: 0xA3A09A))
     }
 
@@ -466,6 +478,10 @@ final class FloatingCapsuleView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let dragStart, let window else { return }
+        // Порог — только для начала: дальше капсула идёт за мышью и назад,
+        // к точке, где её взяли.
+        guard didDrag || FloatingCapsuleMetrics.isDrag(from: dragStart, to: event.locationInWindow)
+        else { return }
         didDrag = true
         // Тащим за любую точку капсулы: положение окна = где сейчас курсор
         // минус то, за какое место его взяли.
@@ -480,6 +496,9 @@ final class FloatingCapsuleView: NSView {
             onDragEnded?()
             return
         }
+        // Второй щелчок двойного — не команда: по «Диктовать» он тут же
+        // закончил бы запись, которую начал первый.
+        guard event.clickCount <= 1 else { return }
         // Нажатие без перетаскивания — это нажатие.
         if let action = action(at: convert(event.locationInWindow, from: nil)) {
             onAction?(action)
@@ -504,6 +523,8 @@ final class FloatingCapsuleView: NSView {
     }
 
     func action(at point: NSPoint) -> FloatingCapsuleAction? {
+        // Во время записи вся капсула — одна кнопка «Готово».
+        if state == .recording { return capsuleRect.contains(point) ? .dictate : nil }
         guard state == .hover else { return nil }
         if menuRect.contains(point) { return .menu }
         if historyRect.contains(point) { return .history }
