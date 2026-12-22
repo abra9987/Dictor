@@ -382,24 +382,27 @@ enum DictorUpdateInstaller {
     }
 }
 
-/// Единственный вход в установку — и для меню-бара, и для окна. Сначала ждёт
-/// конца диктовки, если она идёт (`mayStart`), и только потом снимает службу:
-/// `launchPreparedDictorUpdate` закрыт, чтобы это ожидание нельзя было обойти.
+/// Единственный вход в установку — и для меню-бара, и для окна. Сначала ждёт,
+/// пока человек закончит диктовать (`UpdateIdleWait`), и только потом снимает
+/// службу: `launchPreparedDictorUpdate` закрыт, чтобы это нельзя было обойти.
 ///
-/// Между последней проверкой и запуском нет ни одного `await` — нажатие
-/// клавиши в этот промежуток не попадёт.
+/// Служба живёт ещё около секунды после запуска helper. Меню-бар на это время
+/// перестаёт принимать нажатия сам; окно службе приказать не может, и там
+/// нажатие в эту секунду ещё оборвётся.
 @MainActor
 func installPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
                                  language: InterfaceLanguage,
                                  mayStart: () -> Bool,
                                  onWaiting: () -> Void,
                                  pollSeconds: TimeInterval = 0.5,
+                                 quietSeconds: TimeInterval = UPDATE_QUIET_SECONDS,
                                  limitSeconds: TimeInterval = UPDATE_IDLE_WAIT_LIMIT_SECONDS,
+                                 now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
                                  launch: ((PreparedDictorUpdate, InterfaceLanguage) throws -> Void)? = nil)
     async throws {
-    let startedAt = ProcessInfo.processInfo.systemUptime
+    var wait = UpdateIdleWait(quietSeconds: quietSeconds, limitSeconds: limitSeconds)
     var waiting = false
-    while !mayStart(), ProcessInfo.processInfo.systemUptime - startedAt < limitSeconds {
+    while !wait.mayInstall(idle: mayStart(), now: now()) {
         if !waiting {
             waiting = true
             log("update: v\(prepared.version) is ready, waiting for the dictation to end")

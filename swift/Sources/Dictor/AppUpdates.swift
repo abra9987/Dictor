@@ -310,6 +310,9 @@ extension DictorApp {
                         self.updateAvailableWindow?.showProgress(updateWaitingPhaseText(
                             language: self.settings.interfaceLanguage, capitalized: true))
                     })
+                // Агент живёт ещё 0,6 с. Нажатие в них началось бы записью и
+                // тут же оборвалось: лучше не принять его вовсе.
+                self.isTerminating = true
                 log("update: helper started, quitting for v\(version)")
                 self.updateInstallTask = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

@@ -23,12 +23,54 @@ func updateMayStart(service state: AgentRuntimeState?,
 }
 
 /// Запись сама кончается на двадцатой минуте, ещё две — на распознавание.
-/// Дальше «занято» — уже не диктовка, а зависшая отметка.
+/// Дальше «занято» без перерыва — уже не диктовка, а зависшая отметка.
 let UPDATE_IDLE_WAIT_LIMIT_SECONDS: TimeInterval = MAX_RECORDING_SECONDS + 120
 
+/// Сколько тишины нужно после диктовки. Первая же пауза не годится: человек,
+/// который диктует фразу за фразой, нажимает клавишу снова через секунду.
+/// И не меньше, чем медленный приёмник может идти за текстом в буфере
+/// (`ClipboardPasteInserter.restoreTimeout`): без службы отдать его некому.
+let UPDATE_QUIET_SECONDS: TimeInterval = 12
+
+/// Когда ставить, по опросам «занята ли служба».
+///
+/// Не диктовали вовсе — сразу. Диктовали — после `quietSeconds` тишины подряд.
+/// Предел не даёт ждать вечно: зависшее «занято» он обрывает, а у того, кто
+/// диктует без остановки, берёт первую же паузу — но не середину фразы.
+struct UpdateIdleWait {
+    let quietSeconds: TimeInterval
+    let limitSeconds: TimeInterval
+    private var startedAt: TimeInterval?
+    private var busySince: TimeInterval?
+    private var idleSince: TimeInterval?
+    private var sawDictation = false
+
+    init(quietSeconds: TimeInterval, limitSeconds: TimeInterval) {
+        self.quietSeconds = quietSeconds
+        self.limitSeconds = limitSeconds
+    }
+
+    mutating func mayInstall(idle: Bool, now: TimeInterval) -> Bool {
+        let started = startedAt ?? now
+        startedAt = started
+        guard idle else {
+            sawDictation = true
+            idleSince = nil
+            let since = busySince ?? now
+            busySince = since
+            return now - since >= limitSeconds
+        }
+        busySince = nil
+        guard sawDictation else { return true }
+        let since = idleSince ?? now
+        idleSince = since
+        return now - since >= quietSeconds || now - started >= limitSeconds
+    }
+}
+
 func updateWaitingPhaseText(language: InterfaceLanguage, capitalized: Bool) -> String {
-    let text = localizedText("архив готов, поставлю после этой диктовки",
-                             "ready, will install after this dictation", language: language)
+    let text = localizedText("архив готов, поставлю, когда закончите диктовать",
+                             "ready, will install once you finish dictating", language: language)
     guard capitalized, let first = text.first else { return text }
     return first.uppercased() + text.dropFirst()
 }
@@ -67,7 +109,13 @@ extension DictorSelfTest {
                    equals: true, "a stopped service has no pid")
         try expect(updateMayStart(service: nil), equals: true, "no service, nothing to wait for")
 
+        try expect(UPDATE_QUIET_SECONDS >= MainActor.assumeIsolated {
+            ClipboardPasteInserter.restoreTimeout + ClipboardPasteInserter.restoreFloorAfterKeystroke
+        }, equals: true, "the quiet period outlives a paste whose text has not been read yet")
+
         // Сценарий целиком, без настоящей установки: вместо неё — отметка.
+        // Время сочинённое, секунда на опрос: нагруженная машина не должна
+        // менять исход.
         let work = FileManager.default.temporaryDirectory
             .appendingPathComponent("dictor-idle-wait-test-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: work) }
@@ -75,7 +123,8 @@ extension DictorSelfTest {
             var polls = 0
             var events: [String] = []
         }
-        func run(busyPolls: Int, limit: TimeInterval, cancel: Bool = false) throws -> Journal {
+        func run(limit: TimeInterval = 1000, cancel: Bool = false,
+                 busy: @escaping @Sendable (Int) -> Bool) throws -> [String] {
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             let prepared = PreparedDictorUpdate(version: "9.8.7", workDirectory: work, stagedAppURL: work)
             let journal = Journal()
@@ -84,10 +133,11 @@ extension DictorSelfTest {
                 do {
                     try await installPreparedDictorUpdate(
                         prepared, language: .english,
-                        mayStart: { journal.polls += 1; return journal.polls > busyPolls },
+                        mayStart: { journal.polls += 1; return !busy(journal.polls) },
                         onWaiting: { journal.events.append("waiting") },
-                        pollSeconds: 0.005, limitSeconds: limit,
-                        launch: { _, _ in journal.events.append("install after \(journal.polls)") })
+                        pollSeconds: 0.001, quietSeconds: 10, limitSeconds: limit,
+                        now: { TimeInterval(journal.polls) },
+                        launch: { _, _ in journal.events.append("install at \(journal.polls)") })
                 } catch is CancellationError {
                     journal.events.append("cancelled")
                 } catch {
@@ -100,17 +150,21 @@ extension DictorSelfTest {
             while done.wait(timeout: .now()) == .timedOut, Date() < deadline {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.005))
             }
-            return journal
+            return journal.events
         }
-        try expect(try run(busyPolls: 3, limit: 30).events, equals: ["waiting", "install after 4"],
-                   "a dictation in progress is finished before the service is taken down")
-        try expect(try run(busyPolls: 0, limit: 30).events, equals: ["install after 1"],
+        try expect(try run { $0 <= 3 }, equals: ["waiting", "install at 14"],
+                   "the service goes down ten quiet seconds after the dictation, not in the first pause")
+        try expect(try run { $0 <= 3 || (5...6).contains($0) }, equals: ["waiting", "install at 17"],
+                   "a pause between two phrases does not start the install, and the count starts over")
+        try expect(try run { _ in false }, equals: ["install at 1"],
                    "an idle service is updated at once, with nothing said about waiting")
-        try expect(try run(busyPolls: .max, limit: 0.05).events.last?.hasPrefix("install after"),
-                   equals: true, "a stuck busy mark does not hold the update forever")
+        try expect(try run(limit: 50) { _ in true }, equals: ["waiting", "install at 51"],
+                   "a stuck busy mark does not hold the update forever")
+        try expect(try run(limit: 50) { $0 % 4 != 0 }, equals: ["waiting", "install at 52"],
+                   "past the limit the first pause is taken, never the middle of a phrase")
         try expect(FileManager.default.fileExists(atPath: work.path), equals: true,
                    "the prepared archive outlives the wait")
-        try expect(try run(busyPolls: .max, limit: 30, cancel: true).events.last, equals: "cancelled",
+        try expect(try run(cancel: true) { _ in true }.last, equals: "cancelled",
                    "a cancelled wait installs nothing")
         try expect(FileManager.default.fileExists(atPath: work.path), equals: false,
                    "a cancelled wait cleans up after itself")

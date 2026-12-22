@@ -97,10 +97,17 @@ Now (`UpdateDownload.swift`):
 
 ## The replacement
 
-Nothing is replaced while someone is speaking. Once the archive is verified,
-both install paths go through `installPreparedDictorUpdate`, which waits until
-the service is neither recording nor transcribing, says so, and gives up
-waiting after 22 minutes — two more than the longest recording.
+An update does not start in the middle of a dictation. Once the archive is
+verified, both install paths go through `installPreparedDictorUpdate`. If the
+service is idle at that moment, the install starts at once. If someone is
+dictating, it says so and waits for 12 quiet seconds in a row, because a shorter
+pause is usually just the gap between two phrases. The wait has a limit of
+22 minutes, two more than the longest recording: after that the next pause is
+enough, and a service that has been busy the whole time is taken to be stuck.
+
+About a second passes between the start of the install and the service going
+down. From the menu bar, key presses are refused during it. From the window they
+still reach the service, so a dictation begun in that second is cut off.
 
 The app cannot replace the bundle it is executing from, so a helper script
 does it. The script:
