@@ -444,18 +444,16 @@ extension DictorControlPanelApp {
         deleteMainHistoryEntry(at: sender.tag)
     }
 
-    private func filteredMainHistory(from source: [TranscriptHistoryEntry]? = nil)
+    func filteredMainHistory(from source: [TranscriptHistoryEntry]? = nil)
         -> [(Int, TranscriptHistoryEntry)] {
-        let query = mainHistorySearch
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        let query = mainHistorySearch.trimmingCharacters(in: .whitespacesAndNewlines)
         var indexed = Array((source ?? settings.recentTranscriptEntries).enumerated())
         if historyShowsPinnedOnly {
             let pinned = Set(settings.pinnedTranscripts)
             indexed = indexed.filter { pinned.contains($0.1.text) }
         }
         guard !query.isEmpty else { return indexed }
-        return indexed.filter { $0.1.text.lowercased().contains(query) }
+        return indexed.filter { historyTextMatches($0.1.text, query: query) }
     }
 
     @objc private func mainHistorySearchChanged(_ sender: NSSearchField) {

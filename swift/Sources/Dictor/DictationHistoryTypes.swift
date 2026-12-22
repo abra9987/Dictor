@@ -85,6 +85,29 @@ func transcriptHistoryArchive(_ entries: [TranscriptHistoryEntry],
     return next
 }
 
+/// Подходит ли запись под запрос поиска (уже без пробелов по краям).
+///
+/// Переводить весь текст в строчные ради каждой набранной буквы дорого: на
+/// четырёх тысячах записей поиск отставал от клавиш. Системный поиск без
+/// `.literal` быстр, но на «ё» и «й» ошибается: находит «ё» в «СЕРВЕР».
+/// С `.literal` он точен, пока буквы записаны одним знаком; где «й» набрана
+/// двумя, работает прежнее медленное правило.
+func historyTextMatches(_ text: String, query: String) -> Bool {
+    guard !query.isEmpty else { return true }
+    guard !hasCombiningMarks(query), !hasCombiningMarks(text) else {
+        return text.lowercased().contains(query.lowercased())
+    }
+    return (text as NSString)
+        .range(of: query, options: [.caseInsensitive, .literal]).location != NSNotFound
+}
+
+/// Есть ли знаки, которые дорисовываются к предыдущей букве (U+0300…U+036F):
+/// в UTF-8 они, и почти только они, начинаются с этих двух байтов.
+private func hasCombiningMarks(_ text: String) -> Bool {
+    var text = text
+    return text.withUTF8 { $0.contains { $0 == 0xCC || $0 == 0xCD } }
+}
+
 /// Ключ записи: переживает пересборку вида и сдвиг индексов.
 func transcriptHistoryEntryKey(_ entry: TranscriptHistoryEntry) -> String {
     "\(entry.createdAt?.timeIntervalSince1970 ?? 0)|\(entry.text.prefix(64))"

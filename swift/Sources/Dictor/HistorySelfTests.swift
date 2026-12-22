@@ -44,6 +44,8 @@ extension DictorSelfTest {
         try expect(currentTranscriptHistoryIndex(ofRendered: 7, rendered: rendered, current: rendered),
                    equals: nil, "a position outside the rendered archive resolves to nothing")
 
+        try testHistorySearch()
+
         let transcripts = ["newest", "second", "third", "fourth", "fifth", "sixth"]
 
         // Проверяется именно limitedRecentTranscriptEntries — то, чем живёт
