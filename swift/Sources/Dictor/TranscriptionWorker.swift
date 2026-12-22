@@ -104,6 +104,8 @@ actor TranscriptionWorker {
     /// проход ждёт его конца, а не падает на защите от повторного входа.
     private var draftInFlight = false
     private var draftWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Модель занята не черновиком, а проходом на паузе.
+    private var earlyInFlight = false
 
     /// `verificationProgress` — «проверено N файлов из M». Проверка идёт до
     /// двух секунд, и без неё окно всё это время утверждало, что служба
@@ -293,6 +295,7 @@ actor TranscriptionWorker {
 
     private func finishDraft() {
         draftInFlight = false
+        earlyInFlight = false
         let waiters = draftWaiters
         draftWaiters.removeAll()
         waiters.forEach { $0.resume() }
@@ -301,13 +304,20 @@ actor TranscriptionWorker {
     /// Чистовой проход на паузе, до отпускания клавиши: тот же путь, что у
     /// `transcribe`, но занятая модель или ошибка — не отказ, а nil: запись
     /// тогда распознаётся обычным порядком. Обычный проход его ждёт, как
-    /// ждёт черновик.
+    /// ждёт черновик. Сам он черновик тоже ждёт: иначе с текстом у курсора,
+    /// а он новым установкам включён сразу, пауза почти всегда заставала бы
+    /// модель занятой.
     func transcribeEarly(samples: [Float],
                          language: DictationLanguage,
                          requestedAt: TimeInterval) async -> TranscriptionWorkerResult? {
+        while draftInFlight, !earlyInFlight {
+            await withCheckedContinuation { draftWaiters.append($0) }
+        }
         let workerEnteredAt = ProcessInfo.processInfo.systemUptime
-        guard let engine, !inFlight, !draftInFlight, !samples.isEmpty else { return nil }
+        // Пока ждали, человек мог заговорить снова или отпустить клавишу.
+        guard !Task.isCancelled, let engine, !inFlight, !draftInFlight, !samples.isEmpty else { return nil }
         draftInFlight = true
+        earlyInFlight = true
         defer { finishDraft() }
         return try? await recognize(samples: samples, language: language, engine: engine,
                                     workerQueueSeconds: workerEnteredAt - requestedAt)

@@ -9,7 +9,7 @@ import AppKit
 
 /// Чем кончилось распознавание на паузе — строка `early=` в журнале.
 enum EarlyTranscriptionOutcome: String {
-    /// Паузу не искали: выключено или модель занята черновиком.
+    /// Паузу не искали: выключено в настройках.
     case off
     /// Паузы не было, или после неё ещё говорили: обычный путь.
     case miss
@@ -18,9 +18,8 @@ enum EarlyTranscriptionOutcome: String {
     /// Паузу угадали, но распознавание дождались уже после отпускания.
     case waited
 
-    /// `searchRan` — искали ли паузу в этой записи. Одной настройки мало:
-    /// с живым текстом или текстом у курсора поиск не начинается, а журнал
-    /// называл это промахом.
+    /// `searchRan` — искали ли паузу в этой записи: настройку могли
+    /// переключить посреди диктовки.
     init(earlySampleCount: Int?, completedAt: TimeInterval, releasedAt: TimeInterval, searchRan: Bool) {
         if earlySampleCount != nil {
             self = completedAt <= releasedAt ? .hit : .waited
@@ -69,12 +68,12 @@ extension Settings {
 }
 
 extension DictorApp {
-    /// Черновики (живой текст и текст у курсора) занимают ту же модель,
-    /// поэтому вместе с ними распознавание на паузе не работает. Текст у
-    /// курсора новым установкам включён сразу — у них поиска пауз нет.
+    /// Работает и вместе с черновиками (живой текст, текст у курсора): они на
+    /// той же модели, но проход на паузе ждёт начатый черновик, а следующие
+    /// черновики пропускаются, пока он идёт.
     func startEarlyTranscription() {
         cancelEarlyTranscription()
-        guard settings.earlyTranscriptionEnabled, liveTextTask == nil else { return }
+        guard settings.earlyTranscriptionEnabled else { return }
         let audio = self.audio
         // Не на главном потоке: звук проверяется 20 раз в секунду.
         earlyTranscriptionTask = Task.detached(priority: .userInitiated) { [weak self] in
@@ -317,8 +316,8 @@ extension DictorSelfTest {
             try expect(app.claimEarlyTranscription(samples: resumed, language: .auto) == nil,
                        equals: true, "an early result cannot be claimed twice")
 
-            // Новая установка: ускорение включено, но черновик у курсора
-            // занял модель. Поиск не начинался — в журнале «off».
+            // Новая установка: включены и ускорение, и черновик у курсора.
+            // Паузы ищутся вместе с черновиками.
             @MainActor func outcome() -> EarlyTranscriptionOutcome {
                 app.startEarlyTranscription()
                 defer { app.stopEarlyTranscription() }
@@ -327,9 +326,14 @@ extension DictorSelfTest {
             }
             let drafts = Task<Void, Never> {}
             app.liveTextTask = drafts
-            try expect(outcome(), equals: .off, "drafts switch the pause search off, that is not a miss")
+            try expect(outcome(), equals: .miss, "drafts do not switch the pause search off")
             app.liveTextTask = nil
             try expect(outcome(), equals: .miss, "without drafts a missing pause is a miss")
+            enabled[Settings.keyEarlyTranscriptionEnabled] = false
+            defaults.setVolatileDomain(enabled, forName: domain)
+            try expect(outcome(), equals: .off, "a disabled pause search is not a miss")
+            enabled[Settings.keyEarlyTranscriptionEnabled] = true
+            defaults.setVolatileDomain(enabled, forName: domain)
             try expect(EarlyTranscriptionOutcome(earlySampleCount: 9, completedAt: 1, releasedAt: 1,
                                                  searchRan: true), equals: .hit, "ready on release")
             try expect(EarlyTranscriptionOutcome(earlySampleCount: 9, completedAt: 2, releasedAt: 1,

@@ -94,9 +94,8 @@ For the delay a person experiences, group `release_to_paste` in Dictor's
 latency log by `early` and recording duration. A `hit` means the transcript
 was ready on release, `waited` means it finished afterward, and `miss` means
 the full recording went through recognition on release. `off` means the pause
-search never ran: the switch is off, or live drafts (live text, text at the
-cursor) held the model. It is on by default and stops 30 seconds into a
-recording.
+search never ran because the switch is off. It is on by default and stops
+30 seconds into a recording.
 
 ## Versions and releases
 

@@ -104,10 +104,8 @@ extension DictorControlPanelApp {
         }
         tuningRows.append(SDRowView(
             title: t("Распознавать на паузах", "Transcribe during pauses"),
-            subtitle: t("Вставка быстрее. Работает в записях до 30 секунд, "
-                        + "если выключены и живой текст, и текст у курсора",
-                        "Text goes in faster. Works in recordings up to 30 seconds, "
-                        + "with live text and text at the cursor both off"),
+            subtitle: t("Вставка быстрее. Работает в записях до 30 секунд",
+                        "Text goes in faster. Works in recordings up to 30 seconds"),
             control: earlyToggle,
             style: .card
         ))

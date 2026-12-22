@@ -12,8 +12,8 @@ import FluidAudio
 //     падает на защите от повторного входа, и даёт прежний текст;
 //   - отменённый проход освобождает модель, и чистовик после него даёт
 //     прежний текст (печатается, сколько пришлось ждать);
-//   - занятая модель отвечает раннему проходу nil — запись пойдёт обычным
-//     путём.
+//   - модель, занятая другим ранним проходом, отвечает nil — запись пойдёт
+//     обычным путём; занятую черновиком проход дожидается.
 // Расхождение текста — не провал, а материал для решения; провал — гонка.
 
 func runEarlyTranscriptionTool(arguments: [String]) async -> Int32 {
@@ -70,6 +70,23 @@ func runEarlyTranscriptionTool(arguments: [String]) async -> Int32 {
             guard afterCancel.text == full.text else {
                 failures += 1
                 print("== \(name): TEXT CHANGED AFTER A CANCELLED PASS")
+                continue
+            }
+            // Пауза застала модель за черновиком: проход ждёт его и даёт тот
+            // же текст, а отменённый за это время уходит, не заняв модель.
+            let draftTask = Task { await worker.transcribeDraft(samples: samples) }
+            try await Task.sleep(nanoseconds: 5_000_000)
+            let droppedTask = Task {
+                await worker.transcribeEarly(samples: prefix, language: .auto, requestedAt: now())
+            }
+            let queuedTask = Task {
+                await worker.transcribeEarly(samples: prefix, language: .auto, requestedAt: now())
+            }
+            droppedTask.cancel()
+            let queued = await queuedTask.value, dropped = await droppedTask.value
+            guard await draftTask.value != nil, dropped == nil, queued?.text == early.text else {
+                failures += 1
+                print("== \(name): A PASS BEHIND A DRAFT FAILED")
                 continue
             }
             fullWaits.append(waited)
