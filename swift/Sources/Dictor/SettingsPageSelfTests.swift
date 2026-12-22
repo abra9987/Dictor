@@ -73,6 +73,21 @@ extension DictorSelfTest {
                 try expect(label.bounds.height + 0.5 >= needed, equals: true,
                            "the reason of a failed update is cut off on «\(tab)»")
             }
+
+            // Без сети сорвалась только проверка: окно начинает её само, и
+            // «Обновление не удалось» говорило бы о том, чего не было.
+            let offline = panel.stateAfterFailedCheck(.network)
+            guard case .checkFailed(let offlineReason) = offline else {
+                throw SelfTestFailure.failed("a failed check is reported as a failed update")
+            }
+            panel.updateState = offline
+            try expect(panel.updateNotice() == nil, equals: true,
+                       "a failed check must not be announced as a failed update")
+            let versionRow = panel.versionRow()
+            try expect(all(NSTextField.self, in: versionRow).contains { $0.stringValue == offlineReason },
+                       equals: true, "the version row must say why the check failed")
+            try expect(all(NSButton.self, in: versionRow).contains { $0.isEnabled && $0.target != nil },
+                       equals: true, "a failed check can be retried from the version row")
             panel.updateState = .notChecked
 
             // Клавиша меняется нажатием на неё саму.

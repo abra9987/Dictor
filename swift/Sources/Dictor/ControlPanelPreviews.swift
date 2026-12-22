@@ -103,9 +103,12 @@ func exportSettingsPanelPreviews(to directory: URL, interfaceLanguage: String? =
         ("update-failed", .failed(DictorUpdateInstallerError
             .downloadInterrupted(received: 1_234_567, total: 4_292_088)
             .message(language: previewLanguage))),
+        // Не вышла сама проверка: шапка молчит, причина — в строке «Версия».
+        ("update-check-failed", panel.stateAfterFailedCheck(.network)),
     ]
-    panel.settingsTab = "dictation"
     for (stateName, state) in updateStates {
+    panel.settingsTab = stateName == "update-check-failed" ? "app" : "dictation"
+    DictorControlPanelApp.openFolds = stateName == "update-check-failed" ? ["app"] : []
     panel.updateState = state
     for (suffix, appearanceName) in [("light", NSAppearance.Name.aqua),
                                      ("dark", NSAppearance.Name.darkAqua)] {

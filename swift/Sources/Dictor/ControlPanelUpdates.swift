@@ -37,6 +37,10 @@ extension DictorControlPanelApp {
             button = panelButton(t("Обновить", "Update"),
                                  action: #selector(updateRowButtonClicked(_:)),
                                  enabled: false)
+        case .checkFailed(let reason):
+            subtitle = reason
+            button = panelButton(t("Повторить", "Retry"),
+                                 action: #selector(updateRowButtonClicked(_:)))
         case .failed:
             // Причина — вверху страницы, под шапкой.
             subtitle = t("Последнее обновление не удалось", "The last update failed")
@@ -61,7 +65,10 @@ extension DictorControlPanelApp {
         let text: String
         var action: String?
         switch updateState {
-        case .notChecked, .checking, .upToDate:
+        // Сорвавшаяся проверка — не новость для шапки: окно проверяет само,
+        // и без сети там стояло бы «Обновление не удалось», хотя человек
+        // ничего не обновлял. Причина — в строке «Версия».
+        case .notChecked, .checking, .upToDate, .checkFailed:
             return nil
         case .available(let release):
             text = t("Доступна версия \(release.version)", "Version \(release.version) is available")
@@ -94,7 +101,7 @@ extension DictorControlPanelApp {
             beginInAppUpdate(for: release)
         case .checking, .preparing:
             return
-        case .notChecked, .upToDate, .failed:
+        case .notChecked, .upToDate, .checkFailed, .failed:
             checkForUpdates()
         }
     }
@@ -125,7 +132,7 @@ extension DictorControlPanelApp {
                 self.settings.lastUpdateCheckAt = Date()
                 self.settings.lastUpdateCheckSource = source
                 self.settings.lastUpdateCheckResult = .failed
-                self.updateState = .failed(self.localizedUpdateFailure(failure))
+                self.updateState = self.stateAfterFailedCheck(failure)
             }
             self.lastRenderFingerprint = ""
             self.refresh(force: true)
@@ -202,6 +209,10 @@ extension DictorControlPanelApp {
                 self.refresh(force: true)
             }
         }
+    }
+
+    func stateAfterFailedCheck(_ failure: UpdateCheckFailure) -> ControlPanelUpdateState {
+        .checkFailed(localizedUpdateFailure(failure))
     }
 
     private func localizedUpdateFailure(_ failure: UpdateCheckFailure) -> String {

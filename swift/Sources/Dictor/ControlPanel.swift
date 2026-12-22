@@ -58,6 +58,9 @@ enum ControlPanelUpdateState: Equatable, Sendable {
     case upToDate(String)
     case available(DictorRelease)
     case preparing(version: String, phase: String)
+    /// Не вышло узнать, есть ли обновление: само обновление никто не начинал.
+    case checkFailed(String)
+    /// Обновление началось и сорвалось.
     case failed(String)
 }
 

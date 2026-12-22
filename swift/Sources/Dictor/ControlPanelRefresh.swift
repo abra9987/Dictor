@@ -316,6 +316,8 @@ extension DictorControlPanelApp {
             return "available:\(release.version)"
         case .preparing(let version, let phase):
             return "preparing:\(version):\(phase)"
+        case .checkFailed(let message):
+            return "checkFailed:\(message)"
         case .failed(let message):
             return "failed:\(message)"
         }
