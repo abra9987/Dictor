@@ -32,6 +32,8 @@ enum DictorSelfTest {
             return runSuite("statistics", testDictationUsageStatistics)
         case "corrections":
             return runSuite("corrections", testTranscriptCorrections)
+        case "dictionary-sync":
+            return runSuite("dictionary-sync", testDictionarySync)
         case "fillers":
             return runSuite("fillers", testFillerWordRemoval)
         case "audio-level":
@@ -157,6 +159,7 @@ enum DictorSelfTest {
         try testSettingsStore()
         try testDictationUsageStatistics()
         try testTranscriptCorrections()
+        try testDictionarySync()
         try testFillerWordRemoval()
         try testAudioLevelMetering()
         try testAudioConversion()

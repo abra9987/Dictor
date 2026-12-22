@@ -219,9 +219,11 @@ final class DictorApp: NSObject, NSApplicationDelegate, NSWindowDelegate, Update
     /// «изменилось снаружи» не срабатывало на самих себя.
     var lastSeenHistoryArchiveData: Data?
     var lastAppliedHotkeySignature = ""
-    var correctionSyncFileFingerprint: CorrectionSyncFileFingerprint?
-    var correctionSyncBaselineCorrections: [TranscriptCorrection] = []
-    var isApplyingCorrectionSyncFile = false
+    /// Что известно о файле синхронизации словаря (CorrectionSyncState.swift).
+    var correctionSync = CorrectionSyncState()
+    /// Последняя записанная в лог ошибка записи: повтор идёт раз в 4 с, и без
+    /// этого недоступная папка заполнила бы лог.
+    var lastCorrectionSyncWriteError: String?
     /// Serial queue for the periodic sync-file scan (validate + hash
     /// + read). The UI recommends putting the sync file in iCloud
     /// Drive, where open(2) on a dataless file can block for seconds

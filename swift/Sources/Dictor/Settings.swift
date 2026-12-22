@@ -508,15 +508,21 @@ final class Settings: @unchecked Sendable {
 
     var transcriptCorrections: [TranscriptCorrection] {
         get {
-            guard let data = defaults.data(forKey: Self.keyTranscriptCorrections) else { return [] }
             do {
-                return try TranscriptCorrectionsTransfer.decode(data)
+                return try readTranscriptCorrections()
             } catch {
                 log("settings: transcript correction decode failed: \(error)")
                 return []
             }
         }
         set { storeTranscriptCorrections(newValue) }
+    }
+
+    /// То же, но «не читается» отличимо от «пусто»: синхронизация приняла бы
+    /// пустоту за удаление всех слов и стёрла бы их в общем файле.
+    func readTranscriptCorrections() throws -> [TranscriptCorrection] {
+        guard let data = defaults.data(forKey: Self.keyTranscriptCorrections) else { return [] }
+        return try TranscriptCorrectionsTransfer.decode(data)
     }
 
     /// Persists corrections and reports failure to the caller instead

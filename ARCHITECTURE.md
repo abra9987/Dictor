@@ -273,6 +273,7 @@ worth as much as a feature, and it stopped this question from being reopened.
 | `MissingMicrophone.swift` | no input device at all: the failure reason the window shows, no pointless retries, the device-list listener that restarts the service when a microphone appears |
 | `TranscriptionWorker.swift` | the model |
 | `TranscriptCorrections.swift`, `TranscriptCorrectionHelpers.swift`, `BuiltInSpellings.swift`, `LatinTermRestorations.swift`, `FillerWordRemoval.swift` | text after recognition; normalising, importing and sync-merging the dictionary |
+| `CorrectionSyncState.swift`, `CorrectionSyncSelfTests.swift` | the shared dictionary file: what was in it last time (saved between runs), the three-way merge on read, when writing without reading is allowed; timer and alerts are in `AppCorrectionSync` |
 | `SmartInsertion.swift` | what stands before the cursor, and the two rules that fit the text to it |
 | `InsertionTarget.swift` | where the text will land: the focused field and caret through accessibility, and the capsule's target stabiliser |
 | `TextInsertion.swift` | the insertion entry point, strategies and keystroke posting |

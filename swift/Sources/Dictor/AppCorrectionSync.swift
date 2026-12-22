@@ -64,8 +64,7 @@ extension DictorApp {
         }
     }
 
-    private func updateTranscriptCorrections(_ corrections: [TranscriptCorrection],
-                                             writeToSync: Bool = true) {
+    private func updateTranscriptCorrections(_ corrections: [TranscriptCorrection]) {
         if let error = settings.storeTranscriptCorrections(normalizedTranscriptCorrections(corrections)) {
             // The previous value is still in place. Surface the failed
             // save like export/sync-write failures do — silently
@@ -74,16 +73,31 @@ extension DictorApp {
             rebuildMenu()
             return
         }
-        if writeToSync, !isApplyingCorrectionSyncFile {
-            writeCorrectionsToSyncFile(presentErrors: false)
-        }
+        lastSeenCorrections = settings.transcriptCorrections
+        writeCorrectionsToSyncFile(presentErrors: false)
         rebuildMenu()
     }
 
+    /// Файл, к которому относится `correctionSync`. Окно уже могло подключить
+    /// другой, а служба ещё не заметила: сливать новый файл с базой старого
+    /// нельзя — ждём, пока наблюдатель настроек начнёт с чистого листа.
     private func correctionSyncFileURL() -> URL? {
         let path = settings.transcriptCorrectionsSyncFile
-        guard !path.isEmpty else { return nil }
+        guard !path.isEmpty, path == correctionSync.path else { return nil }
         return URL(fileURLWithPath: path)
+    }
+
+    /// Словарь, полученный из файла или слиянием с ним. Отметка — тут же:
+    /// без неё следующий тик принимал его за правку из окна и переписывал
+    /// файл, в котором ничего не изменилось.
+    private func storeSyncedCorrections(_ corrections: [TranscriptCorrection]) throws {
+        if let error = settings.storeTranscriptCorrections(corrections) { throw error }
+        lastSeenCorrections = settings.transcriptCorrections
+        rebuildMenu()
+    }
+
+    private func rememberCorrectionSyncBaseline() {
+        settings.correctionSyncBaseline = correctionSync.storedBaseline
     }
 
     /// Все записи пути синхронизации из самой службы идут здесь: наблюдатель
@@ -94,14 +108,16 @@ extension DictorApp {
         lastSeenCorrectionSyncFilePath = settings.transcriptCorrectionsSyncFile
     }
 
+    /// Зовётся при запуске и при смене файла в окне.
     func startCorrectionSyncIfConfigured() {
         correctionSyncTimer?.invalidate()
         correctionSyncTimer = nil
-        guard correctionSyncFileURL() != nil else {
-            correctionSyncFileFingerprint = nil
-            correctionSyncBaselineCorrections = []
-            return
-        }
+        lastCorrectionSyncWriteError = nil
+        correctionSync = CorrectionSyncState(path: settings.transcriptCorrectionsSyncFile,
+                                             stored: settings.correctionSyncBaseline)
+        lastSeenCorrectionSyncFilePath = correctionSync.path
+        rememberCorrectionSyncBaseline()
+        guard correctionSyncFileURL() != nil else { return }
 
         scheduleCorrectionSyncScan(force: true, presentErrors: false)
         // The timer always starts; if the initial async scan rejects
@@ -116,6 +132,9 @@ extension DictorApp {
     }
 
     @objc private func correctionSyncTimerFired(_ timer: Timer) {
+        // Как и тик настроек, ждёт конца диктовки: словарь под ней не
+        // меняется, а окно об остановке не выскакивает посреди фразы.
+        guard !isRecording, !isBusy else { return }
         scheduleCorrectionSyncScan(force: false, presentErrors: false)
     }
 
@@ -175,7 +194,7 @@ extension DictorApp {
             return
         }
         correctionSyncScanInFlight = true
-        let lastFingerprint = correctionSyncFileFingerprint
+        let lastFingerprint = correctionSync.fingerprint
         Self.correctionSyncScanQueue.async { [weak self] in
             let outcome = Self.performCorrectionSyncScan(url: url,
                                                          lastFingerprint: lastFingerprint,
@@ -206,6 +225,9 @@ extension DictorApp {
         // the scan ran; results for a stale path must not touch
         // current state.
         guard let url = correctionSyncFileURL(), url == scannedURL else { return }
+        // Диктовка началась, пока шло чтение. Результат не теряется: отпечаток
+        // не сдвинут, и ближайшая проверка после неё прочитает файл заново.
+        guard !isRecording, !isBusy else { return }
 
         switch outcome {
         case .rejectedPath(let error):
@@ -216,7 +238,7 @@ extension DictorApp {
                                             message: "Dictor could not find the selected sync file.")
             }
         case .unchanged:
-            break
+            retryUnsentCorrectionSyncWrite()
         case .loaded(let corrections, let fingerprint):
             // If a local edit wrote the sync file (moving the
             // fingerprint) while the scan ran, this outcome holds
@@ -224,28 +246,53 @@ extension DictorApp {
             // and rewind the baseline. Drop it — a forced scan is
             // re-issued so a "Sync Now" still completes against the
             // post-edit file.
-            guard correctionSyncFileFingerprint == scanStartFingerprint else {
+            guard correctionSync.fingerprint == scanStartFingerprint else {
                 if force {
                     scheduleCorrectionSyncScan(force: true, presentErrors: presentErrors)
                 }
                 return
             }
-            // Non-forced scans only apply genuinely new content
-            // (forced scans deliberately re-apply even an unchanged
-            // file — that is what "Sync Now" promises).
-            guard force || fingerprint != correctionSyncFileFingerprint else { return }
-            isApplyingCorrectionSyncFile = true
-            updateTranscriptCorrections(corrections, writeToSync: false)
-            isApplyingCorrectionSyncFile = false
-            correctionSyncFileFingerprint = fingerprint
-            correctionSyncBaselineCorrections = normalizedTranscriptCorrections(corrections)
-            log("correction sync read \(corrections.count) corrections")
+            // Non-forced scans only apply genuinely new content.
+            guard force || fingerprint != correctionSync.fingerprint else { return }
+            applyLoadedCorrections(corrections, fingerprint: fingerprint)
         case .readFailed(let logDescription, let alertMessage):
             log("correction sync read failed: \(logDescription)")
             if presentErrors {
                 showCorrectionTransferError(title: "Sync Failed", message: alertMessage)
             }
         }
+    }
+
+    private func applyLoadedCorrections(_ corrections: [TranscriptCorrection],
+                                        fingerprint: CorrectionSyncFileFingerprint) {
+        settings.refreshFromDisk()
+        do {
+            let outcome = try correctionSync.apply(loaded: corrections,
+                                                   fingerprint: fingerprint,
+                                                   local: try? settings.readTranscriptCorrections(),
+                                                   store: storeSyncedCorrections)
+            switch outcome {
+            case .overLimit(let count):
+                stopCorrectionSyncOverLimit(count: count)
+            case .applied(let needsWriteBack, let conflicts):
+                rememberCorrectionSyncBaseline()
+                log("correction sync read \(corrections.count) corrections"
+                    + (conflicts > 0 ? ", \(conflicts) edited on both sides" : ""))
+                if needsWriteBack { writeCorrectionsToSyncFile(presentErrors: false) }
+            }
+        } catch {
+            log("correction sync read failed: \(error)")
+        }
+    }
+
+    /// Правка не дошла до файла: папка была недоступна или служба
+    /// перезапустилась раньше записи. Дальше её ждали бы до следующей правки,
+    /// а чужая правка пришла бы первой.
+    private func retryUnsentCorrectionSyncWrite() {
+        settings.refreshFromDisk()
+        guard let local = try? settings.readTranscriptCorrections(),
+              correctionSync.hasUnsentChanges(local: local) else { return }
+        writeCorrectionsToSyncFile(presentErrors: false)
     }
 
     @discardableResult
@@ -257,44 +304,34 @@ extension DictorApp {
             handleCorrectionSyncRejectedPath(error, presentErrors: presentErrors)
             return false
         }
+        guard let local = try? settings.readTranscriptCorrections() else {
+            // Словарь не читается — файл его восстановит, а не наоборот.
+            scheduleCorrectionSyncScan(force: true, presentErrors: presentErrors)
+            return false
+        }
         do {
-            var correctionsToWrite = normalizedTranscriptCorrections(settings.transcriptCorrections)
-            if let knownFingerprint = correctionSyncFileFingerprint,
-               let currentFingerprint = correctionSyncFingerprint(for: url),
-               currentFingerprint != knownFingerprint {
-                let remoteCorrections = try TranscriptCorrectionsTransfer.read(from: url)
-                let merge = mergedTranscriptCorrectionsForSync(
-                    base: correctionSyncBaselineCorrections,
-                    local: correctionsToWrite,
-                    remote: remoteCorrections
-                )
-                if !merge.conflictingSources.isEmpty {
-                    stopCorrectionSyncAfterConflict(conflictingSources: merge.conflictingSources)
-                    log("correction sync stopped after \(merge.conflictingSources.count) conflicting corrections")
-                    return false
-                }
-                // Normalize (cap) the merge result BEFORE it fans out:
-                // file, settings, and baseline must all hold the same
-                // list. A raw over-cap merge result stored as baseline
-                // made capped-out entries look like local deletions on
-                // the next merge, silently removing them from the file.
-                correctionsToWrite = normalizedTranscriptCorrections(merge.corrections)
-                if let storeError = settings.storeTranscriptCorrections(correctionsToWrite) {
-                    throw storeError
-                }
+            switch try correctionSync.write(local: local, to: url, store: storeSyncedCorrections) {
+            case .written(let count):
+                rememberCorrectionSyncBaseline()
+                lastCorrectionSyncWriteError = nil
+                log("correction sync wrote \(count) corrections")
+                return true
+            case .reconcileFirst:
+                scheduleCorrectionSyncScan(force: true, presentErrors: presentErrors)
+                return false
+            case .conflict(let sources):
+                stopCorrectionSyncAfterConflict(conflictingSources: sources)
+                log("correction sync stopped after \(sources.count) conflicting corrections")
+                return false
+            case .overLimit(let count):
+                stopCorrectionSyncOverLimit(count: count)
+                return false
             }
-
-            let writtenData = try TranscriptCorrectionsTransfer.write(correctionsToWrite, to: url)
-            // Fingerprint the exact bytes written, not a re-read of the
-            // file: a sync provider replacing the file in the re-read
-            // window would have its change fingerprinted as ours and
-            // swallowed until the next local edit.
-            correctionSyncFileFingerprint = correctionSyncFingerprint(forWrittenData: writtenData, at: url)
-            correctionSyncBaselineCorrections = correctionsToWrite
-            log("correction sync wrote \(correctionsToWrite.count) corrections")
-            return true
         } catch {
-            log("correction sync write failed: \(error)")
+            if lastCorrectionSyncWriteError != "\(error)" {
+                lastCorrectionSyncWriteError = "\(error)"
+                log("correction sync write failed, will retry: \(error)")
+            }
             if presentErrors {
                 showCorrectionTransferError(title: "Sync Failed", error: error)
             }
@@ -314,12 +351,32 @@ extension DictorApp {
         stopCorrectionSyncAfterRejectedPath(error: error, presentErrors: presentErrors)
     }
 
-    private func stopCorrectionSyncAfterConflict(conflictingSources: [String]) {
+    private func disconnectCorrectionSyncFile() {
         setCorrectionSyncFilePath("")
         correctionSyncTimer?.invalidate()
         correctionSyncTimer = nil
-        correctionSyncFileFingerprint = nil
-        correctionSyncBaselineCorrections = []
+        correctionSync = CorrectionSyncState()
+        rememberCorrectionSyncBaseline()
+    }
+
+    private func stopCorrectionSyncOverLimit(count: Int) {
+        disconnectCorrectionSyncFile()
+        log("correction sync stopped: \(count) corrections together exceed the limit")
+        rebuildMenu()
+        showCorrectionTransferError(
+            title: t("Синхронизация словаря остановлена", "Dictionary Sync Stopped"),
+            message: t("В словаре этого Mac и в общем файле вместе \(count) слов, а поместиться "
+                       + "может не больше \(MAX_TRANSCRIPT_CORRECTIONS). Чтобы ничего не потерять, Dictor "
+                       + "не изменил ни словарь, ни файл.\n\nУдалите ненужные слова и подключите "
+                       + "файл снова в настройках словаря.",
+                       "This Mac's dictionary and the shared file hold \(count) words together, but "
+                       + "Dictor keeps at most \(MAX_TRANSCRIPT_CORRECTIONS). To avoid losing any, it "
+                       + "changed neither the dictionary nor the file.\n\nRemove words you don't need, "
+                       + "then connect the file again in the dictionary settings."))
+    }
+
+    private func stopCorrectionSyncAfterConflict(conflictingSources: [String]) {
+        disconnectCorrectionSyncFile()
         rebuildMenu()
 
         let exampleCount = min(conflictingSources.count, 3)
@@ -339,11 +396,7 @@ extension DictorApp {
     }
 
     private func stopCorrectionSyncAfterRejectedPath(error: Error, presentErrors: Bool) {
-        setCorrectionSyncFilePath("")
-        correctionSyncTimer?.invalidate()
-        correctionSyncTimer = nil
-        correctionSyncFileFingerprint = nil
-        correctionSyncBaselineCorrections = []
+        disconnectCorrectionSyncFile()
         log("correction sync stopped after rejected path")
         rebuildMenu()
 

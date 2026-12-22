@@ -225,6 +225,10 @@ let SETTINGS_CATALOG: [SettingsCatalogEntry] = [
           exposure: .settingsRow(tab: "app", title: "Синхронизация файлом",
                                  toggleTest: false, fold: "dictionary"),
           why: "Файл синхронизации — свойство своего словаря, стоит рядом с ним."),
+    .init(property: "correctionSyncBaseline",
+          exposure: .internalState,
+          why: "Не настройка: что лежало в файле синхронизации в прошлый раз. "
+               + "По ней слияние отличает удалённое слово от добавленного."),
 
     // MARK: Как видна запись: выбор — в «Основном», подробности — в разделе «Капсула и свет»
     .init(property: "showRecordingWaveform",
