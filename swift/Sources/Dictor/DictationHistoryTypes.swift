@@ -147,6 +147,13 @@ func windowClockFingerprint(now: Date, newestEntryAt: Date?, calendar: Calendar)
     return "\(day)/\(Int(elapsed / 60))"
 }
 
+/// Часть отпечатка окна, которая меняется от каждой диктовки: последний день
+/// статистики. Дни приходят по возрастанию, прошлые уже не растут.
+func windowUsageFingerprint(_ usage: [DailyDictationUsage]) -> String {
+    guard let latest = usage.last else { return "" }
+    return "\(latest.day):\(latest.dictationCount):\(latest.characterCount)"
+}
+
 // ~11 лет дневной статистики; записи крошечные, храним долго — для
 // графиков по месяцам и годам.
 let DICTATION_USAGE_MAX_DAYS = 4000

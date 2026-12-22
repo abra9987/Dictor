@@ -368,6 +368,8 @@ extension DictorSelfTest {
     /// нечем: прогрев длится 0,2 с, и увидеть, что он не мигнул, можно только
     /// по часам.
     static func testServiceStatusHold() throws {
+        try testWindowDuringDictation()
+
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
 

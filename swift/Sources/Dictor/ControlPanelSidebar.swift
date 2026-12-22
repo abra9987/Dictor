@@ -156,29 +156,7 @@ extension DictorControlPanelApp {
             return .versionMismatch(running: running, installed: currentBundleVersion())
         }
 
-        switch state?.status {
-        case "ready":
-            return .ready(latencyMilliseconds: state?.medianLatencyMilliseconds,
-                          modelUpdate: state?.speechModelUpdate)
-        // Пауза из панели меню-бара: раньше окно её не видело и подвал
-        // показывал «Готово», пока хоткей нарочно молчал (аудит №11).
-        case "paused":
-            return .paused
-        case "error":
-            return serviceStatusForErrorState(failureReason: state?.failureReason)
-        default:
-            if let verified = state?.verifiedModelFiles, let total = state?.totalModelFiles {
-                return .verifying(done: verified, total: total)
-            }
-            if state?.speechModelReady == false,
-               state?.downloadProgressFraction != nil || state?.downloadedModelFiles != nil {
-                return .downloading(fraction: state?.downloadProgressFraction,
-                                    files: state?.downloadedModelFiles,
-                                    totalFiles: state?.totalDownloadModelFiles)
-            }
-            if state?.speechModelReady == true { return .warmingUp }
-            return .starting
-        }
+        return serviceStatusKind(forRuntimeState: state)
     }
 
     /// Низ сайдбара по макету 8a. Маркер 7×7 в 16 px от края, заголовок 11,5,

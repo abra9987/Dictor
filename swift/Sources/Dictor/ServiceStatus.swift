@@ -113,6 +113,43 @@ enum ServiceStatusKind: Equatable {
     }
 }
 
+extension AgentRuntimeState {
+    /// Служба работает: ждёт клавишу или как раз диктует. Один список на
+    /// подвал окна и на отпечаток перерисовки: разойдясь, они показывали
+    /// «Служба запускается» посреди каждой диктовки.
+    var isDictationWorking: Bool {
+        ["ready", "recording", "transcribing"].contains(status)
+    }
+}
+
+/// Что показать, когда служба запущена, той же версии и с доступами.
+func serviceStatusKind(forRuntimeState state: AgentRuntimeState?) -> ServiceStatusKind {
+    guard let state else { return .starting }
+    if state.isDictationWorking {
+        return .ready(latencyMilliseconds: state.medianLatencyMilliseconds,
+                      modelUpdate: state.speechModelUpdate)
+    }
+    switch state.status {
+    // Пауза из панели меню-бара: раньше окно её не видело и подвал
+    // показывал «Готово», пока хоткей нарочно молчал (аудит №11).
+    case "paused":
+        return .paused
+    case "error":
+        return serviceStatusForErrorState(failureReason: state.failureReason)
+    default:
+        if let verified = state.verifiedModelFiles, let total = state.totalModelFiles {
+            return .verifying(done: verified, total: total)
+        }
+        if !state.speechModelReady,
+           state.downloadProgressFraction != nil || state.downloadedModelFiles != nil {
+            return .downloading(fraction: state.downloadProgressFraction,
+                                files: state.downloadedModelFiles,
+                                totalFiles: state.totalDownloadModelFiles)
+        }
+        return state.speechModelReady ? .warmingUp : .starting
+    }
+}
+
 /// Пауза перед показом нового состояния (макет 8c).
 ///
 /// Прогрев длится 0,2 с, быстрая проверка файлов модели — меньше секунды.

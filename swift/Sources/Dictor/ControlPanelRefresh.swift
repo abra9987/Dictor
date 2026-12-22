@@ -210,7 +210,7 @@ extension DictorControlPanelApp {
         return running
     }
 
-    private func renderFingerprint() -> String {
+    func renderFingerprint() -> String {
         let state = AgentRuntimeStateStore.read()
         let permissions = Permission.allCases.map { Permissions.isGranted($0) ? "1" : "0" }.joined()
         let stateToken: String
@@ -218,7 +218,7 @@ extension DictorControlPanelApp {
             stateToken = "operation"
         } else {
             let rawStatus = state?.status ?? "none"
-            let isHealthyRuntimeState = ["ready", "recording", "transcribing"].contains(rawStatus)
+            let isHealthyRuntimeState = state?.isDictationWorking == true
             stateToken = [isHealthyRuntimeState ? "ready" : rawStatus,
                           isHealthyRuntimeState ? "" : state?.detail ?? "",
                           state?.downloadProgressFraction.map { String(format: "%.2f", $0) } ?? "",
@@ -245,6 +245,10 @@ extension DictorControlPanelApp {
         case .dictionary, .settings:
             clockToken = ""
         }
+        // Счётчики живут отдельно от истории: при выключенной «Истории» новая
+        // диктовка меняет только их. В остальных разделах их нет на экране.
+        let usageToken = mainSection == .today || mainSection == .stats
+            ? windowUsageFingerprint(settings.dailyDictationUsage) : ""
         let parts: [String] = [statusToken,
                 language.rawValue,
                 "section:\(mainSection.rawValue):\(statsPeriod.rawValue)",
@@ -252,6 +256,7 @@ extension DictorControlPanelApp {
                     "\(newestHistory?.createdAt?.timeIntervalSince1970 ?? 0)",
                 "search:\(mainHistorySearch)",
                 "clock:" + clockToken,
+                "usage:" + usageToken,
                 serviceOperation?.rawValue ?? "idle",
                 updateStateFingerprint(),
                 agentRunningForWindow() ? "running" : "stopped",
