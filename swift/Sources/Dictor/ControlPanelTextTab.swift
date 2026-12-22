@@ -335,7 +335,8 @@ extension DictorControlPanelApp {
         // подменялся на полпути (запуск службы на 0,18 с позже не заметен).
         if enabled {
             DispatchQueue.main.asyncAfter(deadline: .now() + SDToggle.knobDuration) { [weak self] in
-                guard let self else { return }
+                // За ход ручки тумблер могли щёлкнуть обратно.
+                guard let self, self.settings.agentEnabled else { return }
                 guard self.serviceOperation == nil else {
                     DictorAgentService.enableAutostart()
                     self.refreshAfterToggle()

@@ -445,6 +445,9 @@ private func launchPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
     let backupURL = appURL.deletingLastPathComponent()
         .appendingPathComponent(".Dictor-update-backup-\(UUID().uuidString).app",
                                 isDirectory: true)
+    // Выход из меню Dock оставляет службу загруженной, но не запущенной:
+    // человек её выключил, и обновление не должно её вернуть.
+    let dictationRuns = CommandLine.arguments.contains(AGENT_ARGUMENT) || DictorAgentService.isAgentRunning()
     let script = dictorDirectUpdateHelperScript(
         pid: pid,
         targetVersion: prepared.version,
@@ -454,7 +457,7 @@ private func launchPreparedDictorUpdate(_ prepared: PreparedDictorUpdate,
         backupAppPath: backupURL.path,
         appPath: appURL.path,
         language: language,
-        agentPlistCopyPath: DictorAgentService.writePlistCopy(in: prepared.workDirectory) ?? ""
+        agentPlistCopyPath: dictationRuns ? DictorAgentService.writePlistCopy(in: prepared.workDirectory) ?? "" : ""
     )
     let helperPath = try writePrivateUpdateHelperScript(script)
 
